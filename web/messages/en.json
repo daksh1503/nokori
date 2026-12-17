@@ -1,0 +1,18 @@
+{
+  "Metadata": {
+    "title": "Nokori: know how many hours you have left",
+    "description": "Track your part-time work hours against Japan's rolling 7-day limit, across all your jobs."
+  },
+  "Common": {
+    "appName": "Nokori",
+    "appNameJa": "残り",
+    "disclaimer": "Nokori is a helper, not legal advice. Confirm the rules and your vacation dates with your university.",
+    "redirecting": "Redirecting…",
+    "continue": "Continue"
+  },
+  "Landing": {
+    "headline": "Know how many hours you have left.",
+    "intro": "On a student visa you can work up to 28 hours in any 7 days in a row, across all your jobs combined. Nokori adds up every shift and warns you before you go over.",
+    "comingSoon": "Nokori is being built. Sign-in and the demo arrive soon."
+  }
+}
