@@ -13,6 +13,7 @@ Milestone 1: Scaffold (done, 2026-12-17). Waiting for the go-ahead on Milestone 
 - **API:** `chi` server with `GET /healthz`, plus env config (`internal/config`) with tests. Middleware: request ID, structured `slog` JSON request logs (no bodies, headers or query strings), panic recovery to the JSON error envelope, request size limit. Graceful shutdown. Makefile (`run`, `test`, `lint`, `build`). Multi-stage distroless Dockerfile. golangci-lint v2 config. `.env.example`.
 - **Web:** Next.js 16.5 App Router static export, TypeScript strict, Tailwind v4 with design tokens (teal accent, caution orange, over red, dark mode, focus ring, reduced motion), next-intl with `/[locale]/` routes and `generateStaticParams`, typed `messages/en.json`. Placeholder landing page with the disclaimer. Typed API client `lib/api.ts` (`health()`, `ApiError`). `vercel.json` with a `/` → `/en/` redirect and `/api/*` and `/cal/*` rewrites (placeholder Cloud Run URL).
 - **Tests:** Go table tests (config, routes, panic recovery, body limit at the limit and one byte over). Vitest: 8 tests (landing, API client, messages). Playwright: 3 smoke tests × mobile (Pixel 7) and desktop (1280px), run against `out/` by `scripts/serve-static.mjs`.
+- **Verified with Docker:** the API image builds (15 MB distroless) and serves `/healthz`; compose Postgres 16 starts healthy.
 - **CI:** gofmt, golangci-lint, `go test -race` and build for the API. `npm ci`, lint, Prettier check, typecheck, Vitest, build and Playwright for the web app.
 
 ## Next
@@ -21,7 +22,7 @@ Milestone 2: Rules engine (`api/internal/rules`, pure, with 35+ table cases in b
 
 ## Decisions made
 
-- **Go module path `nokori/api`**: no GitHub username given yet. Easy to rename later with `go mod edit -module` and a find/replace of imports.
+- **Go module path `github.com/dakshkumar0803/nokori/api`** (matches the user's GitHub account).
 - **`go.mod` says Go 1.24**: `chi` v5.5 requires 1.24. Still meets the "1.23+" convention.
 - **Next.js 16.5 with `cacheComponents` and `partialPrefetching` off**: the Next docs say neither is supported with `output: "export"`.
 - **`trailingSlash: true`**: the export emits `en/index.html`, which works on any static host. Vercel is set to match.
@@ -34,15 +35,12 @@ Milestone 2: Rules engine (`api/internal/rules`, pure, with 35+ table cases in b
 
 ## Known issues / TODO
 
-- **The Docker image and compose Postgres are untested locally** (the Docker daemon wasn't running). Run `docker build api` and `docker compose up -d db` once to confirm.
 - `vercel.json` still contains `REPLACE_WITH_CLOUD_RUN_URL`.
 - `GET /healthz` is not proxied by Vercel (only `/api/*` and `/cal/*`). That's fine because Cloud Run health checks hit the service directly.
 - SPEC typos: §12 subsections are numbered 9.1–9.4, and §6 lists "per-day worked minutes" twice. Cosmetic only.
 
 ## Manual setup I (the human) still need to do
 
-- [ ] Start Docker Desktop and run `docker compose up -d db` once to confirm Postgres works
-- [ ] Tell Claude your GitHub username if you want a `github.com/...` Go module path
 - [ ] Google Cloud project (Cloud Run, Cloud Scheduler)
 - [ ] Google OAuth client ID for sign-in
 - [ ] Gemini API key

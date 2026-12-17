@@ -1,4 +1,4 @@
-module nokori/api
+module github.com/dakshkumar0803/nokori/api
 
 go 1.24
 
