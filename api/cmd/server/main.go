@@ -12,8 +12,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/dakshkumar0803/nokori/api/internal/config"
-	apihttp "github.com/dakshkumar0803/nokori/api/internal/http"
+	"github.com/daksh1503/nokori/api/internal/config"
+	apihttp "github.com/daksh1503/nokori/api/internal/http"
 )
 
 func main() {

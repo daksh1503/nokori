@@ -22,7 +22,7 @@ Milestone 2: Rules engine (`api/internal/rules`, pure, with 35+ table cases in b
 
 ## Decisions made
 
-- **Go module path `github.com/dakshkumar0803/nokori/api`** (matches the user's GitHub account).
+- **Go module path `github.com/daksh1503/nokori/api`** (matches the user's GitHub account).
 - **`go.mod` says Go 1.24**: `chi` v5.5 requires 1.24. Still meets the "1.23+" convention.
 - **Next.js 16.5 with `cacheComponents` and `partialPrefetching` off**: the Next docs say neither is supported with `output: "export"`.
 - **`trailingSlash: true`**: the export emits `en/index.html`, which works on any static host. Vercel is set to match.
