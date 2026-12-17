@@ -105,15 +105,16 @@ nokori/
 
 ## Running locally
 
+Requirements: Go 1.24+, Node 22+, Docker (for Postgres), and [golangci-lint](https://golangci-lint.run/) v2 for linting.
+
 ```bash
 # 1. Start Postgres
 docker compose up -d db
 
 # 2. Backend
 cd api
-cp .env.example .env        # add GEMINI_API_KEY, GOOGLE_CLIENT_ID, etc.
-make migrate
-make run                    # http://localhost:8080
+cp .env.example .env        # GEMINI_API_KEY, GOOGLE_CLIENT_ID, etc. as milestones need them
+make run                    # http://localhost:8080/healthz
 
 # 3. Frontend
 cd web
@@ -122,14 +123,18 @@ npm install
 npm run dev                 # http://localhost:3000
 ```
 
+Database migrations (`make migrate`) arrive with the data layer.
+
 ## Testing
 
 ```bash
 cd api && go test ./...          # unit tests incl. rules engine
-cd api && make eval              # AI extraction accuracy report
-cd web && npm test               # frontend tests
-cd web && npm run test:e2e       # Playwright end-to-end tests
+cd api && make lint              # golangci-lint
+cd web && npm test               # frontend unit tests (Vitest)
+cd web && npm run build && npm run test:e2e   # Playwright E2E on mobile + desktop viewports
 ```
+
+CI (`.github/workflows/ci.yml`) runs lint, tests and builds for both apps on every pull request and on `main`.
 
 ## Extraction accuracy
 

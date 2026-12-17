@@ -35,15 +35,22 @@ Nokori (残り) is a PWA for international students in Japan that tracks part-ti
 
 ## Commands
 
-Fill these in during Milestone 1 and keep them current:
-
 ```bash
-# backend
-cd api && make run        # start API
+# local Postgres (used from Milestone 3)
+docker compose up -d db
+
+# backend (Go 1.24+, golangci-lint v2)
+cd api && make run        # start API on :8080 (reads api/.env if present)
 cd api && go test ./...   # tests
-cd api && make lint
-# frontend
-cd web && npm run dev
-cd web && npm test
-cd web && npm run test:e2e
+cd api && make lint       # golangci-lint
+cd api && make build      # binary in api/bin/server
+
+# frontend (Node 22+)
+cd web && npm run dev         # http://localhost:3000 (/ redirects to /en/)
+cd web && npm test            # Vitest unit tests
+cd web && npm run lint        # ESLint (incl. no hard-coded JSX strings)
+cd web && npm run typecheck
+cd web && npm run format      # Prettier
+cd web && npm run build       # static export to web/out
+cd web && npm run test:e2e    # Playwright against web/out (run build first)
 ```
