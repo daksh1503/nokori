@@ -1,0 +1,23 @@
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+
+# Env files (never commit secrets)
+.env
+.env.local
+.env.*.local
+
+# Go
+api/bin/
+api/coverage.out
+
+# Web
+web/node_modules/
+web/.next/
+web/out/
+web/next-env.d.ts
+web/test-results/
+web/playwright-report/
+web/coverage/
+*.tsbuildinfo
