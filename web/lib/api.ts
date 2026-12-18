@@ -88,6 +88,11 @@ export type Shift = {
   endAt: string;
   source: "manual" | "ai_import";
   note: string;
+  /**
+   * Ids of the user's other shifts (any job) whose times overlap this one.
+   * Non-empty means: show the "these shifts overlap" warning. Both still count.
+   */
+  overlapsWith: string[];
   createdAt: string;
   updatedAt: string;
 };

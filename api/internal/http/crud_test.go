@@ -296,3 +296,52 @@ func TestTimeZones(t *testing.T) {
 		t.Errorf("after switching to Tokyo = %v", got)
 	}
 }
+
+func TestOverlappingShifts(t *testing.T) {
+	e := newEnv(t)
+	c := e.signIn(t, "lea")
+	konbini, ramen := c.mkJob("Konbini"), c.mkJob("Ramen")
+	overlaps := func(s map[string]any) []any { return s["overlapsWith"].([]any) }
+
+	first := c.mkShift(map[string]any{"jobId": konbini, "date": "2026-12-18", "start": "17:00", "end": "22:00"})
+	if len(overlaps(first)) != 0 {
+		t.Fatalf("lone shift overlaps %v", overlaps(first))
+	}
+
+	// Saved, but flagged: another job at the same time.
+	second := c.mkShift(map[string]any{"jobId": ramen, "date": "2026-12-18", "start": "18:00", "end": "21:00"})
+	if o := overlaps(second); len(o) != 1 || o[0] != first["id"] {
+		t.Errorf("second overlaps %v, want [first]", o)
+	}
+	got := obj(t, c.do(http.MethodGet, "/api/shifts/"+first["id"].(string), nil), "shift")
+	if o := overlaps(got); len(o) != 1 || o[0] != second["id"] {
+		t.Errorf("first now overlaps %v, want [second]", o)
+	}
+
+	// Touching is not overlapping.
+	touching := c.mkShift(map[string]any{"jobId": ramen, "date": "2026-12-18", "start": "22:00", "end": "23:00"})
+	if len(overlaps(touching)) != 0 {
+		t.Errorf("touching shift overlaps %v", overlaps(touching))
+	}
+
+	// Overlap across midnight, and the list marks both sides, even when the
+	// other shift starts on the previous day (outside the listed range).
+	night := c.mkShift(map[string]any{"jobId": konbini, "date": "2026-12-18", "start": "22:30", "end": "02:00"})
+	if o := overlaps(night); len(o) != 1 || o[0] != touching["id"] {
+		t.Errorf("night overlaps %v, want [touching]", o)
+	}
+	early := c.mkShift(map[string]any{"jobId": ramen, "date": "2026-12-19", "start": "01:00", "end": "05:00"})
+	for _, s := range list(t, c.do(http.MethodGet, "/api/shifts?from=2026-12-19&to=2026-12-19", nil), "shifts") {
+		m := s.(map[string]any)
+		if m["id"] == early["id"] && (len(overlaps(m)) != 1 || overlaps(m)[0] != night["id"]) {
+			t.Errorf("listed early shift overlaps %v, want [night]", overlaps(m))
+		}
+	}
+
+	// Moving a shift away clears the warning.
+	res := c.do(http.MethodPatch, "/api/shifts/"+second["id"].(string), map[string]any{"date": "2026-12-20"})
+	c.want(res, http.StatusOK)
+	if o := overlaps(obj(t, res, "shift")); len(o) != 0 {
+		t.Errorf("moved shift still overlaps %v", o)
+	}
+}

@@ -38,8 +38,11 @@ type shiftDTO struct {
 	EndAt         time.Time `json:"endAt"`
 	Source        string    `json:"source"`
 	Note          string    `json:"note"`
-	CreatedAt     time.Time `json:"createdAt"`
-	UpdatedAt     time.Time `json:"updatedAt"`
+	// OverlapsWith lists the user's other shifts whose times overlap this one
+	// (any job). The UI warns about them; both still count towards the limits.
+	OverlapsWith []string  `json:"overlapsWith"`
+	CreatedAt    time.Time `json:"createdAt"`
+	UpdatedAt    time.Time `json:"updatedAt"`
 }
 
 func toShiftDTO(s store.Shift, loc *time.Location) shiftDTO {
@@ -50,7 +53,7 @@ func toShiftDTO(s store.Shift, loc *time.Location) shiftDTO {
 		EndsNextDay:   rules.DateIn(end, loc) != rules.DateIn(start, loc),
 		BreakMinutes:  s.BreakMinutes,
 		WorkedMinutes: rules.Shift{Start: s.StartAt, End: s.EndAt, BreakMinutes: int(s.BreakMinutes)}.WorkedMinutes(),
-		StartAt:       s.StartAt.UTC(), EndAt: s.EndAt.UTC(), Source: s.Source, Note: s.Note,
+		StartAt:       s.StartAt.UTC(), EndAt: s.EndAt.UTC(), Source: s.Source, Note: s.Note, OverlapsWith: []string{},
 		CreatedAt: s.CreatedAt.UTC(), UpdatedAt: s.UpdatedAt.UTC(),
 	}
 }
@@ -158,6 +161,40 @@ func (f shiftFields) instants(loc *time.Location) (start, end time.Time, err err
 	return start, end, nil
 }
 
+// shiftWithOverlaps converts s and looks up the user's shifts that overlap it.
+func (a *api) shiftWithOverlaps(r *http.Request, s store.Shift) (shiftDTO, error) {
+	dto := toShiftDTO(s, userLoc(r.Context()))
+	ids, err := a.store.OverlappingShiftIDs(r.Context(), store.OverlappingShiftIDsParams{
+		UserID: s.UserID, ExcludeID: s.ID, StartAt: s.StartAt, EndAt: s.EndAt,
+	})
+	if err != nil {
+		return shiftDTO{}, err
+	}
+	for _, id := range ids {
+		dto.OverlapsWith = append(dto.OverlapsWith, uuidString(id))
+	}
+	return dto, nil
+}
+
+// markOverlaps fills OverlapsWith for every pair of overlapping shifts in
+// dtos, which must be sorted by start. A sweep keeps the shifts that are still
+// running when each new one starts.
+func markOverlaps(dtos []shiftDTO) {
+	var open []int
+	for i := range dtos {
+		kept := open[:0]
+		for _, j := range open {
+			if dtos[j].EndAt.After(dtos[i].StartAt) { // j still running when i starts
+				kept = append(kept, j)
+				dtos[i].OverlapsWith = append(dtos[i].OverlapsWith, dtos[j].ID)
+				dtos[j].OverlapsWith = append(dtos[j].OverlapsWith, dtos[i].ID)
+			}
+		}
+		kept = append(kept, i)
+		open = kept
+	}
+}
+
 // checkRefs makes sure the job and branch belong to the user (and the branch
 // to the job). Someone else's id looks exactly like a missing one.
 func (a *api) checkRefs(w http.ResponseWriter, r *http.Request, f shiftFields, userID pgtype.UUID) bool {
@@ -195,16 +232,26 @@ func (a *api) listShifts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	loc := userLoc(r.Context())
+	rangeStart, rangeEnd := from.Midnight(loc), to.AddDays(1).Midnight(loc)
+	// Load a day either side as well, so a shift at the edge of the range still
+	// learns about an overlapping shift just outside it (shifts are ≤ 24h).
 	shifts, err := a.store.ListShifts(r.Context(), store.ListShiftsParams{
-		UserID: userFrom(r.Context()).ID, RangeStart: from.Midnight(loc), RangeEnd: to.AddDays(1).Midnight(loc),
+		UserID: userFrom(r.Context()).ID, RangeStart: rangeStart.Add(-24 * time.Hour), RangeEnd: rangeEnd.Add(24 * time.Hour),
 	})
 	if err != nil {
 		a.internal(w, r, "list shifts", err)
 		return
 	}
-	out := make([]shiftDTO, 0, len(shifts))
+	all := make([]shiftDTO, 0, len(shifts))
 	for _, s := range shifts {
-		out = append(out, toShiftDTO(s, loc))
+		all = append(all, toShiftDTO(s, loc))
+	}
+	markOverlaps(all)
+	out := make([]shiftDTO, 0, len(all))
+	for _, d := range all {
+		if d.StartAt.Before(rangeEnd) && d.EndAt.After(rangeStart) {
+			out = append(out, d)
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"shifts": out})
 }
@@ -251,7 +298,12 @@ func (a *api) createShift(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, "create shift", err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"shift": toShiftDTO(s, userLoc(r.Context()))})
+	dto, err := a.shiftWithOverlaps(r, s)
+	if err != nil {
+		a.internal(w, r, "find overlapping shifts", err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"shift": dto})
 }
 
 func (a *api) loadShift(w http.ResponseWriter, r *http.Request) (store.Shift, bool) {
@@ -274,9 +326,16 @@ func (a *api) loadShift(w http.ResponseWriter, r *http.Request) (store.Shift, bo
 
 // GET /api/shifts/{shiftID}
 func (a *api) getShift(w http.ResponseWriter, r *http.Request) {
-	if s, ok := a.loadShift(w, r); ok {
-		writeJSON(w, http.StatusOK, map[string]any{"shift": toShiftDTO(s, userLoc(r.Context()))})
+	s, ok := a.loadShift(w, r)
+	if !ok {
+		return
 	}
+	dto, err := a.shiftWithOverlaps(r, s)
+	if err != nil {
+		a.internal(w, r, "find overlapping shifts", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"shift": dto})
 }
 
 // PATCH /api/shifts/{shiftID}: any subset of the POST fields. Changing the job
@@ -324,7 +383,12 @@ func (a *api) patchShift(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, "update shift", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"shift": toShiftDTO(updated, loc)})
+	dto, err := a.shiftWithOverlaps(r, updated)
+	if err != nil {
+		a.internal(w, r, "find overlapping shifts", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"shift": dto})
 }
 
 // DELETE /api/shifts/{shiftID}

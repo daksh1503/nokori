@@ -151,6 +151,46 @@ func (q *Queries) ListShifts(ctx context.Context, arg ListShiftsParams) ([]Shift
 	return items, nil
 }
 
+const overlappingShiftIDs = `-- name: OverlappingShiftIDs :many
+SELECT id FROM shifts
+WHERE user_id = $1 AND id <> $2 AND start_at < $3 AND end_at > $4
+ORDER BY start_at, id
+`
+
+type OverlappingShiftIDsParams struct {
+	UserID    pgtype.UUID
+	ExcludeID pgtype.UUID
+	EndAt     time.Time
+	StartAt   time.Time
+}
+
+// The user's other shifts whose time overlaps [start_at, end_at). Shifts that
+// only touch (one ends as the other starts) do not overlap.
+func (q *Queries) OverlappingShiftIDs(ctx context.Context, arg OverlappingShiftIDsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, overlappingShiftIDs,
+		arg.UserID,
+		arg.ExcludeID,
+		arg.EndAt,
+		arg.StartAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateShift = `-- name: UpdateShift :one
 UPDATE shifts SET
   job_id = $1, branch_id = $2, start_at = $3, end_at = $4,
