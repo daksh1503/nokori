@@ -43,6 +43,9 @@ func Open(ctx context.Context, databaseURL string) (*Store, error) {
 // Close releases every connection.
 func (s *Store) Close() { s.pool.Close() }
 
+// Pool exposes the connection pool (for tests that inspect raw rows).
+func (s *Store) Pool() *pgxpool.Pool { return s.pool }
+
 // Ping checks the database is reachable.
 func (s *Store) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
 

@@ -62,6 +62,30 @@ func (q *Queries) DeleteVacationPeriod(ctx context.Context, arg DeleteVacationPe
 	return result.RowsAffected(), nil
 }
 
+const getVacationPeriod = `-- name: GetVacationPeriod :one
+SELECT id, user_id, label, start_date, end_date, created_at, updated_at FROM vacation_periods WHERE id = $1 AND user_id = $2
+`
+
+type GetVacationPeriodParams struct {
+	ID     pgtype.UUID
+	UserID pgtype.UUID
+}
+
+func (q *Queries) GetVacationPeriod(ctx context.Context, arg GetVacationPeriodParams) (VacationPeriod, error) {
+	row := q.db.QueryRow(ctx, getVacationPeriod, arg.ID, arg.UserID)
+	var i VacationPeriod
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Label,
+		&i.StartDate,
+		&i.EndDate,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const listVacationPeriods = `-- name: ListVacationPeriods :many
 SELECT id, user_id, label, start_date, end_date, created_at, updated_at FROM vacation_periods WHERE user_id = $1 ORDER BY start_date, id
 `
@@ -92,4 +116,39 @@ func (q *Queries) ListVacationPeriods(ctx context.Context, userID pgtype.UUID) (
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateVacationPeriod = `-- name: UpdateVacationPeriod :one
+UPDATE vacation_periods SET label = $1, start_date = $2, end_date = $3
+WHERE id = $4 AND user_id = $5
+RETURNING id, user_id, label, start_date, end_date, created_at, updated_at
+`
+
+type UpdateVacationPeriodParams struct {
+	Label     string
+	StartDate time.Time
+	EndDate   time.Time
+	ID        pgtype.UUID
+	UserID    pgtype.UUID
+}
+
+func (q *Queries) UpdateVacationPeriod(ctx context.Context, arg UpdateVacationPeriodParams) (VacationPeriod, error) {
+	row := q.db.QueryRow(ctx, updateVacationPeriod,
+		arg.Label,
+		arg.StartDate,
+		arg.EndDate,
+		arg.ID,
+		arg.UserID,
+	)
+	var i VacationPeriod
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Label,
+		&i.StartDate,
+		&i.EndDate,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }

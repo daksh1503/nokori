@@ -243,6 +243,25 @@ func TestVacations(t *testing.T) {
 	c.want(c.do(http.MethodPost, "/api/vacations", map[string]any{"startDate": "2027-02-01", "endDate": "2028-02-02"}), http.StatusBadRequest)
 	c.want(c.do(http.MethodPost, "/api/vacations", map[string]any{"startDate": "Feb 1", "endDate": "2027-02-01"}), http.StatusBadRequest)
 
+	t.Run("edit", func(t *testing.T) {
+		path := "/api/vacations/" + v["id"].(string)
+		res := c.do(http.MethodPatch, path, map[string]any{"endDate": "2027-04-05", "label": "Spring break"})
+		c.want(res, http.StatusOK)
+		got := obj(t, res, "vacation")
+		if got["startDate"] != "2027-02-01" || got["endDate"] != "2027-04-05" || got["label"] != "Spring break" {
+			t.Errorf("edited = %v", got)
+		}
+		// The whole period is re-checked after the edit.
+		c.want(c.do(http.MethodPatch, path, map[string]any{"startDate": "2027-04-06"}), http.StatusBadRequest)
+		c.want(c.do(http.MethodPatch, path, map[string]any{"endDate": "2028-02-02"}), http.StatusBadRequest)
+		c.want(c.do(http.MethodPatch, path, map[string]any{"endDate": nil}), http.StatusBadRequest)
+		c.want(c.do(http.MethodPatch, path, map[string]any{"label": strings.Repeat("a", 101)}), http.StatusBadRequest)
+		c.want(c.do(http.MethodPatch, "/api/vacations/00000000-0000-0000-0000-000000000000", map[string]any{"label": "x"}), http.StatusNotFound)
+		if got := obj(t, c.do(http.MethodPatch, path, map[string]any{}), "vacation"); got["endDate"] != "2027-04-05" {
+			t.Errorf("failed edits changed the period: %v", got)
+		}
+	})
+
 	vs := list(t, c.do(http.MethodGet, "/api/vacations", nil), "vacations")
 	if len(vs) != 3 {
 		t.Fatalf("vacations = %d", len(vs))

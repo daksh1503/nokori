@@ -40,6 +40,7 @@ func TestAuthorization(t *testing.T) {
 		{"delete shift", http.MethodDelete, "/api/shifts/" + aShift, nil},
 		{"create shift on job", http.MethodPost, "/api/shifts", map[string]any{"jobId": aJob, "date": "2026-12-18", "start": "09:00", "end": "10:00"}},
 		{"own job, their branch", http.MethodPost, "/api/shifts", map[string]any{"jobId": bJob, "branchId": aBranch, "date": "2026-12-18", "start": "09:00", "end": "10:00"}},
+		{"edit vacation", http.MethodPatch, "/api/vacations/" + aVac, map[string]any{"endDate": "2027-12-31"}},
 		{"delete vacation", http.MethodDelete, "/api/vacations/" + aVac, nil},
 	}
 	for _, tt := range tests {
@@ -81,8 +82,8 @@ func TestAuthorization(t *testing.T) {
 		if n := len(list(t, alice.do(http.MethodGet, "/api/jobs/"+aJob+"/branches", nil), "branches")); n != 1 {
 			t.Errorf("alice's branches = %d", n)
 		}
-		if n := len(list(t, alice.do(http.MethodGet, "/api/vacations", nil), "vacations")); n != 1 {
-			t.Errorf("alice's vacations = %d", n)
+		if vs := list(t, alice.do(http.MethodGet, "/api/vacations", nil), "vacations"); len(vs) != 1 || vs[0].(map[string]any)["endDate"] != "2027-02-28" {
+			t.Errorf("alice's vacations = %v", vs)
 		}
 	})
 }

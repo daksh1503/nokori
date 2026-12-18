@@ -134,45 +134,126 @@ func (a *api) listVacations(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"vacations": out})
 }
 
-// POST /api/vacations {label?, startDate, endDate}: dates are inclusive Tokyo days.
-func (a *api) createVacation(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Label     string `json:"label"`
-		StartDate string `json:"startDate"`
-		EndDate   string `json:"endDate"`
+// vacationFields is a vacation period being created or edited.
+type vacationFields struct {
+	label      string
+	start, end rules.Date
+}
+
+// vacationInput is the body of POST and PATCH /api/vacations.
+type vacationInput struct {
+	Label     optional[string] `json:"label"`
+	StartDate optional[string] `json:"startDate"`
+	EndDate   optional[string] `json:"endDate"`
+}
+
+// apply validates in and copies the fields that were sent onto f, then checks
+// the resulting period as a whole (end on or after start, at most 366 days).
+func (in vacationInput) apply(f *vacationFields) error {
+	if in.Label.Set {
+		label := strings.TrimSpace(in.Label.Value)
+		if utf8.RuneCountInString(label) > maxNameRunes {
+			return invalid("label", "Use at most %d characters.", maxNameRunes)
+		}
+		f.label = label
 	}
-	if err := decodeJSON(r, &body); err != nil {
+	for _, d := range []struct {
+		o   optional[string]
+		dst *rules.Date
+	}{{in.StartDate, &f.start}, {in.EndDate, &f.end}} {
+		if !d.o.Set {
+			continue
+		}
+		v, err := rules.ParseDate(d.o.Value)
+		if d.o.Null || err != nil {
+			return invalid("dates", "Send startDate and endDate as dates like 2027-02-01.")
+		}
+		*d.dst = v
+	}
+	if err := (rules.VacationPeriod{Start: f.start, End: f.end}).Validate(); err != nil {
+		return invalid("dates", "The vacation must end on or after the day it starts.")
+	}
+	if days := f.end.DaysSince(f.start) + 1; days > maxVacationDays { // both dates are included
+		return invalid("dates", "A vacation period can be at most %d days.", maxVacationDays)
+	}
+	return nil
+}
+
+// POST /api/vacations {label?, startDate, endDate}: dates are inclusive days in
+// the user's time zone.
+func (a *api) createVacation(w http.ResponseWriter, r *http.Request) {
+	var in vacationInput
+	if err := decodeJSON(r, &in); err != nil {
 		badRequest(w, err)
 		return
 	}
-	label := strings.TrimSpace(body.Label)
-	if utf8.RuneCountInString(label) > maxNameRunes {
-		badRequest(w, invalid("label", "Use at most %d characters.", maxNameRunes))
-		return
-	}
-	start, err1 := rules.ParseDate(body.StartDate)
-	end, err2 := rules.ParseDate(body.EndDate)
-	if err1 != nil || err2 != nil {
+	if !in.StartDate.Set || !in.EndDate.Set {
 		badRequest(w, invalid("dates", "Send startDate and endDate as dates like 2027-02-01."))
 		return
 	}
-	if err := (rules.VacationPeriod{Start: start, End: end}).Validate(); err != nil {
-		badRequest(w, invalid("dates", "The vacation must end on or after the day it starts."))
-		return
-	}
-	if days := end.DaysSince(start) + 1; days > maxVacationDays { // both dates are included
-		badRequest(w, invalid("dates", "A vacation period can be at most %d days.", maxVacationDays))
+	var f vacationFields
+	if err := in.apply(&f); err != nil {
+		badRequest(w, err)
 		return
 	}
 	v, err := a.store.CreateVacationPeriod(r.Context(), store.CreateVacationPeriodParams{
-		UserID: userFrom(r.Context()).ID, Label: label,
-		StartDate: start.Midnight(time.UTC), EndDate: end.Midnight(time.UTC),
+		UserID: userFrom(r.Context()).ID, Label: f.label,
+		StartDate: f.start.Midnight(time.UTC), EndDate: f.end.Midnight(time.UTC),
 	})
 	if err != nil {
 		a.internal(w, r, "create vacation", err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"vacation": toVacationDTO(v)})
+}
+
+// PATCH /api/vacations/{vacationID} {label?, startDate?, endDate?}: edits one
+// of the user's own vacation periods.
+func (a *api) patchVacation(w http.ResponseWriter, r *http.Request) {
+	var in vacationInput
+	if err := decodeJSON(r, &in); err != nil {
+		badRequest(w, err)
+		return
+	}
+	id, ok := parseUUID(chi.URLParam(r, "vacationID"))
+	if !ok {
+		notFound(w, "Vacation period")
+		return
+	}
+	userID := userFrom(r.Context()).ID
+	v, err := a.store.GetVacationPeriod(r.Context(), store.GetVacationPeriodParams{ID: id, UserID: userID})
+	if store.IsNotFound(err) {
+		notFound(w, "Vacation period")
+		return
+	}
+	if err != nil {
+		a.internal(w, r, "load vacation", err)
+		return
+	}
+	f := vacationFields{label: v.Label, start: dateOf(v.StartDate), end: dateOf(v.EndDate)}
+	if err := in.apply(&f); err != nil {
+		badRequest(w, err)
+		return
+	}
+	updated, err := a.store.UpdateVacationPeriod(r.Context(), store.UpdateVacationPeriodParams{
+		ID: v.ID, UserID: userID, Label: f.label,
+		StartDate: f.start.Midnight(time.UTC), EndDate: f.end.Midnight(time.UTC),
+	})
+	if store.IsNotFound(err) {
+		notFound(w, "Vacation period")
+		return
+	}
+	if err != nil {
+		a.internal(w, r, "update vacation", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"vacation": toVacationDTO(updated)})
+}
+
+// dateOf converts a scanned Postgres date (midnight UTC) to a rules.Date.
+func dateOf(t time.Time) rules.Date {
+	y, m, d := t.UTC().Date()
+	return rules.NewDate(y, m, d)
 }
 
 // DELETE /api/vacations/{vacationID}

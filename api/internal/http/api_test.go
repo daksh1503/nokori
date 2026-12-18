@@ -262,6 +262,21 @@ func TestSessions(t *testing.T) {
 		e.clock.advance(-30 * 24 * time.Hour)
 	})
 
+	t.Run("signing in deletes expired sessions", func(t *testing.T) {
+		old := e.signIn(t, "dee")
+		hash := auth.HashToken(old.cookie.Value)
+		e.clock.advance(31 * 24 * time.Hour)
+		defer e.clock.advance(-31 * 24 * time.Hour)
+		e.signIn(t, "eli") // anyone signing in cleans up
+		var n int
+		if err := e.store.Pool().QueryRow(context.Background(), "SELECT count(*) FROM sessions WHERE token_hash = $1", hash).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != 0 {
+			t.Error("expired session row is still there")
+		}
+	})
+
 	t.Run("logout ends the session", func(t *testing.T) {
 		token := c.cookie.Value
 		res := c.do(http.MethodPost, "/api/auth/logout", nil)

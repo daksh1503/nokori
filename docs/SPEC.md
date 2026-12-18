@@ -392,7 +392,7 @@ All JSON, versionless under `/api`. Errors as `{ "error": { "code": "...", "mess
 - `POST /api/demo/session`: creates an ephemeral demo user with seeded data, expires after 24h
 - `GET/POST/PATCH/DELETE /api/jobs` · `GET/POST/PATCH/DELETE /api/jobs/{id}/branches`
 - `GET/POST/PATCH/DELETE /api/shifts?from=&to=`
-- `GET/PUT /api/settings/limits` · `GET/POST/DELETE /api/vacations`
+- `GET/PUT /api/settings/limits` · `GET/POST/PATCH/DELETE /api/vacations` (users can edit a period's label and dates)
 - `GET /api/status?date=`: hours left, current windows, status
 - `GET /api/calendar?from=&to=`: per-day totals and window statuses for the calendar heat view
 - `POST /api/check-shift`: "Can I take this shift?" (includes what-if busiest-window change)
@@ -478,7 +478,7 @@ Every page needs loading skeletons, empty states with a helpful next action, and
 
 ## 14. Security, privacy, cost
 
-- Verify Google ID tokens server-side (audience = client ID). Session tokens random 256-bit, stored hashed.
+- Verify Google ID tokens server-side (audience = client ID). Session tokens random 256-bit, stored hashed. Expired sessions are deleted whenever someone signs in (Google or demo).
 - Authorization on every query: users only access their own rows (test this).
 - Uploaded images live in memory only and are never written to disk or the database.
 - Per-user AI limit (default 20 calls/day) and a global daily AI cap (env var). When exceeded, return a friendly error and suggest manual entry.

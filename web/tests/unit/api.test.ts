@@ -136,3 +136,22 @@ describe("overlapping shifts", () => {
     expect(overlapConflicts(new Error("x"))).toBeNull();
   });
 });
+
+describe("updateVacation", () => {
+  it("sends a JSON PATCH to the period's URL", async () => {
+    const vacation = {
+      id: "v 1",
+      label: "Spring break",
+      startDate: "2027-02-01",
+      endDate: "2027-04-05",
+    };
+    const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse(200, { vacation }));
+    const api = createApiClient({ baseUrl: "", fetch: fetchMock });
+
+    await expect(api.updateVacation("v 1", { endDate: "2027-04-05" })).resolves.toEqual(vacation);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("/api/vacations/v%201");
+    expect(init?.method).toBe("PATCH");
+    expect(JSON.parse(init?.body as string)).toEqual({ endDate: "2027-04-05" });
+  });
+});

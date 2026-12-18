@@ -263,6 +263,11 @@ export function createApiClient(opts: ApiClientOptions = {}) {
       request<{ vacations: VacationPeriod[] }>("/api/vacations").then((r) => r.vacations),
     createVacation: (v: VacationInput) =>
       send<{ vacation: VacationPeriod }>("POST", "/api/vacations", v).then((r) => r.vacation),
+    /** Edit one of the user's own vacation periods; send only the fields that change. */
+    updateVacation: (id: string, patch: Partial<VacationInput>) =>
+      send<{ vacation: VacationPeriod }>("PATCH", `/api/vacations/${enc(id)}`, patch).then(
+        (r) => r.vacation,
+      ),
     deleteVacation: (id: string) => del(`/api/vacations/${enc(id)}`),
   };
 }

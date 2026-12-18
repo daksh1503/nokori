@@ -43,7 +43,9 @@ type meResponse struct {
 }
 
 // POST /api/auth/google {idToken}: verifies the Google ID token, creates the
-// user on first sign-in and starts a session (cookie). The session token is
+// user on first sign-in and starts a session (cookie). Every sign-in also
+// deletes all expired sessions (they can no longer be used; this just keeps
+// the table small). The session token is
 // never put in the response body, so page scripts cannot read it.
 func (a *api) signInWithGoogle(w http.ResponseWriter, r *http.Request) {
 	if a.google == nil {
@@ -84,6 +86,9 @@ func (a *api) signInWithGoogle(w http.ResponseWriter, r *http.Request) {
 		if err := q.CreateDefaultLimitSettings(r.Context(), user.ID); err != nil {
 			return err
 		}
+		if _, err := q.DeleteExpiredSessions(r.Context(), a.now()); err != nil {
+			return err
+		}
 		return a.startSession(r.Context(), w, q, user.ID, a.sessionTTL)
 	})
 	if err != nil {
@@ -101,6 +106,9 @@ func (a *api) startDemo(w http.ResponseWriter, r *http.Request) {
 	var user store.User
 	err := a.store.InTx(r.Context(), func(q *store.Queries) error {
 		if _, err := q.DeleteExpiredDemoUsers(r.Context(), now.Add(-a.demoTTL)); err != nil {
+			return err
+		}
+		if _, err := q.DeleteExpiredSessions(r.Context(), now); err != nil {
 			return err
 		}
 		var err error

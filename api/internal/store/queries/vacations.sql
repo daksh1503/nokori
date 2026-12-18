@@ -8,3 +8,11 @@ RETURNING *;
 
 -- name: DeleteVacationPeriod :execrows
 DELETE FROM vacation_periods WHERE id = @id AND user_id = @user_id;
+
+-- name: GetVacationPeriod :one
+SELECT * FROM vacation_periods WHERE id = @id AND user_id = @user_id;
+
+-- name: UpdateVacationPeriod :one
+UPDATE vacation_periods SET label = @label, start_date = @start_date, end_date = @end_date
+WHERE id = @id AND user_id = @user_id
+RETURNING *;

@@ -115,6 +115,7 @@ func (a *api) routes(r chi.Router) {
 
 		r.Get("/vacations", a.listVacations)
 		r.Post("/vacations", a.createVacation)
+		r.Patch("/vacations/{vacationID}", a.patchVacation)
 		r.Delete("/vacations/{vacationID}", a.deleteVacation)
 	})
 }
