@@ -1,12 +1,21 @@
 // Minimal static file server for the Next.js export (used by Playwright).
+// It sends the same security headers as vercel.json, so E2E tests fail if the
+// production CSP ever breaks the app.
 // Usage: node scripts/serve-static.mjs <dir> <port>
-import { createReadStream } from "node:fs";
+import { createReadStream, readFileSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { createServer } from "node:http";
-import { extname, join, normalize, resolve } from "node:path";
+import { extname, join, normalize, resolve, sep } from "node:path";
 
 const root = resolve(process.argv[2] ?? "out");
 const port = Number(process.argv[3] ?? 4173);
+
+const vercel = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
+const securityHeaders = Object.fromEntries(
+  (vercel.headers ?? [])
+    .filter((rule) => rule.source === "/(.*)")
+    .flatMap((rule) => rule.headers.map(({ key, value }) => [key, value])),
+);
 
 const types = {
   ".html": "text/html; charset=utf-8",
@@ -21,11 +30,22 @@ const types = {
   ".woff2": "font/woff2",
 };
 
+/** True when file is root itself or inside it (not a sibling like out-old/). */
+function insideRoot(file) {
+  return file === root || file.startsWith(root + sep);
+}
+
 async function resolveFile(urlPath) {
-  const safe = normalize(decodeURIComponent(urlPath)).replace(/^(\.\.[/\\])+/, "");
+  let decoded;
+  try {
+    decoded = decodeURIComponent(urlPath);
+  } catch {
+    return null; // malformed %-encoding
+  }
+  const safe = normalize(decoded).replace(/^(\.\.[/\\])+/, "");
   const candidates = [join(root, safe), join(root, safe, "index.html"), join(root, `${safe}.html`)];
   for (const file of candidates) {
-    if (!file.startsWith(root)) continue;
+    if (!insideRoot(file)) continue;
     try {
       if ((await stat(file)).isFile()) return file;
     } catch {
@@ -39,11 +59,14 @@ createServer(async (req, res) => {
   const path = new URL(req.url ?? "/", "http://localhost").pathname;
   const file = await resolveFile(path);
   if (!file) {
-    res.writeHead(404, { "Content-Type": types[".html"] });
+    res.writeHead(404, { ...securityHeaders, "Content-Type": types[".html"] });
     createReadStream(join(root, "404.html")).pipe(res);
     return;
   }
-  res.writeHead(200, { "Content-Type": types[extname(file)] ?? "application/octet-stream" });
+  res.writeHead(200, {
+    ...securityHeaders,
+    "Content-Type": types[extname(file)] ?? "application/octet-stream",
+  });
   createReadStream(file).pipe(res);
 }).listen(port, () => {
   console.log(`serving ${root} on http://localhost:${port}`);
