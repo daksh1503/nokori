@@ -223,6 +223,24 @@ export async function fakeApi(page: Page): Promise<FakeApi> {
       shifts.push(s);
       return json(route, 201, { shift: s });
     }
+    const one = path.match(/^\/api\/shifts\/([^/]+)$/);
+    if (one && method === "PATCH") {
+      const i = shifts.findIndex((s) => s.id === one[1]);
+      if (i < 0)
+        return json(route, 404, { error: { code: "not_found", message: "Shift not found." } });
+      const next = { ...shifts[i]!, ...body };
+      const conflicts = overlaps(next.date, next.start, next.end, next.id);
+      if (conflicts.length)
+        return json(route, 409, {
+          error: {
+            code: "overlapping_shift",
+            message: "You already have a shift at this time.",
+            conflicts,
+          },
+        });
+      shifts[i] = mk(next.id, next.date, next.start, next.end);
+      return json(route, 200, { shift: shifts[i] });
+    }
     if (path === "/api/check-shift") {
       const [s, e] = span(body.date, body.start, body.end);
       const proposed = e - s - (body.breakMinutes ?? 0);

@@ -79,6 +79,30 @@ test.describe("signed in with the demo", () => {
     await expect(page.getByRole("dialog", { name: "Edit shift" })).toBeVisible();
   });
 
+  test("editing a shift saves the new times", async ({ page }) => {
+    const api = await fakeApi(page);
+    await startDemo(page);
+    await page.goto("/en/calendar/?view=week");
+    await page.getByRole("button", { name: /Konbini.*17:00–22:00/ }).click();
+    const sheet = page.getByRole("dialog", { name: "Edit shift" });
+    await expect(sheet.getByLabel("Start")).toHaveValue("17:00");
+
+    await sheet.getByLabel("Start").fill("18:00");
+    await sheet.getByLabel("End").fill("20:30");
+    // The shift is checked without counting its old hours, so it doesn't overlap itself.
+    await expect(sheet.getByText("Safe to take")).toBeVisible();
+    await sheet.getByRole("button", { name: "Save shift" }).click();
+
+    await expect(page.getByText("Shift saved.")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Konbini.*18:00–20:30/ })).toBeVisible();
+    const patch = api.requests.find((r) => r.method === "PATCH");
+    expect(patch?.path).toBe("/api/shifts/s1");
+    expect(patch?.body).toMatchObject({ start: "18:00", end: "20:30" });
+    expect(api.requests.find((r) => r.path === "/api/check-shift" && r.body)?.body).toMatchObject({
+      excludeShiftId: "s1",
+    });
+  });
+
   test("settings lists jobs and the time zone", async ({ page }) => {
     await fakeApi(page);
     await startDemo(page);
