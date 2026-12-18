@@ -4,7 +4,7 @@ Claude Code updates this file at the end of every milestone.
 
 ## Current milestone
 
-Milestone 1: Scaffold (done, 2026-12-17). Waiting for the go-ahead on Milestone 2.
+Milestone 2: Rules engine (done, 2026-12-18, merged in PR #1). Milestone 3 (data + auth) is in progress on `feat/data-auth`.
 
 ## Done
 
@@ -16,9 +16,13 @@ Milestone 1: Scaffold (done, 2026-12-17). Waiting for the go-ahead on Milestone 
 - **Verified with Docker:** the API image builds (15 MB distroless) and serves `/healthz`; compose Postgres 16 starts healthy.
 - **CI:** gofmt, golangci-lint, `go test -race` and build for the API. `npm ci`, lint, Prettier check, typecheck, Vitest, build and Playwright for the web app.
 
+### Milestone 2: Rules engine
+- `api/internal/rules`, pure (standard library only, no I/O, no clock, no globals). `Evaluate` returns per-day minutes tagged class/vacation, every 7-day window touching the range (class and total minutes, each cap with ratio and remaining, binding limit, status, `IsCrossover`), named violations, hours left today and the tightest day in the next 14 days, and the busiest window. `CanTakeShift` returns safe, issues (rule, amount, whether already over), `MaxSafeMinutes`, `LegalMaxMinutes` and the "what if" busiest window. `ValidateTemplate` checks a weekly pattern in a class week and a vacation week.
+- **Tests:** 139 cases; 36 window table cases run in both modes covering every §6 case (rolling example gives legal max 120, max safe 30). Fuzz test `FuzzAddShiftNeverDecreases` (about 470k inputs, no failures). Run it with `cd api && go test -run=^$ -fuzz=FuzzAddShiftNeverDecreases -fuzztime=30s ./internal/rules/`.
+
 ## Next
 
-Milestone 2: Rules engine (`api/internal/rules`, pure, with 35+ table cases in both modes and the fuzz test).
+Milestone 3: Data + auth (in progress on `feat/data-auth`). It should call `internal/rules` for every hour figure and store `limit_settings.safety_buffer_minutes` with a minimum of 30.
 
 ## Decisions made
 
@@ -32,6 +36,20 @@ Milestone 2: Rules engine (`api/internal/rules`, pure, with 35+ table cases in b
 - **Local API base URL**: Next rewrites are not allowed with static export, so local dev uses `NEXT_PUBLIC_API_BASE_URL=http://localhost:8080`. In production the value is empty (same origin through Vercel). CORS middleware will be added when the web app first calls the API (M3).
 - **Dev dependencies added (all from SPEC §3 tooling):** vitest, @vitejs/plugin-react, jsdom, @testing-library/{react,dom,jest-dom,user-event}, @playwright/test, prettier, prettier-plugin-tailwindcss, eslint-config-prettier. `@types/node` was bumped from ^20 to ^24 for vitest 5's peer range.
 - **npm 10.9.2 crashes** (`edgesOut` arborist bug) when adding vitest 5, so the lockfile was generated with `npx npm@11`. `npm ci` on npm 10 installs from it fine (verified). npm 11 blocked the install scripts of `@swc/core` and `@parcel/watcher`. Both come from next-intl's optional message extractor, which we don't use, and both ship prebuilt binaries.
+
+### Milestone 2 (rules engine)
+
+- **Safety buffer minimum 30 min** (`rules.MinSafetyBufferMinutes`), decided with the product owner: planning never goes above 27h 30m. Default stays 1h 30m. Added to SPEC §2.1.
+- **Inside the buffer but legal = safe with a warning.** The legal max is still reported, labelled as risky in the UI.
+- **The buffer applies to all three caps** (28h, 40h, 8h).
+- **`MaxSafeMinutes` leaves exactly the buffer** (remaining ≥ buffer), matching the SPEC's 30-minute example; a shift of exactly that length shows `caution`, as §2.2 says.
+- **Breaks on midnight shifts** are shared between the two days in proportion to the time on each; day totals always add up exactly (`// RULE:` comment in `shift.go`).
+- **Standard mode applies a cap only where it can matter:** the class-day cap only to windows with a class day, the total cap only to windows with a vacation day.
+- **The vacation daily cap counts towards hours left** on its own day only; in Standard mode the class-day cap does not limit work on a vacation day.
+- **The max-length search keeps the proposed start and break.** A single shift over 24h is invalid input.
+- **The "what if" busiest window** compares only the windows that contain the proposed shift.
+- **Tokyo is a fixed UTC+9 zone** (Japan has no daylight saving), so nothing depends on the server's tzdata.
+- **Mode is an int with Safe as the zero value**, so an unset mode is always Safe. `ParseMode`/`String` map to the `safe`/`standard` strings stored in the database.
 
 ## Known issues / TODO
 
