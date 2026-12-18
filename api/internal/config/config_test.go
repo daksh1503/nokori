@@ -12,7 +12,17 @@ func TestLoad(t *testing.T) {
 	}{
 		{name: "defaults", env: map[string]string{}, wantPort: 8080, wantEnv: "development"},
 		{name: "custom port", env: map[string]string{"PORT": "9000"}, wantPort: 9000, wantEnv: "development"},
-		{name: "production", env: map[string]string{"APP_ENV": "PRODUCTION"}, wantPort: 8080, wantEnv: "production"},
+		{name: "production", env: map[string]string{"APP_ENV": "PRODUCTION", "WEB_ORIGIN": "https://nokori.app"}, wantPort: 8080, wantEnv: "production"},
+		{name: "production without web origin", env: map[string]string{"APP_ENV": "production"}, wantErr: true},
+		{name: "production with empty web origin", env: map[string]string{"APP_ENV": "production", "WEB_ORIGIN": ""}, wantErr: true},
+		{name: "production with http web origin", env: map[string]string{"APP_ENV": "production", "WEB_ORIGIN": "http://nokori.app"}, wantErr: true},
+		{name: "development with http web origin", env: map[string]string{"WEB_ORIGIN": "http://localhost:3001"}, wantPort: 8080, wantEnv: "development"},
+		{name: "web origin with trailing slash", env: map[string]string{"WEB_ORIGIN": "https://nokori.app/"}, wantPort: 8080, wantEnv: "development"},
+		{name: "web origin with path", env: map[string]string{"WEB_ORIGIN": "https://nokori.app/app"}, wantErr: true},
+		{name: "web origin wildcard", env: map[string]string{"WEB_ORIGIN": "*"}, wantErr: true},
+		{name: "web origin without scheme", env: map[string]string{"WEB_ORIGIN": "nokori.app"}, wantErr: true},
+		{name: "web origin javascript scheme", env: map[string]string{"WEB_ORIGIN": "javascript://nokori.app"}, wantErr: true},
+		{name: "web origin with credentials", env: map[string]string{"WEB_ORIGIN": "https://user:pw@nokori.app"}, wantErr: true}, //nolint:gosec // fake credentials the validator must reject
 		{name: "bad port", env: map[string]string{"PORT": "abc"}, wantErr: true},
 		{name: "port out of range", env: map[string]string{"PORT": "70000"}, wantErr: true},
 		{name: "bad env", env: map[string]string{"APP_ENV": "staging"}, wantErr: true},

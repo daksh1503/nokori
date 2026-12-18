@@ -3,11 +3,18 @@ version: "2"
 linters:
   enable:
     - errorlint
+    - gosec
     - gocritic
     - misspell
     - revive
     - unconvert
     - unparam
+  exclusions:
+    rules:
+      # Tests and fuzz seeds may use math/rand; production code must use crypto/rand.
+      - path: _test\.go
+        linters: [gosec]
+        text: G404
   settings:
     revive:
       rules:

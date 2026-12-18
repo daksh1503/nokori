@@ -27,7 +27,7 @@ Milestone 3: Data + auth (in progress on `feat/data-auth`). It should call `inte
 ## Decisions made
 
 - **Go module path `github.com/daksh1503/nokori/api`** (matches the user's GitHub account).
-- **`go.mod` says Go 1.24**: `chi` v5.5 requires 1.24. Still meets the "1.23+" convention.
+- **`go.mod` says `go 1.27`** (was 1.24; changed 2026-12-18). govulncheck in CI found five standard-library vulnerabilities in Go 1.24.13, fixed only in 1.26.11+, including a `MaxBytesReader` server crash (GO-2026-6859) and multipart memory issues. 1.24 and 1.25 no longer get security fixes. No patch number, so `setup-go` and the `golang:1.27` Docker tag always pick up the latest patch release. Still meets the "1.23+" convention.
 - **Next.js 16.5 with `cacheComponents` and `partialPrefetching` off**: the Next docs say neither is supported with `output: "export"`.
 - **`trailingSlash: true`**: the export emits `en/index.html`, which works on any static host. Vercel is set to match.
 - **Root `/` redirect**: static export has no middleware. Vercel redirects `/` → `/en/`, and `app/page.tsx` does a client-side redirect as a fallback for other hosts.
@@ -50,6 +50,18 @@ Milestone 3: Data + auth (in progress on `feat/data-auth`). It should call `inte
 - **The "what if" busiest window** compares only the windows that contain the proposed shift.
 - **Tokyo is a fixed UTC+9 zone** (Japan has no daylight saving), so nothing depends on the server's tzdata.
 - **Mode is an int with Safe as the zero value**, so an unset mode is always Safe. `ParseMode`/`String` map to the `safe`/`standard` strings stored in the database.
+
+### Security checks (2026-12-18)
+
+- **gosec runs inside golangci-lint** (no new tool, under 1s). `math/rand` (G404) is allowed in `_test.go` files only.
+- **Separate `Security` workflow**, parallel to CI so the build isn't slower: `govulncheck` for Go, `npm audit --omit=dev --audit-level=high` for the web app (reads the lockfile only, no install). It also runs every Monday to catch new advisories against unchanged code.
+- **Dependabot** weekly, grouped to one PR per ecosystem (Go, npm prod, npm dev, Actions).
+- **Secret scanning and push protection** were already on in GitHub, so no gitleaks.
+- **Fixed now:** Postgres in docker-compose binds to 127.0.0.1 only; request logs record the chi route pattern (`/cal/{token}.ics`), never the raw path; security headers on every API response (nosniff, DENY framing, `default-src 'none'` CSP, no-referrer, `no-store`, HSTS); client `X-Request-Id` accepted only if it matches `[A-Za-z0-9._-]{1,64}`; production refuses to start without an explicit https `WEB_ORIGIN`, and any `WEB_ORIGIN` must be a bare origin (no `*`, path or credentials).
+- **SQL injection:** gosec (G201/G202/G701) fails the lint step on SQL built with `fmt.Sprintf` or `+`; verified with a probe file. All queries go through sqlc parameters from M3.
+- **Frontend:** `vercel.json` sends a CSP (`default-src 'self'`, no eval, no wildcards, only `accounts.google.com/gsi/` as a third party for Google Sign-In, `frame-ancestors 'none'`), HSTS, nosniff, `X-Frame-Options: DENY`, Referrer-Policy, Permissions-Policy and COOP `same-origin-allow-popups` (needed by the Google popup). `script-src` keeps `'unsafe-inline'` because Next's static export emits inline bootstrap scripts and static hosting can't use nonces; upgrade path is per-page script hashes generated after build. The E2E static server applies the same headers, so Playwright fails on any CSP violation (verified by breaking the CSP). ESLint bans `eval`, `new Function`, `dangerouslySetInnerHTML`, `javascript:` URLs and unsafe `target="_blank"`. Fixed a prefix bug and a malformed-URL crash in `scripts/serve-static.mjs`.
+- **Browser storage rule (SPEC §14, added 2026-12-18 at the product owner's request):** only harmless UI preferences go in browser storage. `web/lib/storage.ts` is the only module allowed to touch it, with an allowlist of keys and values (tampered values read as null; works when storage is blocked). ESLint bans `localStorage`, `sessionStorage`, `indexedDB` and `document.cookie` everywhere else.
+- **Still to do, by milestone:** M3: cap date ranges before `rules.Evaluate`, per-IP/per-user rate limiting, ownership checks on every referenced ID plus cross-user authorization tests, CSRF Origin + JSON content-type check, require `DATABASE_URL` with TLS in production, session cookie `__Host-` prefix. M5: multipart uploads kept in memory (no temp files), magic-byte type checks, per-user AI cache, atomic AI counters, prompt-injection guards. M3 (web): encode IDs in API paths (`encodeURIComponent`), call `clearPreferences()` on logout, CSRF header on writes. M8: push endpoint allowlist, constant-time cron secret, clear the SW cache on logout. M9: XLSX zip-bomb limit, CSV formula escaping. M10: RFC 5545 escaping in .ics feeds.
 
 ## Known issues / TODO
 

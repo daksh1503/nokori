@@ -1,4 +1,4 @@
-.PHONY: run test lint fmt build migrate eval
+.PHONY: run test lint sec fmt build migrate eval
 
 # Load .env if present (never committed).
 ifneq (,$(wildcard .env))
@@ -14,6 +14,11 @@ test:
 
 lint:
 	golangci-lint run ./...
+
+# Known-vulnerability scan of dependencies and the Go standard library.
+# gosec (code patterns) already runs as part of `make lint`.
+sec:
+	go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
 
 fmt:
 	gofmt -w .

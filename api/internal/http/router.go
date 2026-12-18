@@ -23,6 +23,8 @@ type Deps struct {
 // NewRouter builds the HTTP handler for the API.
 func NewRouter(d Deps) http.Handler {
 	r := chi.NewRouter()
+	r.Use(securityHeaders)
+	r.Use(sanitizeRequestID)
 	r.Use(middleware.RequestID)
 	r.Use(requestLogger(d.Logger))
 	r.Use(recoverer(d.Logger))
@@ -33,7 +35,8 @@ func NewRouter(d Deps) http.Handler {
 }
 
 // requestLogger logs one structured line per request. It never logs bodies,
-// headers or query strings, which may contain tokens or personal data.
+// headers, query strings or raw paths, which may contain tokens or personal
+// data: it logs the matched route pattern (e.g. /cal/{token}.ics) instead.
 func requestLogger(log *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -43,7 +46,7 @@ func requestLogger(log *slog.Logger) func(http.Handler) http.Handler {
 			log.LogAttrs(r.Context(), slog.LevelInfo, "request",
 				slog.String("request_id", middleware.GetReqID(r.Context())),
 				slog.String("method", r.Method),
-				slog.String("path", r.URL.Path),
+				slog.String("route", routePattern(r)),
 				slog.Int("status", ww.Status()),
 				slog.Int("bytes", ww.BytesWritten()),
 				slog.Duration("duration", time.Since(start)),
@@ -83,4 +86,15 @@ func maxBody(n int64) func(http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// routePattern returns the chi route pattern that matched r, or "unmatched".
+// Call it after the router has served r.
+func routePattern(r *http.Request) string {
+	if rc := chi.RouteContext(r.Context()); rc != nil {
+		if p := rc.RoutePattern(); p != "" {
+			return p
+		}
+	}
+	return "unmatched"
 }

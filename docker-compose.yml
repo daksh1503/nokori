@@ -6,7 +6,8 @@ services:
       POSTGRES_PASSWORD: nokori
       POSTGRES_DB: nokori
     ports:
-      - "5432:5432"
+      # Localhost only: never expose the dev database to the local network.
+      - "127.0.0.1:5432:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:

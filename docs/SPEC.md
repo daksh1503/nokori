@@ -482,6 +482,7 @@ Every page needs loading skeletons, empty states with a helpful next action, and
 - Cache AI results by image SHA-256 per user to avoid paying twice.
 - Secrets only via env vars; provide `.env.example` files. Never log images, tokens or full AI responses with personal data.
 - Security headers on the frontend (CSP allowing Google Sign-In), HTTPS only.
+- **Browser storage holds only data that can't be used to breach security or privacy.** `localStorage`, `sessionStorage` and IndexedDB may only hold UI preferences (for example the calendar colour-by toggle, a dismissed install prompt). Never: session or Google tokens, any credential or secret, calendar feed URLs (the token is in the URL), push subscriptions, API responses, personal data (name, email, workplaces, shifts, pay, payslips), AI results or images. Frontend JavaScript never reads or writes `document.cookie`; the session cookie is `httpOnly` and set by the API. All browser storage goes through one wrapper (`web/lib/storage.ts`) with an allowlist of keys, enforced by ESLint.
 
 ---
 

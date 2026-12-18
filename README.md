@@ -105,7 +105,7 @@ nokori/
 
 ## Running locally
 
-Requirements: Go 1.24+, Node 22+, Docker (for Postgres), and [golangci-lint](https://golangci-lint.run/) v2 for linting.
+Requirements: Go 1.27+, Node 22+, Docker (for Postgres), and [golangci-lint](https://golangci-lint.run/) v2 for linting.
 
 ```bash
 # 1. Start Postgres
