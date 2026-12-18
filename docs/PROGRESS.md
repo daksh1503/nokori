@@ -27,7 +27,7 @@ Milestone 3: Data + auth (in progress on `feat/data-auth`). It should call `inte
 ## Decisions made
 
 - **Go module path `github.com/daksh1503/nokori/api`** (matches the user's GitHub account).
-- **`go.mod` says Go 1.24**: `chi` v5.5 requires 1.24. Still meets the "1.23+" convention.
+- **`go.mod` says `go 1.27`** (was 1.24; changed 2026-12-18). govulncheck in CI found five standard-library vulnerabilities in Go 1.24.13, fixed only in 1.26.11+, including a `MaxBytesReader` server crash (GO-2026-6859) and multipart memory issues. 1.24 and 1.25 no longer get security fixes. No patch number, so `setup-go` and the `golang:1.27` Docker tag always pick up the latest patch release. Still meets the "1.23+" convention.
 - **Next.js 16.5 with `cacheComponents` and `partialPrefetching` off**: the Next docs say neither is supported with `output: "export"`.
 - **`trailingSlash: true`**: the export emits `en/index.html`, which works on any static host. Vercel is set to match.
 - **Root `/` redirect**: static export has no middleware. Vercel redirects `/` → `/en/`, and `app/page.tsx` does a client-side redirect as a fallback for other hosts.
