@@ -22,6 +22,7 @@ Nokori (残り) is a PWA for international students in Japan that tracks part-ti
 - **Safe mode is the default** limit mode.
 - Nothing from AI (extraction or agent) is saved without the user confirming it. The agent never sends messages; it only drafts them.
 - Never store uploaded images. Never log tokens, images or personal data.
+- Browser storage (`localStorage`, `sessionStorage`, IndexedDB) holds only harmless UI preferences, via the allowlist in `web/lib/storage.ts`. Never tokens, secrets, feed URLs or personal data (SPEC §14).
 - No paid services and no new dependencies beyond the SPEC without asking me first.
 - No hard-coded user-facing strings in the frontend: everything goes through `messages/en.json`.
 - Every new rule or calculation gets table tests, including edge cases at exactly the limit and one minute over.
