@@ -1,32 +1,36 @@
 @import "tailwindcss";
 
 /*
- * Design tokens (SPEC §12 design direction): calm and trustworthy. Deep teal
- * accent, warm warning orange, clear red for "over". Every text/background
- * pair used in the UI meets WCAG AA (4.5:1 for text, 3:1 for large text and
- * graphics).
+ * Design tokens (SPEC §12 design direction): calm and trustworthy, borrowing
+ * from a student's techō (weekly planner). Deep teal ink, ruled lines, a
+ * highlighter-yellow wash for "inside the buffer" and a red pen for "over"
+ * (lines and text, never filled alarm boxes). Every text/background pair used
+ * in the UI meets WCAG AA (4.5:1 for text, 3:1 for large text and graphics).
  */
 :root {
   color-scheme: light;
-  --background: #f3f6f5;
+  --background: #eef2f1;
   --card: #ffffff;
-  --surface: #e9efed;
-  --border: #d6dfdc;
+  --surface: #e8eeec;
+  --border: #d3ddda;
+  --rule: #e3e9e7;
+  --highlight: #ffe58f;
+  --caution-mark: #b87500;
   --foreground: #0f1f1c;
   --muted: #4a5a56;
   --accent: #0f766e;
   --accent-strong: #0b5953;
   --accent-foreground: #ffffff;
   --accent-soft: #d5f2ec;
-  --caution: #b43d0a;
-  --caution-soft: #ffeadb;
+  --caution: #8f4d00;
+  --caution-soft: #fff3c4;
   --over: #b91c1c;
   --over-soft: #fde4e4;
   --vacation: #e4ecfb;
   --vacation-ink: #2c4a8a;
   --brand: #0d3b37;
   --brand-ink: #e6f6f2;
-  --shadow: 0 1px 2px rgb(15 31 28 / 0.06), 0 4px 16px rgb(15 31 28 / 0.06);
+  --shadow: 0 1px 2px rgb(15 31 28 / 0.05), 0 6px 20px rgb(15 31 28 / 0.05);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -36,14 +40,17 @@
     --card: #10201d;
     --surface: #172b27;
     --border: #24403a;
+    --rule: #1a302b;
+    --highlight: #5a4710;
+    --caution-mark: #f0b43c;
     --foreground: #eaf4f1;
     --muted: #a3b8b2;
     --accent: #3fd0bd;
     --accent-strong: #79e3d3;
     --accent-foreground: #04201d;
     --accent-soft: #123b36;
-    --caution: #ffa066;
-    --caution-soft: #3a1d0c;
+    --caution: #f6c15a;
+    --caution-soft: #33290b;
     --over: #ff8080;
     --over-soft: #3d1214;
     --vacation: #172741;
@@ -66,6 +73,9 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-accent-soft: var(--accent-soft);
   --color-caution: var(--caution);
+  --color-caution-mark: var(--caution-mark);
+  --color-highlight: var(--highlight);
+  --color-rule: var(--rule);
   --color-caution-soft: var(--caution-soft);
   --color-over: var(--over);
   --color-over-soft: var(--over-soft);
@@ -136,6 +146,24 @@ input[type="time"] {
   background: linear-gradient(90deg, var(--surface) 0, var(--border) 50%, var(--surface) 100%);
   background-size: 400px 100%;
   animation: shimmer 1.2s linear infinite;
+}
+
+::selection {
+  background: var(--highlight);
+  color: var(--foreground);
+}
+
+/* A highlighter stroke: the soft yellow wash used for "inside the buffer". */
+.highlighter {
+  background: linear-gradient(
+    to bottom,
+    transparent 12%,
+    color-mix(in srgb, var(--highlight) 85%, transparent) 12% 88%,
+    transparent 88%
+  );
+  padding-inline: 0.15em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
 
 /* Crossover / vacation hatching for calendar days. */

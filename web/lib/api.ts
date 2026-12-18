@@ -183,6 +183,18 @@ export type Alert = {
   worstWindowStart: DateString;
 };
 
+/** One day of the 4-week outlook: the 7-day window ending on it, as the rules engine checked it. */
+export type OutlookDay = {
+  date: DateString;
+  kind: DayKind;
+  minutes: number;
+  windowStart: DateString;
+  /** The tightest 7-day cap (28h, 40h, or Standard mode's caps). */
+  window: Meter;
+  /** The tightest meter of all; can be a vacation day's 8h cap. */
+  binding: Meter;
+};
+
 export type DashboardStatus = {
   date: DateString;
   mode: LimitMode;
@@ -193,6 +205,7 @@ export type DashboardStatus = {
   busiest: Window;
   next7: DayStatus[];
   alerts: Alert[];
+  outlook: OutlookDay[];
 };
 
 export type ShiftIssue = {

@@ -1,34 +1,32 @@
 "use client";
 
-import {
-  AlertTriangle,
-  BellRing,
-  Briefcase,
-  CalendarClock,
-  CalendarDays,
-  Flame,
-  Plus,
-  ShieldQuestion,
-  Zap,
-} from "lucide-react";
+import { AlertTriangle, Briefcase, ChevronRight, CircleAlert, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { PageHeader, useToday, useUser } from "@/components/app-shell";
+import { useToday, useUser } from "@/components/app-shell";
 import { Gauge } from "@/components/gauge";
-import { useSheets } from "@/components/sheets";
-import { StatusPill, statusBg, statusText } from "@/components/status-pill";
-import { Button, buttonClass } from "@/components/ui/button";
-import { Card, CardHeader } from "@/components/ui/card";
+import { Outlook, OutlookKey } from "@/components/outlook";
+import { statusBg, statusText } from "@/components/status-pill";
+import { buttonClass } from "@/components/ui/button";
 import { EmptyState, ErrorState, Loading, Skeleton } from "@/components/ui/states";
 import { Link } from "@/i18n/navigation";
-import type { DashboardStatus, Job, Shift, Window } from "@/lib/api";
+import type { Alert, DashboardStatus, Job, Shift, Window } from "@/lib/api";
 import { addDays, weekday } from "@/lib/dates";
 import { useFormat } from "@/lib/format";
 import { useQuery } from "@/lib/query";
 import { shiftsKey } from "@/lib/shifts";
 
+/** A sheet of the planner: one elevation (a border), one radius. */
+const sheet = "rounded-2xl border border-border bg-card";
+
+/**
+ * Home answers "Is next month OK?" first (SPEC §12.3): a one-sentence answer,
+ * the 4-week outlook and the weeks to fix; then "Right now" (the gauge) and
+ * the next 7 days.
+ */
 export function Dashboard() {
   const t = useTranslations("Dashboard");
+  const f = useFormat();
   const user = useUser();
   const today = useToday();
   const status = useQuery("status", (api) => api.status());
@@ -37,23 +35,25 @@ export function Dashboard() {
     api.listShifts(today, addDays(today, 6)),
   );
 
-  const header = (
-    <PageHeader
-      title={t("greeting", { name: user.displayName.split(" ")[0] || user.displayName })}
-      action={
-        status.data ? (
-          <span className="rounded-full border border-border bg-card px-3 py-1 text-sm font-medium text-muted">
-            {status.data.mode === "standard" ? t("modeStandard") : t("modeSafe")}
-          </span>
-        ) : null
-      }
-    />
+  const dateLine = (
+    <div className="mb-2 flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
+      <span>{f.date(today, "long")}</span>
+      {status.data ? (
+        <Link
+          href="/settings#limits"
+          className="inline-flex min-h-9 items-center rounded-full border border-border px-3 font-medium hover:bg-card hover:text-foreground"
+        >
+          {status.data.mode === "standard" ? t("modeStandard") : t("modeSafe")}
+        </Link>
+      ) : null}
+    </div>
   );
 
   if (status.error || jobs.error) {
     return (
       <>
-        {header}
+        {dateLine}
+        <h1 className="sr-only">{t("title")}</h1>
         <ErrorState
           error={status.error ?? jobs.error}
           onRetry={() => {
@@ -68,24 +68,26 @@ export function Dashboard() {
   if (!status.data || !jobs.data) {
     return (
       <>
-        {header}
+        {dateLine}
+        <h1 className="sr-only">{t("title")}</h1>
         <Loading>
-          <div className="grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-            <Skeleton className="h-[420px] rounded-3xl" />
-            <div className="grid gap-5">
-              <Skeleton className="h-40 rounded-3xl" />
-              <Skeleton className="h-40 rounded-3xl" />
-            </div>
+          <Skeleton className="mb-3 h-10 w-3/4 rounded-xl" />
+          <Skeleton className="mb-8 h-5 w-1/2 rounded-lg" />
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+            <Skeleton className="h-[380px] rounded-2xl" />
+            <Skeleton className="h-[380px] rounded-2xl" />
           </div>
         </Loading>
       </>
     );
   }
 
+  const s = status.data;
   const activeJobs = jobs.data.filter((j) => !j.archived);
   return (
     <>
-      {header}
+      {dateLine}
+      <Answer status={s} />
       {user.permitStatus === "none" ? (
         <p
           role="alert"
@@ -110,25 +112,130 @@ export function Dashboard() {
           />
         </div>
       ) : null}
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-        <HoursLeftCard status={status.data} />
-        <div className="grid content-start gap-5">
-          <BusiestCard window={status.data.busiest} buffer={status.data.safetyBufferMinutes} />
-          <UpcomingCard status={status.data} />
-          <AlertsCard status={status.data} />
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)]">
+        <div className="grid gap-5">
+          <section aria-labelledby="outlook" className={`${sheet} p-5 sm:p-6`}>
+            <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <h2 id="outlook" className="text-lg font-semibold">
+                {t("outlookTitle")}
+              </h2>
+              <p className="text-sm text-muted">{t("outlookHint")}</p>
+            </div>
+            <Outlook days={s.outlook} bufferMinutes={s.safetyBufferMinutes} />
+            <div className="mt-4 border-t border-rule pt-4">
+              <OutlookKey capMinutes={s.today.binding.capMinutes} />
+            </div>
+          </section>
+          <WeeksToFix alerts={s.alerts} />
         </div>
-      </div>
-      <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <Next7Card status={status.data} shifts={shifts.data} jobs={jobs.data} />
-        <QuickActions disabled={activeJobs.length === 0} />
+        <div className="grid gap-5">
+          <RightNow status={s} />
+          <ThisWeek status={s} shifts={shifts.data} jobs={jobs.data} />
+        </div>
       </div>
     </>
   );
 }
 
-function HoursLeftCard({ status }: { status: DashboardStatus }) {
+/** The page's headline: is the next month OK? Counts come from the API's alerts. */
+function Answer({ status }: { status: DashboardStatus }) {
   const t = useTranslations("Dashboard");
-  const tc = useTranslations("Common");
+  const f = useFormat();
+  const over = status.alerts.filter((a) => a.status === "over").length;
+  const tight = status.alerts.length - over;
+  const busy = status.busiest;
+
+  let title: string;
+  let sub: string;
+  if (over > 0) {
+    title = t("answerOver", { count: over });
+    sub = t("answerSubFix");
+  } else if (tight > 0) {
+    title = t("answerCaution", { count: tight });
+    sub = t("answerSubCaution");
+  } else if (busy.totalMinutes === 0) {
+    title = t("answerEmpty");
+    sub = t("answerSubEmpty");
+  } else {
+    title = t("answerOk");
+    sub = t("answerSubOk", {
+      range: f.range(busy.start, busy.end),
+      total: f.duration(busy.totalMinutes),
+    });
+  }
+
+  return (
+    <header className="mb-7 max-w-3xl">
+      <h1 className="text-[1.75rem] leading-tight font-bold tracking-[-0.02em] text-balance sm:text-4xl">
+        {over > 0 ? (
+          <span className="underline decoration-over decoration-[3px] underline-offset-[6px]">
+            {title}
+          </span>
+        ) : tight > 0 ? (
+          <span className="highlighter">{title}</span>
+        ) : (
+          title
+        )}
+      </h1>
+      <p className="mt-2 text-base text-muted sm:text-lg">{sub}</p>
+    </header>
+  );
+}
+
+/** Upcoming runs of windows at caution or over, each linking to its tightest week. */
+function WeeksToFix({ alerts }: { alerts: Alert[] }) {
+  const t = useTranslations("Dashboard");
+  const f = useFormat();
+  if (alerts.length === 0) return null;
+  return (
+    <section aria-labelledby="fix" className={`${sheet} px-5 pt-5 pb-2 sm:px-6`}>
+      <h2 id="fix" className="text-lg font-semibold">
+        {t("fixTitle")}
+      </h2>
+      <ul className="mt-2 divide-y divide-rule">
+        {alerts.map((a) => (
+          <li key={a.from}>
+            <Link
+              href={{ pathname: "/calendar", query: { date: a.worstWindowStart, view: "week" } }}
+              className="group -mx-2 flex min-h-16 items-center gap-3 rounded-xl px-2 py-3 hover:bg-surface"
+            >
+              <CircleAlert
+                className={`size-5 shrink-0 ${a.status === "over" ? "text-over" : "text-caution-mark"}`}
+                aria-hidden="true"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold">
+                  {f.range(a.worstWindowStart, addDays(a.worstWindowStart, 6))}
+                </span>
+                <span className={`block text-sm ${statusText[a.status]}`}>
+                  {a.status === "over"
+                    ? t("fixOver", { time: f.duration(a.worst.remainingMinutes) })
+                    : a.worst.remainingMinutes === 0
+                      ? t("atLimit")
+                      : t("fixCaution", { time: f.duration(a.worst.remainingMinutes) })}
+                </span>
+              </span>
+              <span className="hidden text-sm text-muted tabular-nums sm:block">
+                {t("dayUsed", {
+                  used: f.duration(a.worst.usedMinutes),
+                  cap: f.duration(a.worst.capMinutes),
+                })}
+              </span>
+              <ChevronRight
+                className="size-5 shrink-0 text-muted group-hover:text-foreground"
+                aria-hidden="true"
+              />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** "How much can I work right now?": the gauge for the 7 days up to today. */
+function RightNow({ status }: { status: DashboardStatus }) {
+  const t = useTranslations("Dashboard");
   const f = useFormat();
   const m = status.today.binding;
   const w = status.currentWindow;
@@ -136,55 +243,48 @@ function HoursLeftCard({ status }: { status: DashboardStatus }) {
   const hasVacation = w.days.some((d) => d.kind === "vacation");
   const label = `${over ? t("over") : t("left")}: ${f.duration(m.remainingMinutes)}. ${f.meterRule(m)}. ${t(
     "used",
-    {
-      used: f.duration(m.usedMinutes),
-      cap: f.duration(m.capMinutes),
-    },
+    { used: f.duration(m.usedMinutes), cap: f.duration(m.capMinutes) },
   )}`;
 
   return (
-    <Card aria-labelledby="hours-left" className="relative overflow-hidden lg:self-start">
-      <CardHeader
-        id="hours-left"
-        title={t("hoursLeftTitle")}
-        icon={<Zap className="size-5" />}
-        action={<StatusPill status={m.status} />}
-      />
-      <Gauge
-        usedMinutes={m.usedMinutes}
-        capMinutes={m.capMinutes}
-        bufferMinutes={status.safetyBufferMinutes}
-        status={m.status}
-        label={label}
-      >
-        <span
-          className={`text-5xl font-bold tracking-tight tabular-nums sm:text-6xl ${statusText[m.status]}`}
-        >
-          {f.duration(m.remainingMinutes)}
-        </span>
-        <span className="mt-1 text-base font-medium text-muted">
-          {over ? t("over") : t("left")}
-        </span>
-      </Gauge>
-      <div className="mt-2 space-y-1 text-center">
-        <p className="text-lg font-semibold">{f.meterRule(m)}</p>
-        <p className="text-sm text-muted">
-          {tc("join", {
-            a:
-              m.rule === "vacation_daily_cap" && m.date
-                ? f.date(m.date, "long")
-                : t("windowLabel", {
-                    range: f.range(status.today.windowStart, status.today.windowEnd),
-                  }),
-            b: t("used", { used: f.duration(m.usedMinutes), cap: f.duration(m.capMinutes) }),
-          })}
-        </p>
+    <section aria-labelledby="now" className={`${sheet} p-5 sm:p-6`}>
+      <h2 id="now" className="text-lg font-semibold">
+        {t("nowTitle")}
+      </h2>
+      <p className="text-sm text-muted">
+        {m.rule === "vacation_daily_cap" && m.date
+          ? f.date(m.date, "long")
+          : t("nowWindow", { range: f.range(status.today.windowStart, status.today.windowEnd) })}
+      </p>
+      <div className="mt-3 flex items-center gap-5 lg:flex-col lg:gap-2">
+        <div className="w-36 shrink-0 sm:w-40 lg:w-48">
+          <Gauge
+            usedMinutes={m.usedMinutes}
+            capMinutes={m.capMinutes}
+            bufferMinutes={status.safetyBufferMinutes}
+            status={m.status}
+            label={label}
+          >
+            <span
+              className={`text-3xl font-bold tracking-tight tabular-nums lg:text-4xl ${statusText[m.status]}`}
+            >
+              {f.duration(m.remainingMinutes)}
+            </span>
+            <span className="text-sm font-medium text-muted">{over ? t("over") : t("left")}</span>
+          </Gauge>
+        </div>
+        <div className="min-w-0 lg:text-center">
+          <p className="font-semibold">{f.meterRule(m)}</p>
+          <p className="text-sm text-muted tabular-nums">
+            {t("used", { used: f.duration(m.usedMinutes), cap: f.duration(m.capMinutes) })}
+          </p>
+          <p className="mt-2 text-sm text-muted">
+            {t("bufferNote", { buffer: f.duration(status.safetyBufferMinutes) })}
+          </p>
+        </div>
       </div>
       {status.mode === "standard" && hasVacation ? <StandardBars window={w} /> : null}
-      <p className="mt-4 rounded-2xl bg-surface px-4 py-3 text-sm text-muted">
-        {t("bufferNote", { buffer: f.duration(status.safetyBufferMinutes) })}
-      </p>
-    </Card>
+    </section>
   );
 }
 
@@ -199,7 +299,7 @@ function StandardBars({ window: w }: { window: Window }) {
     totalCap && { label: t("totalBar"), m: totalCap },
   ].filter(Boolean) as { label: string; m: NonNullable<typeof classCap> }[];
   return (
-    <div className="mt-5 grid gap-3">
+    <div className="mt-5 grid gap-3 border-t border-rule pt-4">
       {bars.map(({ label, m }) => (
         <div key={label}>
           <div className="mb-1 flex justify-between text-sm">
@@ -227,141 +327,8 @@ function StandardBars({ window: w }: { window: Window }) {
   );
 }
 
-function BusiestCard({ window: w, buffer }: { window: Window; buffer: number }) {
-  const t = useTranslations("Dashboard");
-  const tc = useTranslations("Common");
-  const f = useFormat();
-  const b = w.binding;
-  return (
-    <Card aria-labelledby="busiest">
-      <CardHeader
-        id="busiest"
-        title={t("busiestTitle")}
-        icon={<Flame className="size-5" />}
-        action={w.totalMinutes ? <StatusPill status={w.status} /> : null}
-      />
-      {w.totalMinutes === 0 ? (
-        <p className="text-sm text-muted">{t("busiestEmpty")}</p>
-      ) : (
-        <>
-          <p className="text-3xl font-bold tabular-nums">
-            {t("busiestTotal", { total: f.duration(w.totalMinutes) })}
-          </p>
-          <p className="mt-1 text-sm text-muted">
-            {tc("join", { a: f.range(w.start, w.end), b: f.meterRule(b) })}
-          </p>
-          <p className={`mt-3 text-sm font-medium ${statusText[w.status]}`}>
-            {b.remainingMinutes < 0
-              ? t("busiestOver", { time: f.duration(b.remainingMinutes) })
-              : b.bufferLeftMinutes >= 0
-                ? t("busiestBuffer", { time: f.duration(b.bufferLeftMinutes) })
-                : t("busiestIntoBuffer", { time: f.duration(buffer - b.remainingMinutes) })}
-          </p>
-          <WeekBars window={w} />
-        </>
-      )}
-    </Card>
-  );
-}
-
-/** Seven small bars, one per day of a window. */
-function WeekBars({ window: w }: { window: Window }) {
-  const f = useFormat();
-  const max = Math.max(480, ...w.days.map((d) => d.minutes));
-  return (
-    <div className="mt-4 grid grid-cols-7 items-end gap-1.5" aria-hidden="true">
-      {w.days.map((d) => (
-        <div key={d.date} className="flex flex-col items-center gap-1">
-          <div
-            className={`flex h-14 w-full items-end overflow-hidden rounded-md ${d.kind === "vacation" ? "hatch bg-vacation" : "bg-surface"}`}
-          >
-            <div
-              className={`w-full rounded-md ${statusBg[w.status]} opacity-80`}
-              style={{ height: `${(d.minutes / max) * 100}%` }}
-            />
-          </div>
-          <span className="text-[11px] text-muted">
-            {f.date(d.date, "weekdayShort").slice(0, 2)}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function UpcomingCard({ status }: { status: DashboardStatus }) {
-  const t = useTranslations("Dashboard");
-  const f = useFormat();
-  const u = status.upcoming;
-  const over = u.binding.remainingMinutes < 0;
-  return (
-    <Card aria-labelledby="upcoming">
-      <CardHeader
-        id="upcoming"
-        title={t("upcomingTitle")}
-        icon={<CalendarClock className="size-5" />}
-        action={<StatusPill status={u.binding.status} />}
-      />
-      <p className={`text-xl font-bold ${statusText[u.binding.status]}`}>
-        {over
-          ? t("upcomingOver", {
-              date: f.date(u.date, "weekday"),
-              time: f.duration(u.binding.remainingMinutes),
-            })
-          : t("upcomingBody", {
-              date: f.date(u.date, "weekday"),
-              time: f.duration(u.binding.remainingMinutes),
-            })}
-      </p>
-      <p className="mt-1 text-sm text-muted">{f.meterRule(u.binding)}</p>
-    </Card>
-  );
-}
-
-function AlertsCard({ status }: { status: DashboardStatus }) {
-  const t = useTranslations("Dashboard");
-  const f = useFormat();
-  return (
-    <Card aria-labelledby="alerts">
-      <CardHeader id="alerts" title={t("alertsTitle")} icon={<BellRing className="size-5" />} />
-      {status.alerts.length === 0 ? (
-        <p className="text-sm text-muted">{t("alertsEmpty")}</p>
-      ) : (
-        <ul className="grid gap-2">
-          {status.alerts.map((a) => (
-            <li key={a.from}>
-              <Link
-                href={{ pathname: "/calendar", query: { date: a.worstWindowStart } }}
-                className={`flex min-h-11 items-start gap-3 rounded-2xl p-3 text-sm hover:opacity-90 ${a.status === "over" ? "bg-over-soft" : "bg-caution-soft"}`}
-              >
-                <AlertTriangle
-                  className={`mt-0.5 size-4 shrink-0 ${statusText[a.status]}`}
-                  aria-hidden="true"
-                />
-                <span className="min-w-0">
-                  <span className={`block font-semibold ${statusText[a.status]}`}>
-                    {a.status === "over"
-                      ? t("alertOver", {
-                          range: f.range(a.from, a.to),
-                          time: f.duration(a.worst.remainingMinutes),
-                        })
-                      : t("alertCaution", {
-                          range: f.range(a.from, a.to),
-                          time: f.duration(a.worst.remainingMinutes),
-                        })}
-                  </span>
-                  <span className="text-foreground">{f.meterRule(a.worst)}</span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
-  );
-}
-
-function Next7Card({
+/** The next 7 days as a planner page: one ruled row per day with its shifts. */
+function ThisWeek({
   status,
   shifts,
   jobs,
@@ -372,27 +339,23 @@ function Next7Card({
 }) {
   const t = useTranslations("Dashboard");
   const ts = useTranslations("Status");
-  const tc = useTranslations("Common");
   const f = useFormat();
-  const max = Math.max(480, ...status.next7.map((d) => d.minutes));
-  const color = (id: string) => jobs.find((j) => j.id === id)?.color ?? "var(--muted)";
+  const job = (id: string) => jobs.find((j) => j.id === id);
   return (
-    <Card aria-labelledby="next7">
-      <CardHeader
-        id="next7"
-        title={t("next7Title")}
-        icon={<CalendarDays className="size-5" />}
-        action={
-          <Link
-            href="/calendar"
-            className="min-h-11 content-center rounded-lg px-2 text-sm font-semibold text-accent-strong hover:underline"
-          >
-            {t("openCalendar")}
-          </Link>
-        }
-      />
-      <ol className="grid grid-cols-7 gap-1.5 sm:gap-3">
-        {status.next7.map((d) => {
+    <section aria-labelledby="week" className={`${sheet} px-5 pt-5 pb-2 sm:px-6`}>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 id="week" className="text-lg font-semibold">
+          {t("next7Title")}
+        </h2>
+        <Link
+          href="/calendar"
+          className="-mr-2 inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-semibold text-accent-strong hover:underline"
+        >
+          {t("openCalendar")}
+        </Link>
+      </div>
+      <ol className="divide-y divide-rule">
+        {status.next7.map((d, i) => {
           const dayShifts = (shifts ?? []).filter((s) => s.date === d.date);
           const isWeekend = [0, 6].includes(weekday(d.date));
           return (
@@ -404,83 +367,53 @@ function Next7Card({
                   time: f.duration(d.minutes),
                   status: ts(d.status),
                 })}
-                className="group flex flex-col items-center gap-1.5 rounded-2xl p-1 hover:bg-surface sm:p-2"
+                className="-mx-2 flex min-h-14 items-center gap-3 rounded-xl px-2 py-2 hover:bg-surface"
               >
-                <span
-                  className={`text-xs font-medium ${isWeekend ? "text-foreground" : "text-muted"}`}
-                >
-                  {f.date(d.date, "weekdayShort")}
+                <span className="w-10 shrink-0 text-center leading-tight">
+                  <span
+                    className={`block text-xs ${i === 0 ? "font-semibold text-accent-strong" : isWeekend ? "text-foreground" : "text-muted"}`}
+                  >
+                    {i === 0 ? t("weekToday") : f.date(d.date, "weekdayShort")}
+                  </span>
+                  <span className="block text-lg font-bold tabular-nums">
+                    {d.date.slice(8).replace(/^0/, "")}
+                  </span>
                 </span>
-                <span className="text-lg font-bold tabular-nums">
-                  {d.date.slice(8).replace(/^0/, "")}
-                </span>
-                <div
-                  className={`relative flex h-24 w-full max-w-12 flex-col justify-end overflow-hidden rounded-xl ring-2 ring-inset ${
-                    d.status === "over"
-                      ? "ring-over"
-                      : d.status === "caution"
-                        ? "ring-caution/60"
-                        : "ring-transparent"
-                  } ${d.kind === "vacation" ? "hatch bg-vacation" : "bg-surface"}`}
-                >
-                  {dayShifts.length ? (
-                    <div
-                      className="flex w-full flex-col justify-end"
-                      style={{ height: `${(d.minutes / max) * 100}%` }}
-                    >
-                      {dayShifts.map((s) => (
-                        <div
-                          key={s.id}
-                          className="w-full first:rounded-t-lg"
-                          style={{
-                            background: color(s.jobId),
-                            flexGrow: Math.max(1, s.workedMinutes),
-                          }}
+                <span className="grid min-w-0 flex-1 gap-0.5">
+                  {dayShifts.length === 0 ? (
+                    <span className="text-sm text-muted">
+                      {d.minutes > 0
+                        ? t("weekOvernight")
+                        : d.kind === "vacation"
+                          ? t("weekVacation")
+                          : t("weekFree")}
+                    </span>
+                  ) : (
+                    dayShifts.map((s) => (
+                      <span key={s.id} className="flex flex-wrap items-center gap-x-2 text-sm">
+                        <span
+                          className="h-3.5 w-1.5 shrink-0 rounded-full"
+                          style={{ background: job(s.jobId)?.color ?? "var(--muted)" }}
+                          aria-hidden="true"
                         />
-                      ))}
-                    </div>
-                  ) : d.minutes ? (
-                    <div
-                      className="w-full bg-muted/40"
-                      style={{ height: `${(d.minutes / max) * 100}%` }}
-                    />
-                  ) : null}
-                </div>
+                        <span className="font-medium">{job(s.jobId)?.name}</span>
+                        <span className="shrink-0 text-muted tabular-nums">
+                          {t("shiftTime", { start: s.start, end: s.end })}
+                        </span>
+                      </span>
+                    ))
+                  )}
+                </span>
                 <span
-                  className={`text-xs tabular-nums ${d.minutes ? "font-semibold" : "text-muted"}`}
+                  className={`shrink-0 text-sm tabular-nums ${d.minutes ? "font-semibold" : "text-muted"}`}
                 >
-                  {d.minutes ? f.duration(d.minutes) : tc("none")}
+                  {d.minutes ? f.duration(d.minutes) : null}
                 </span>
               </Link>
             </li>
           );
         })}
       </ol>
-    </Card>
-  );
-}
-
-function QuickActions({ disabled }: { disabled: boolean }) {
-  const t = useTranslations("Dashboard");
-  const tn = useTranslations("Nav");
-  const sheets = useSheets();
-  return (
-    <Card aria-labelledby="quick">
-      <CardHeader id="quick" title={t("quickTitle")} />
-      <div className="grid gap-2">
-        <Button size="lg" onClick={() => sheets.openShift()} disabled={disabled}>
-          <Plus className="size-5" aria-hidden="true" />
-          {tn("addShift")}
-        </Button>
-        <Button size="lg" variant="secondary" onClick={() => sheets.openCheck()}>
-          <ShieldQuestion className="size-5" aria-hidden="true" />
-          {tn("checkShift")}
-        </Button>
-        <Link href="/calendar" className={buttonClass("secondary", "lg")}>
-          <CalendarDays className="size-5" aria-hidden="true" />
-          {t("openCalendar")}
-        </Link>
-      </div>
-    </Card>
+    </section>
   );
 }

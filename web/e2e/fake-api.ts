@@ -34,6 +34,9 @@ function span(date: string, start: string, end: string): [number, number] {
   return [s, e];
 }
 
+const plusDays = (date: string, n: number) =>
+  new Date(Date.parse(`${date}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+
 export function today(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo" }).format(new Date());
 }
@@ -186,6 +189,19 @@ export async function fakeApi(page: Page): Promise<FakeApi> {
             status: "ok",
           })),
           alerts: [],
+          // Fixture totals; the real ones come from internal/rules.
+          outlook: Array.from({ length: 28 }, (_, i) => {
+            const date = plusDays(t, i);
+            const m = meter(Math.max(0, used - i * 45));
+            return {
+              date,
+              kind: "class",
+              minutes: i ? 0 : 300,
+              windowStart: plusDays(date, -6),
+              window: m,
+              binding: m,
+            };
+          }),
         },
       });
     }

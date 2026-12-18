@@ -32,6 +32,6 @@ export const statusText: Record<Status, string> = {
 
 export const statusBg: Record<Status, string> = {
   ok: "bg-accent",
-  caution: "bg-caution",
+  caution: "bg-caution-mark",
   over: "bg-over",
 };

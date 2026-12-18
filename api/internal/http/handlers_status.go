@@ -211,10 +211,65 @@ func alertsFrom(ws []rules.Window, today rules.Date) []alertDTO {
 	return out
 }
 
+// outlookDayDTO is one day of the 4-week outlook: the day's own minutes and
+// the 7-day window ending on it (the window the rules engine checked), so the
+// UI can draw "the 7 days up to this day" without adding anything up.
+// Window is the tightest 7-day cap (28h, 40h, or Standard mode's caps);
+// Binding is the tightest meter of all, which can be a vacation day's 8h cap.
+type outlookDayDTO struct {
+	Date        string        `json:"date"`
+	Kind        rules.DayKind `json:"kind"`
+	Minutes     int           `json:"minutes"`
+	WindowStart string        `json:"windowStart"`
+	Window      meterDTO      `json:"window"`
+	Binding     meterDTO      `json:"binding"`
+}
+
+// windowCap returns the window-level meter with the least remaining (the
+// first on a tie), leaving out the vacation daily caps.
+func windowCap(w rules.Window) rules.CapUsage {
+	var best *rules.CapUsage
+	for i := range w.Caps {
+		c := &w.Caps[i]
+		if c.Rule == rules.RuleVacationDailyCap {
+			continue
+		}
+		if best == nil || c.RemainingMinutes < best.RemainingMinutes {
+			best = c
+		}
+	}
+	if best == nil {
+		return w.Binding
+	}
+	return *best
+}
+
+// outlookFrom returns, for each day in days, the window ending on it.
+func outlookFrom(days []rules.Day, ws []rules.Window) []outlookDayDTO {
+	byStart := make(map[rules.Date]rules.Window, len(ws))
+	for _, w := range ws {
+		byStart[w.Start] = w
+	}
+	out := make([]outlookDayDTO, 0, len(days))
+	for _, d := range days {
+		start := d.Date.AddDays(-(rules.WindowDays - 1))
+		w, ok := byStart[start]
+		if !ok {
+			continue
+		}
+		out = append(out, outlookDayDTO{
+			Date: d.Date.String(), Kind: d.Kind, Minutes: d.Minutes,
+			WindowStart: start.String(), Window: toMeterDTO(windowCap(w)), Binding: toMeterDTO(w.Binding),
+		})
+	}
+	return out
+}
+
 // GET /api/status?date=YYYY-MM-DD (default: today in the user's zone). The
 // dashboard: hours left on the date and the tightest day in the next 14 days,
 // the window behind the gauge, the busiest window and alerts over the next 4
-// weeks, and the next 7 days.
+// weeks, the next 7 days, and the 4-week outlook (the window ending on each
+// day from today).
 func (a *api) getStatus(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	today := a.today(ctx)
@@ -273,6 +328,7 @@ func (a *api) getStatus(w http.ResponseWriter, r *http.Request) {
 		"busiest":             toWindowDTO(busiest),
 		"next7":               next7,
 		"alerts":              alertsFrom(res.Windows, today),
+		"outlook":             outlookFrom(res.Days, res.Windows),
 	}})
 }
 

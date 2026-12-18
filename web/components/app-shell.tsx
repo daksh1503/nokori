@@ -122,7 +122,7 @@ function Sidebar() {
   const sheets = useSheets();
   const user = useUser();
   return (
-    <aside className="sticky top-0 hidden h-dvh w-72 shrink-0 flex-col gap-6 border-r border-border bg-card px-4 py-6 lg:flex">
+    <aside className="sticky top-0 flex h-dvh w-72 flex-col gap-6 px-4 py-6">
       <Link href="/home" className="rounded-lg px-2 text-accent-strong">
         <Logo />
       </Link>
@@ -254,7 +254,9 @@ function ShellInner({ children }: { children: ReactNode }) {
       </a>
       {user.isDemo ? <DemoBanner /> : null}
       <div className="flex min-h-dvh flex-1">
-        <Sidebar />
+        <div className="hidden shrink-0 border-r border-border bg-card lg:block">
+          <Sidebar />
+        </div>
         <div className="flex min-w-0 flex-1 flex-col">
           <MobileHeader />
           <main

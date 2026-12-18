@@ -6,7 +6,7 @@ async function startDemo(page: Page) {
   await page.goto("/en/");
   await page.getByRole("button", { name: "Try the demo" }).first().click();
   await expect(page).toHaveURL(/\/en\/home\/$/);
-  await expect(page.getByRole("heading", { name: "Hours left" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Next 4 weeks" })).toBeVisible();
 }
 
 async function noHorizontalScroll(page: Page) {
@@ -17,9 +17,19 @@ async function noHorizontalScroll(page: Page) {
 }
 
 test.describe("signed in with the demo", () => {
-  test("dashboard shows hours left and the binding limit", async ({ page }) => {
+  test("dashboard answers whether the next 4 weeks are OK", async ({ page }) => {
     await fakeApi(page);
     await startDemo(page);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "All 4 weeks are under the limit." }),
+    ).toBeVisible();
+    // The outlook opens on the tightest day (today here) and reads out each day by keyboard.
+    const chart = page.getByRole("group", { name: /7-day totals for the next 4 weeks/ });
+    await expect(page.getByText("23h 30m of 28h", { exact: true })).toBeVisible();
+    await chart.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByText("22h 45m of 28h", { exact: true })).toBeVisible();
+    await expect(page.getByText("3h 45m left before your buffer")).toBeVisible();
     // 23h 30m used of 28h → 4h 30m left.
     await expect(
       page.getByRole("img", { name: /left: 4h 30m\. 28h limit for any 7 days/ }),

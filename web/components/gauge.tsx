@@ -5,7 +5,7 @@ import { angleAt, arcLength, arcPath, bufferFraction, fillFraction, polar } from
 
 const statusColor: Record<Status, string> = {
   ok: "var(--accent)",
-  caution: "var(--caution)",
+  caution: "var(--caution-mark)",
   over: "var(--over)",
 };
 
@@ -59,8 +59,8 @@ export function Gauge({
         <path
           d={arcPath(c, c, r)}
           fill="none"
-          stroke="var(--caution)"
-          strokeOpacity="0.18"
+          stroke="var(--highlight)"
+          strokeOpacity="0.9"
           strokeWidth="18"
           strokeDasharray={`0 ${(len * (tick - 135)) / 270} ${len} 0`}
         />

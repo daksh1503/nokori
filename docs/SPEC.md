@@ -425,19 +425,21 @@ Middleware: request ID, structured logging (`slog`, JSON), CORS locked to the we
 
 ### 9.1 Design direction
 
-Calm, trustworthy, slightly playful. Clean light theme with a dark mode. One accent colour (deep teal) plus a warm warning orange and a clear red for "over". Rounded cards, generous spacing, large readable numbers. Mobile-first: most users are on phones. Each job gets a colour used consistently everywhere. No emoji in the UI; use lucide icons. WCAG AA contrast, keyboard accessible, touch targets ≥ 44px. Respect `prefers-reduced-motion`.
+Calm, trustworthy, slightly playful. Clean light theme with a dark mode. One accent colour (deep teal) plus a warm warning colour and a clear red for "over". Warnings stay calm: caution is a soft highlighter-yellow wash, and red is used as a thin line or text, never as filled alarm boxes. The look borrows from a student's techō (weekly planner): ruled lines, highlighter marks, a red pen for what needs fixing. Avoid the generic dashboard look of many identical cards with an icon on every heading; group content into a few sheets with clear hierarchy. Generous spacing, large readable numbers. Mobile-first: most users are on phones. Each job gets a colour used consistently everywhere. No emoji in the UI; use lucide icons. WCAG AA contrast, keyboard accessible, touch targets ≥ 44px. Respect `prefers-reduced-motion`.
 
 ### 9.2 Pages
 
 1. **Landing** (`/`): headline "Know how many hours you have left.", short explanation of the 28-hour rule, a phone mockup of the dashboard, buttons "Try the demo" and "Sign in with Google", the disclaimer, and an install-app hint.
 2. **Onboarding** (first sign-in, 4 steps): permit status → add classes (photo of timetable, import, or skip) → add jobs (name, colour, wage) and their branches (name, colour, optional address) → add university vacation periods (with a link explaining why official dates matter). Skippable, editable later.
-3. **Home / Dashboard**:
-   - Big circular gauge: hours used vs cap for the tightest current 7-day window, with "Xh Ym left" in the centre, status colour, a label naming the binding limit, and a thin marker for the safety buffer. In Standard mode, when the window includes vacation days, show two bars under it: "Class-day hours: 20 / 28h" and "Total: 34 / 40h".
-   - "Busiest week" card: highest 7-day total in the next 4 weeks, its dates, and buffer left.
+3. **Home / Dashboard**: answers "Is next month OK?" first (product owner, 2026-12-19), then "How much can I work right now?".
+   - **Next 4 weeks** (leads the page): a one-sentence answer ("All 4 weeks are under the limit." / "1 week goes over."), then an outlook chart with one bar per day for the next 28 days showing the 7-day total up to that day (from `GET /api/status` `outlook`, computed by the rules engine), the cap as a ruled line, the safety buffer as a highlighter band, and any part over the cap in red. Tapping or focusing a day explains it in words.
+   - **Weeks to fix**: the alerts (upcoming windows at caution/over) as plain rows, each linking to that week in the calendar.
+   - Circular gauge (in a "Right now" panel beside or below the outlook): hours used vs cap for the tightest current 7-day window, with "Xh Ym left" in the centre, status colour, a label naming the binding limit, and a thin marker for the safety buffer. In Standard mode, when the window includes vacation days, show two bars under it: "Class-day hours: 20 / 28h" and "Total: 34 / 40h".
+   - Busiest week: highest 7-day total in the next 4 weeks, its dates, and buffer left (shown in the outlook summary).
    - "Next 7 days" strip showing planned shifts and projected status per day.
    - Quick actions: "Import shifts", "Add shift", "Can I take this shift?", "Got a shift offer?".
    - Pending check-ins card ("How did yesterday's shift go?").
-   - Alerts card for upcoming windows at caution/over.
+   - (Alerts appear as "Weeks to fix", above.)
 4. **Calendar** (`/calendar`): month and week views; shifts coloured by the user's colour key (toggle: colour by branch / job / status / custom) with a visible legend; each day shows total hours; days inside any over-limit window get a red outline; vacation periods shaded. Tap a day to add/edit shifts.
 5. **Rolling timeline** (`/timeline`): a bar chart with one bar per start date showing that 7-day window's total, a cap line (28h, stepping to 40h only for windows fully inside a vacation in Safe mode), and a dashed buffer line. Bars coloured by status. Crossover windows get a distinct pattern and a "crossover week" label, since that's where most violations happen. Tap a bar to see the 7 days and shifts that make it up.
 6. **Can I take this shift?** (sheet/modal from anywhere): date + time inputs, instant result card ("Safe" / "Over by 2h in the window Dec 20–26"), and "max safe length on this day: 3h 30m".

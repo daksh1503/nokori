@@ -75,6 +75,87 @@ func TestStatus(t *testing.T) {
 	c.want(c.do(http.MethodGet, "/api/status?date=21-12-2026", nil), http.StatusBadRequest)
 }
 
+// The outlook gives, for each of the next 28 days, the 7-day window ending on
+// it, as the rules engine checked it.
+func TestStatusOutlook(t *testing.T) {
+	e := newEnv(t)
+	c := e.signIn(t, "aoi")
+	job, _ := seedRollingWeek(t, c) // Dec 14–20: 2,2,4,4,4,6,6h
+
+	day := func(st map[string]any, i int) (string, string, map[string]any) {
+		o := st["outlook"].([]any)
+		if len(o) != 28 {
+			t.Fatalf("outlook has %d days, want 28", len(o))
+		}
+		d := o[i].(map[string]any)
+		return d["date"].(string), d["windowStart"].(string), d["window"].(map[string]any)
+	}
+	st := obj(t, c.do(http.MethodGet, "/api/status?date=2026-12-21", nil), "status")
+	if date, start, w := day(st, 0); date != "2026-12-21" || start != "2026-12-15" || num(w["usedMinutes"]) != 26*60 || num(w["remainingMinutes"]) != 120 || w["status"] != "ok" {
+		t.Errorf("outlook[0] = %s %s %v", date, start, w)
+	}
+	if last, _, _ := day(st, 27); last != "2027-01-17" {
+		t.Errorf("last outlook day = %s", last)
+	}
+
+	// Dec 16–22 already has 24h. Table: what the 22nd adds.
+	shift := c.mkShift(map[string]any{"jobId": job, "date": "2026-12-22", "start": "10:00", "end": "13:59"})
+	id := shift["id"].(string)
+	for _, tc := range []struct {
+		name      string
+		end       string
+		remaining int
+		status    string
+	}{
+		{"one minute outside the buffer", "12:29", 91, "ok"},
+		{"exactly at the buffer", "12:30", 90, "caution"},
+		{"exactly at the limit", "14:00", 0, "caution"},
+		{"one minute over", "14:01", -1, "over"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c.want(c.do(http.MethodPatch, "/api/shifts/"+id, map[string]any{"end": tc.end}), http.StatusOK)
+			st := obj(t, c.do(http.MethodGet, "/api/status?date=2026-12-21", nil), "status")
+			date, start, w := day(st, 1)
+			if date != "2026-12-22" || start != "2026-12-16" || num(w["remainingMinutes"]) != tc.remaining || w["status"] != tc.status {
+				t.Errorf("outlook[1] = %s %s %v, want remaining %d %s", date, start, w, tc.remaining, tc.status)
+			}
+		})
+	}
+}
+
+// Inside a vacation, the outlook's window meter is the 40h week, not a day's
+// 8h cap; a day over 8h still shows as the binding meter.
+func TestStatusOutlookVacation(t *testing.T) {
+	e := newEnv(t)
+	c := e.signIn(t, "ren")
+	job := c.mkJob("Konbini")
+	c.want(c.do(http.MethodPost, "/api/vacations", map[string]any{"label": "Winter", "startDate": "2027-01-04", "endDate": "2027-01-31"}), http.StatusCreated)
+	shift := c.mkShift(map[string]any{"jobId": job, "date": "2027-01-12", "start": "09:00", "end": "17:00"})
+
+	outlook := func() map[string]any {
+		st := obj(t, c.do(http.MethodGet, "/api/status?date=2027-01-12", nil), "status")
+		return st["outlook"].([]any)[0].(map[string]any) // window Jan 6–12, all vacation
+	}
+	d := outlook()
+	w, b := d["window"].(map[string]any), d["binding"].(map[string]any)
+	if w["rule"] != "vacation_window_cap" || num(w["capMinutes"]) != 40*60 || num(w["usedMinutes"]) != 8*60 {
+		t.Errorf("window = %v, want the 40h vacation week with 8h used", w)
+	}
+	// Exactly 8h on the day: at the daily limit, which is the binding meter.
+	if b["rule"] != "vacation_daily_cap" || num(b["remainingMinutes"]) != 0 || b["status"] != "caution" {
+		t.Errorf("binding = %v, want the 8h day at the limit", b)
+	}
+	// One minute over 8h: the day is over, the week is fine.
+	c.want(c.do(http.MethodPatch, "/api/shifts/"+shift["id"].(string), map[string]any{"end": "17:01"}), http.StatusOK)
+	d = outlook()
+	if b := d["binding"].(map[string]any); b["status"] != "over" || num(b["remainingMinutes"]) != -1 {
+		t.Errorf("binding after = %v, want over by 1m", b)
+	}
+	if w := d["window"].(map[string]any); w["status"] != "ok" {
+		t.Errorf("window after = %v, want ok", w)
+	}
+}
+
 func TestCalendar(t *testing.T) {
 	e := newEnv(t)
 	c := e.signIn(t, "rin")
