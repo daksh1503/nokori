@@ -12,8 +12,13 @@ func TestLoad(t *testing.T) {
 	}{
 		{name: "defaults", env: map[string]string{}, wantPort: 8080, wantEnv: "development"},
 		{name: "custom port", env: map[string]string{"PORT": "9000"}, wantPort: 9000, wantEnv: "development"},
-		{name: "production", env: map[string]string{"APP_ENV": "PRODUCTION", "WEB_ORIGIN": "https://nokori.app"}, wantPort: 8080, wantEnv: "production"},
+		{name: "production", env: map[string]string{"APP_ENV": "PRODUCTION", "WEB_ORIGIN": "https://nokori.app", "DATABASE_URL": "postgres://db/n", "GOOGLE_CLIENT_ID": "cid"}, wantPort: 8080, wantEnv: "production"},
 		{name: "production without web origin", env: map[string]string{"APP_ENV": "production"}, wantErr: true},
+		{name: "production without database url", env: map[string]string{"APP_ENV": "production", "WEB_ORIGIN": "https://nokori.app", "GOOGLE_CLIENT_ID": "cid"}, wantErr: true},
+		{name: "production without google client id", env: map[string]string{"APP_ENV": "production", "WEB_ORIGIN": "https://nokori.app", "DATABASE_URL": "postgres://db/n"}, wantErr: true},
+		{name: "proxy hops", env: map[string]string{"TRUSTED_PROXY_HOPS": "2"}, wantPort: 8080, wantEnv: "development"},
+		{name: "proxy hops negative", env: map[string]string{"TRUSTED_PROXY_HOPS": "-1"}, wantErr: true},
+		{name: "proxy hops not a number", env: map[string]string{"TRUSTED_PROXY_HOPS": "two"}, wantErr: true},
 		{name: "production with empty web origin", env: map[string]string{"APP_ENV": "production", "WEB_ORIGIN": ""}, wantErr: true},
 		{name: "production with http web origin", env: map[string]string{"APP_ENV": "production", "WEB_ORIGIN": "http://nokori.app"}, wantErr: true},
 		{name: "development with http web origin", env: map[string]string{"WEB_ORIGIN": "http://localhost:3001"}, wantPort: 8080, wantEnv: "development"},
@@ -42,6 +47,9 @@ func TestLoad(t *testing.T) {
 			}
 			if cfg.Port != tt.wantPort {
 				t.Errorf("Port = %d, want %d", cfg.Port, tt.wantPort)
+			}
+			if cfg.DatabaseURL == "" || cfg.SessionTTL <= 0 || cfg.DemoTTL <= 0 {
+				t.Errorf("missing defaults: %+v", cfg)
 			}
 			if cfg.Env != tt.wantEnv {
 				t.Errorf("Env = %q, want %q", cfg.Env, tt.wantEnv)
