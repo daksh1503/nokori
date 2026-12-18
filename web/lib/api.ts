@@ -88,11 +88,6 @@ export type Shift = {
   endAt: string;
   source: "manual" | "ai_import";
   note: string;
-  /**
-   * Ids of the user's other shifts (any job) whose times overlap this one.
-   * Non-empty means: show the "these shifts overlap" warning. Both still count.
-   */
-  overlapsWith: string[];
   createdAt: string;
   updatedAt: string;
 };
@@ -132,12 +127,25 @@ export type VacationInput = {
   endDate: DateString;
 };
 
-/** Error envelope returned by every API error: { error: { code, message } }. */
+/** An existing shift that a new or edited shift would overlap. */
+export type ShiftConflict = {
+  id: string;
+  jobId: string;
+  date: DateString;
+  start: TimeString;
+  end: TimeString;
+};
+
+/**
+ * Error envelope returned by every API error: { error: { code, message, ... } }.
+ * Any extra fields (for example `conflicts`) are kept in `details`.
+ */
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
     public readonly code: string,
     message: string,
+    public readonly details: Record<string, unknown> = {},
   ) {
     super(message);
     this.name = "ApiError";
@@ -164,14 +172,21 @@ export function createApiClient(opts: ApiClientOptions = {}) {
     if (!res.ok) {
       let code = "http_error";
       let message = res.statusText;
+      let details: Record<string, unknown> = {};
       try {
-        const body = (await res.json()) as { error?: { code?: string; message?: string } };
-        code = body.error?.code ?? code;
-        message = body.error?.message ?? message;
+        const body = (await res.json()) as {
+          error?: { code?: string; message?: string } & Record<string, unknown>;
+        };
+        if (body.error) {
+          const { code: c, message: m, ...rest } = body.error;
+          code = c ?? code;
+          message = m ?? message;
+          details = rest;
+        }
       } catch {
         // Non-JSON error body; keep the defaults.
       }
-      throw new ApiError(res.status, code, message);
+      throw new ApiError(res.status, code, message, details);
     }
     if (res.status === 204) {
       return undefined as T;
@@ -253,3 +268,16 @@ export function createApiClient(opts: ApiClientOptions = {}) {
 }
 
 export type ApiClient = ReturnType<typeof createApiClient>;
+
+/**
+ * If err is the API refusing a shift because it overlaps existing shifts,
+ * returns those shifts (for the "You already have a shift at this time"
+ * warning); otherwise null.
+ */
+export function overlapConflicts(err: unknown): ShiftConflict[] | null {
+  if (err instanceof ApiError && err.code === "overlapping_shift") {
+    const c = err.details.conflicts;
+    return Array.isArray(c) ? (c as ShiftConflict[]) : [];
+  }
+  return null;
+}

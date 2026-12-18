@@ -106,6 +106,30 @@ func TestSchemaConstraints(t *testing.T) {
 		})
 	}
 
+	// The database refuses two overlapping shifts for one user, but allows
+	// touching shifts and the same times for another user.
+	other, err := s.CreateJob(ctx, CreateJobParams{UserID: alice.ID, Name: "Ramen", Color: "#C2410C", HourlyWageYen: 1200})
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := time.Date(2026, 12, 20, 8, 0, 0, 0, time.UTC)
+	if _, err := s.CreateShift(ctx, CreateShiftParams{UserID: alice.ID, JobID: job.ID, StartAt: day, EndAt: day.Add(5 * time.Hour), Source: "manual"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateShift(ctx, CreateShiftParams{UserID: alice.ID, JobID: other.ID, StartAt: day.Add(4 * time.Hour), EndAt: day.Add(6 * time.Hour), Source: "manual"}); !IsExclusionViolation(err) {
+		t.Errorf("overlapping shift: got %v, want an exclusion violation", err)
+	}
+	if _, err := s.CreateShift(ctx, CreateShiftParams{UserID: alice.ID, JobID: other.ID, StartAt: day.Add(5 * time.Hour), EndAt: day.Add(6 * time.Hour), Source: "manual"}); err != nil {
+		t.Errorf("touching shift refused: %v", err)
+	}
+	bobJob, err := s.CreateJob(ctx, CreateJobParams{UserID: bob.ID, Name: "Cafe", Color: "#1D4ED8", HourlyWageYen: 1000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateShift(ctx, CreateShiftParams{UserID: bob.ID, JobID: bobJob.ID, StartAt: day, EndAt: day.Add(5 * time.Hour), Source: "manual"}); err != nil {
+		t.Errorf("another user's shift at the same time refused: %v", err)
+	}
+
 	// A job that still has shifts cannot be deleted.
 	if _, err := s.CreateShift(ctx, CreateShiftParams{UserID: alice.ID, JobID: job.ID, StartAt: start, EndAt: start.Add(time.Hour), Source: "manual"}); err != nil {
 		t.Fatal(err)

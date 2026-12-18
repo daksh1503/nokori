@@ -63,7 +63,7 @@ All caps (28h, 40h, 8h) and the mode are per-user settings with these defaults.
 **Safety buffer:** shifts often run late and actual hours count, not scheduled ones. Each user chooses their own safety buffer (default **1h 30m**, **minimum 30m**, so nobody can plan right up to a legal cap: with the 28h cap the planning limit is at most 27h 30m). The same buffer applies to every cap (28h, 40h and the 8h vacation day). Nokori warns when a window comes within the buffer of its cap (e.g. at 26h 30m against 28h), and "Can I take this shift?" reports both the maximum length that keeps the full buffer (the recommended figure) and the absolute legal maximum (shown smaller and labelled as risky, not recommended).
 
 - **Worked hours** = shift end − shift start − unpaid break minutes. Shifts can cross midnight; split their minutes onto the calendar days they occur on (this matters when a shift crosses from a class day into a vacation day). The break time is not recorded, so it is shared between the days in proportion to the time worked on each.
-- **Overlapping shifts** (any two of the user's shifts, across all jobs, whose times overlap) are allowed but flagged: every shift returned by the API lists the shifts it overlaps (`overlapsWith`), and the UI shows a warning ("These shifts overlap"). Both still count towards the limits, which is the conservative choice; the user fixes or deletes the wrong one. Shifts that only touch (one ends 22:00, the next starts 22:00) do not overlap.
+- **Overlapping shifts are not allowed.** A user cannot have two shifts (across all jobs) whose times overlap. Creating or editing a shift that would overlap is rejected with `409 overlapping_shift`, and the error lists the existing shift(s) in the way (id, job, date, start, end) so the UI can show it as a warning: "You already have a shift at this time (17:00–22:00, Konbini)." The database enforces the same rule. Shifts that only touch (one ends 22:00, the next starts 22:00) do not overlap.
 - Users can mark the permit as "none" and the app should then warn that any paid work needs a permit.
 
 ### 2.2 Status levels
@@ -386,7 +386,7 @@ A fast form: date, start, end, break, job, branch. Smart defaults from the last 
 
 ## 11. API
 
-All JSON, versionless under `/api`. Errors as `{ "error": { "code": "...", "message": "..." } }`. Validate every input.
+All JSON, versionless under `/api`. Errors as `{ "error": { "code": "...", "message": "..." } }`; some errors add details next to `code` (for example `conflicts` for `overlapping_shift`). Validate every input.
 
 - `POST /api/auth/google` · `POST /api/auth/logout` · `GET /api/me` · `PATCH /api/me`
 - `POST /api/demo/session`: creates an ephemeral demo user with seeded data, expires after 24h

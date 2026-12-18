@@ -151,23 +151,26 @@ func (q *Queries) ListShifts(ctx context.Context, arg ListShiftsParams) ([]Shift
 	return items, nil
 }
 
-const overlappingShiftIDs = `-- name: OverlappingShiftIDs :many
-SELECT id FROM shifts
-WHERE user_id = $1 AND id <> $2 AND start_at < $3 AND end_at > $4
+const overlappingShifts = `-- name: OverlappingShifts :many
+SELECT id, user_id, job_id, branch_id, start_at, end_at, break_minutes, source, import_id, note, created_at, updated_at FROM shifts
+WHERE user_id = $1
+  AND ($2::uuid IS NULL OR id <> $2::uuid)
+  AND start_at < $3 AND end_at > $4
 ORDER BY start_at, id
 `
 
-type OverlappingShiftIDsParams struct {
+type OverlappingShiftsParams struct {
 	UserID    pgtype.UUID
 	ExcludeID pgtype.UUID
 	EndAt     time.Time
 	StartAt   time.Time
 }
 
-// The user's other shifts whose time overlaps [start_at, end_at). Shifts that
-// only touch (one ends as the other starts) do not overlap.
-func (q *Queries) OverlappingShiftIDs(ctx context.Context, arg OverlappingShiftIDsParams) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, overlappingShiftIDs,
+// The user's shifts whose time overlaps [start_at, end_at), except the one
+// being edited (exclude_id; NULL when creating). Shifts that only touch (one
+// ends as the other starts) do not overlap.
+func (q *Queries) OverlappingShifts(ctx context.Context, arg OverlappingShiftsParams) ([]Shift, error) {
+	rows, err := q.db.Query(ctx, overlappingShifts,
 		arg.UserID,
 		arg.ExcludeID,
 		arg.EndAt,
@@ -177,13 +180,26 @@ func (q *Queries) OverlappingShiftIDs(ctx context.Context, arg OverlappingShiftI
 		return nil, err
 	}
 	defer rows.Close()
-	var items []pgtype.UUID
+	var items []Shift
 	for rows.Next() {
-		var id pgtype.UUID
-		if err := rows.Scan(&id); err != nil {
+		var i Shift
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.JobID,
+			&i.BranchID,
+			&i.StartAt,
+			&i.EndAt,
+			&i.BreakMinutes,
+			&i.Source,
+			&i.ImportID,
+			&i.Note,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

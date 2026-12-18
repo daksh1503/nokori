@@ -2,6 +2,7 @@ package http
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -297,51 +298,64 @@ func TestTimeZones(t *testing.T) {
 	}
 }
 
-func TestOverlappingShifts(t *testing.T) {
+func TestOverlappingShiftsRejected(t *testing.T) {
 	e := newEnv(t)
 	c := e.signIn(t, "lea")
 	konbini, ramen := c.mkJob("Konbini"), c.mkJob("Ramen")
-	overlaps := func(s map[string]any) []any { return s["overlapsWith"].([]any) }
-
 	first := c.mkShift(map[string]any{"jobId": konbini, "date": "2026-12-18", "start": "17:00", "end": "22:00"})
-	if len(overlaps(first)) != 0 {
-		t.Fatalf("lone shift overlaps %v", overlaps(first))
-	}
 
-	// Saved, but flagged: another job at the same time.
-	second := c.mkShift(map[string]any{"jobId": ramen, "date": "2026-12-18", "start": "18:00", "end": "21:00"})
-	if o := overlaps(second); len(o) != 1 || o[0] != first["id"] {
-		t.Errorf("second overlaps %v, want [first]", o)
-	}
-	got := obj(t, c.do(http.MethodGet, "/api/shifts/"+first["id"].(string), nil), "shift")
-	if o := overlaps(got); len(o) != 1 || o[0] != second["id"] {
-		t.Errorf("first now overlaps %v, want [second]", o)
-	}
-
-	// Touching is not overlapping.
-	touching := c.mkShift(map[string]any{"jobId": ramen, "date": "2026-12-18", "start": "22:00", "end": "23:00"})
-	if len(overlaps(touching)) != 0 {
-		t.Errorf("touching shift overlaps %v", overlaps(touching))
-	}
-
-	// Overlap across midnight, and the list marks both sides, even when the
-	// other shift starts on the previous day (outside the listed range).
-	night := c.mkShift(map[string]any{"jobId": konbini, "date": "2026-12-18", "start": "22:30", "end": "02:00"})
-	if o := overlaps(night); len(o) != 1 || o[0] != touching["id"] {
-		t.Errorf("night overlaps %v, want [touching]", o)
-	}
-	early := c.mkShift(map[string]any{"jobId": ramen, "date": "2026-12-19", "start": "01:00", "end": "05:00"})
-	for _, s := range list(t, c.do(http.MethodGet, "/api/shifts?from=2026-12-19&to=2026-12-19", nil), "shifts") {
-		m := s.(map[string]any)
-		if m["id"] == early["id"] && (len(overlaps(m)) != 1 || overlaps(m)[0] != night["id"]) {
-			t.Errorf("listed early shift overlaps %v, want [night]", overlaps(m))
+	conflictOf := func(res *httptest.ResponseRecorder) map[string]any {
+		t.Helper()
+		c.want(res, http.StatusConflict)
+		e := decode(t, res)["error"].(map[string]any)
+		if e["code"] != "overlapping_shift" {
+			t.Fatalf("code = %v", e["code"])
 		}
+		cs := e["conflicts"].([]any)
+		if len(cs) != 1 {
+			t.Fatalf("conflicts = %v", cs)
+		}
+		return cs[0].(map[string]any)
 	}
 
-	// Moving a shift away clears the warning.
-	res := c.do(http.MethodPatch, "/api/shifts/"+second["id"].(string), map[string]any{"date": "2026-12-20"})
-	c.want(res, http.StatusOK)
-	if o := overlaps(obj(t, res, "shift")); len(o) != 0 {
-		t.Errorf("moved shift still overlaps %v", o)
+	tests := []struct {
+		name       string
+		date       string
+		start, end string
+	}{
+		{"same times at another job", "2026-12-18", "17:00", "22:00"},
+		{"inside", "2026-12-18", "18:00", "21:00"},
+		{"covering", "2026-12-18", "16:00", "23:00"},
+		{"overlapping the start by one minute", "2026-12-18", "15:00", "17:01"},
+		{"overlapping the end by one minute", "2026-12-18", "21:59", "23:00"},
+		{"night shift from the day before running into it", "2026-12-17", "20:00", "17:30"},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res := c.do(http.MethodPost, "/api/shifts", map[string]any{"jobId": ramen, "date": tt.date, "start": tt.start, "end": tt.end})
+			got := conflictOf(res)
+			if got["id"] != first["id"] || got["start"] != "17:00" || got["end"] != "22:00" || got["date"] != "2026-12-18" || got["jobId"] != konbini {
+				t.Errorf("conflict = %v", got)
+			}
+		})
+	}
+	if n := len(list(t, c.do(http.MethodGet, "/api/shifts?from=2026-12-17&to=2026-12-18", nil), "shifts")); n != 1 {
+		t.Fatalf("rejected shifts were saved: %d shifts", n)
+	}
+
+	// Touching is allowed on both sides.
+	c.mkShift(map[string]any{"jobId": ramen, "date": "2026-12-18", "start": "22:00", "end": "23:00"})
+	c.mkShift(map[string]any{"jobId": ramen, "date": "2026-12-18", "start": "12:00", "end": "17:00"})
+
+	// Editing: keeping its own times is fine; moving onto another shift is not.
+	path := "/api/shifts/" + first["id"].(string)
+	c.want(c.do(http.MethodPatch, path, map[string]any{"note": "same time, new note"}), http.StatusOK)
+	got := conflictOf(c.do(http.MethodPatch, path, map[string]any{"end": "22:30"}))
+	if got["start"] != "22:00" || got["end"] != "23:00" {
+		t.Errorf("edit conflict = %v", got)
+	}
+
+	// Another user's shift at the same time never conflicts.
+	other := e.signIn(t, "max")
+	other.mkShift(map[string]any{"jobId": other.mkJob("Cafe"), "date": "2026-12-18", "start": "17:00", "end": "22:00"})
 }

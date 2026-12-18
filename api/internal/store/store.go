@@ -125,6 +125,10 @@ func IsNotFound(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
 // example a shift that names a job the user doesn't own.
 func IsForeignKeyViolation(err error) bool { return hasCode(err, "23503") }
 
+// IsExclusionViolation reports whether err is an exclusion-constraint
+// violation, such as two overlapping shifts for one user.
+func IsExclusionViolation(err error) bool { return hasCode(err, "23P01") }
+
 // IsCheckViolation reports whether err is a CHECK constraint violation.
 func IsCheckViolation(err error) bool { return hasCode(err, "23514") }
 

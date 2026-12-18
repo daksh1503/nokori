@@ -23,9 +23,12 @@ RETURNING *;
 -- name: DeleteShift :execrows
 DELETE FROM shifts WHERE id = @id AND user_id = @user_id;
 
--- name: OverlappingShiftIDs :many
--- The user's other shifts whose time overlaps [start_at, end_at). Shifts that
--- only touch (one ends as the other starts) do not overlap.
-SELECT id FROM shifts
-WHERE user_id = @user_id AND id <> @exclude_id AND start_at < @end_at AND end_at > @start_at
+-- name: OverlappingShifts :many
+-- The user's shifts whose time overlaps [start_at, end_at), except the one
+-- being edited (exclude_id; NULL when creating). Shifts that only touch (one
+-- ends as the other starts) do not overlap.
+SELECT * FROM shifts
+WHERE user_id = @user_id
+  AND (sqlc.narg(exclude_id)::uuid IS NULL OR id <> sqlc.narg(exclude_id)::uuid)
+  AND start_at < @end_at AND end_at > @start_at
 ORDER BY start_at, id;

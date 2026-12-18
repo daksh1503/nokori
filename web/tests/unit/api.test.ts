@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { ApiError, createApiClient } from "@/lib/api";
+import { ApiError, createApiClient, overlapConflicts } from "@/lib/api";
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -109,5 +109,30 @@ describe("API endpoints", () => {
     const { api, call } = setup(201, { user });
     await expect(api.startDemo()).resolves.toEqual(user);
     expect(call().url).toBe("/api/demo/session");
+  });
+});
+
+describe("overlapping shifts", () => {
+  it("exposes the conflicting shifts from a 409 overlapping_shift", async () => {
+    const conflict = { id: "s1", jobId: "j1", date: "2026-12-18", start: "17:00", end: "22:00" };
+    const api = createApiClient({
+      baseUrl: "",
+      fetch: vi.fn<typeof fetch>(async () =>
+        jsonResponse(409, {
+          error: { code: "overlapping_shift", message: "busy", conflicts: [conflict] },
+        }),
+      ),
+    });
+    const err = await api
+      .createShift({ jobId: "j2", date: "2026-12-18", start: "18:00", end: "21:00" })
+      .catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ApiError);
+    expect(overlapConflicts(err)).toEqual([conflict]);
+  });
+
+  it("returns null for other errors", () => {
+    expect(overlapConflicts(new ApiError(404, "not_found", "x"))).toBeNull();
+    expect(overlapConflicts(new Error("x"))).toBeNull();
   });
 });
