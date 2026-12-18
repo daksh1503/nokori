@@ -60,9 +60,9 @@ Reference rolling example (all class days): Mon 2h, Tue 2h, Wed 4h, Thu 4h, Fri 
 
 All caps (28h, 40h, 8h) and the mode are per-user settings with these defaults.
 
-**Safety buffer:** shifts often run late and actual hours count, not scheduled ones. Each user has a safety buffer (default **1h 30m**). Nokori warns when a window comes within the buffer of its cap (e.g. at 26h 30m against 28h), and "Can I take this shift?" reports both the maximum length that stays inside the buffer and the absolute legal maximum.
+**Safety buffer:** shifts often run late and actual hours count, not scheduled ones. Each user chooses their own safety buffer (default **1h 30m**, **minimum 30m**, so nobody can plan right up to a legal cap: with the 28h cap the planning limit is at most 27h 30m). The same buffer applies to every cap (28h, 40h and the 8h vacation day). Nokori warns when a window comes within the buffer of its cap (e.g. at 26h 30m against 28h), and "Can I take this shift?" reports both the maximum length that keeps the full buffer (the recommended figure) and the absolute legal maximum (shown smaller and labelled as risky, not recommended).
 
-- **Worked hours** = shift end − shift start − unpaid break minutes. Shifts can cross midnight; split their minutes onto the calendar days they occur on (this matters when a shift crosses from a class day into a vacation day).
+- **Worked hours** = shift end − shift start − unpaid break minutes. Shifts can cross midnight; split their minutes onto the calendar days they occur on (this matters when a shift crosses from a class day into a vacation day). The break time is not recorded, so it is shared between the days in proportion to the time worked on each.
 - Users can mark the permit as "none" and the app should then warn that any paid work needs a permit.
 
 ### 2.2 Status levels
@@ -73,6 +73,8 @@ For each window compute its applicable cap(s) under the user's mode, the remaini
 - `caution`: 0 ≤ remaining ≤ safety buffer
 - `over`: remaining < 0
 
+The vacation daily cap is a meter too: it counts towards "hours left" on its own day only, and in Standard mode the class-day cap does not limit work on a vacation day.
+
 "Hours left" = the smallest remaining amount across all windows containing today (and, separately, the tightest upcoming window in the next 14 days). The UI must name the binding limit (e.g. "2h left: 28h limit for this week" or "1h left today: 8h vacation daily limit").
 
 Also expose the **busiest window**: the highest 7-day total in the visible range, its dates, and its buffer.
@@ -81,9 +83,9 @@ Also expose the **busiest window**: the highest 7-day total in the visible range
 
 Given a proposed shift (date, start, end, break), return:
 
-- whether it's safe,
-- every 7-day window it would push over or into the buffer, which rule and by how much,
-- the **maximum length** of a shift on that date that stays inside the safety buffer, and the absolute legal maximum (binary search over minutes using the engine),
+- whether it's safe: safe means no limit goes over; a shift that is legal but reaches into the buffer is still safe, shown with a warning,
+- every 7-day window it would push over or into the buffer, which rule and by how much, and whether that window was already over before this shift,
+- the **maximum length** of a shift on that date that keeps the full safety buffer (remaining ≥ buffer; a shift of exactly that length shows `caution`), and the absolute legal maximum (binary search over worked minutes using the engine, keeping the proposed start time and break),
 - how the shift changes the busiest window total ("what if" view).
 
 ### 2.4 Pay checks (Japan labour rules)
