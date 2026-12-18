@@ -89,6 +89,8 @@ Given a proposed shift (date, start, end, break), return:
 - the **maximum length** of a shift on that date that keeps the full safety buffer (remaining ≥ buffer; a shift of exactly that length shows `caution`), and the absolute legal maximum (binary search over worked minutes using the engine, keeping the proposed start time and break),
 - how the shift changes the busiest window total ("what if" view).
 
+**Saving a shift that goes over is allowed, with a warning.** Students enter their upcoming shifts (often a whole month) to see whether everything stays under the limit. A shift that would push a window over is still saved, after a clear "Not safe" warning, and the dashboard, calendar and alerts then show the problem so the student can change the shift or ask their manager to remove it. Only overlapping shifts are refused (§2.1).
+
 ### 2.4 Pay checks (Japan labour rules)
 
 For each job store hourly wage, and optional transport allowance per shift. When reconciling a payslip for a pay period:
@@ -445,7 +447,7 @@ Calm, trustworthy, slightly playful. Clean light theme with a dark mode. One acc
 10. **Payslips** (`/payslips`): list per job and month; detail page shows extracted vs expected side by side and findings with friendly explanations and a "Help me ask about this" button that opens the pay issue message helper.
 11. **Earnings** (`/earnings`): month picker; bar chart of hours per week stacked by job; earnings per job; expected vs paid.
 12. **Weekly template** (`/template`): enter your usual weekly pattern per job; Nokori validates it instantly and can fill the calendar from it for a date range.
-13. **Settings**: profile, language, time zone (searchable list of IANA zones, default Asia/Tokyo), jobs, **Colours** (colour key editor with legend preview), **Calendar feeds** (create feeds, setup sheet with link + QR + per-app instructions, regenerate/delete), limits (Safe / Standard mode with a plain-English explanation of each and a "confirm with your university" note when switching to Standard, cap values, safety buffer), vacation periods, notifications (enable push, quiet hours), export data, delete account.
+13. **Settings**: profile, language, time zone (searchable list of IANA zones, default Asia/Tokyo), jobs, **Colours** (colour key editor with legend preview), **Calendar feeds** (create feeds, setup sheet with link + QR + per-app instructions, regenerate/delete), limits (Safe / Standard mode with a plain-English explanation of each and a "confirm with your university" note when switching to Standard, the legal caps shown **read-only** (28h, 40h, 8h: users cannot edit them in the UI), safety buffer), vacation periods, notifications (enable push, quiet hours), export data, delete account.
 
 ### 9.3 States
 

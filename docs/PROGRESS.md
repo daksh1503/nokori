@@ -103,8 +103,8 @@ Milestone 5: AI shift import (extractor interface, Gemini implementation, valida
 - **No data-fetching library:** a ~150-line cache (`lib/query.tsx`) does shared reads, prefix invalidation and optimistic updates. It lives in memory only (SPEC §14).
 - **All hour figures come from the API.** The UI never adds up hours: the gauge, bars, verdicts and max lengths are drawn from `status`, `calendar` and `check-shift`. An optimistic shift shows no worked time until the server answers.
 - **Overlaps are caught before saving:** the live check returns the overlapping shifts, so Save is disabled with the warning; if the server still refuses (a race), the sheet reopens with the conflict.
-- **A shift that goes over can still be saved** (with the "Not safe" warning first): Nokori records hours that happened; it doesn't refuse them.
-- **The legal caps (28h/40h/8h) are shown read-only in Settings.** SPEC §12.13 mentions "cap values"; the API accepts them, but making legal limits editable in the UI felt risky. Only the mode and the buffer are editable. Easy to change if wanted.
+- **A shift that goes over is saved, with a "Not safe" warning first** (confirmed by the product owner 2026-12-19, SPEC §2.3): students enter upcoming shifts, often a month ahead, to see whether everything fits; the warning lets them change shifts or ask their manager to remove one. Only overlapping shifts are refused.
+- **The legal caps (28h/40h/8h) are read-only in Settings** (confirmed by the product owner 2026-12-19, SPEC §12.13). Only the mode and the safety buffer are editable.
 - **Onboarding is shown when a signed-in user has no jobs** (no extra database field). The classes step is a note until Milestone 9.
 - **Colour key toggle** (branch/job/status/custom) is Milestone 10; the calendar colours by job for now with a legend.
 - **Dates are handled as plain calendar strings** (`lib/dates.ts`) and today's date comes from the user's IANA zone, so the browser's own zone never shifts a day.
