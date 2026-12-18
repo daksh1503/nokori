@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 
 import { statusText } from "@/components/status-pill";
+import { buttonClass } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import type { OutlookDay } from "@/lib/api";
 import { weekday } from "@/lib/dates";
@@ -71,7 +72,7 @@ export function Outlook({ days, bufferMinutes }: { days: OutlookDay[]; bufferMin
         onPointerMove={(e) => {
           if (e.buttons || e.pointerType === "mouse") pickAt(e);
         }}
-        className="relative grid h-44 cursor-pointer touch-pan-y grid-cols-[repeat(28,minmax(0,1fr))] rounded-lg select-none sm:h-56"
+        className="relative grid h-48 cursor-pointer touch-pan-y rounded-lg select-none sm:h-60"
         style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}
       >
         {/* Ruled lines, like planner paper. */}
@@ -87,34 +88,34 @@ export function Outlook({ days, bufferMinutes }: { days: OutlookDay[]; bufferMin
           const m = d.window;
           const parts = barParts(m.usedMinutes, m.capMinutes, bufferMinutes);
           const bufferStart = Math.max(0, m.capMinutes - bufferMinutes);
-          const isMonday = weekday(d.date) === 1;
           const isSelected = i === selected;
           return (
             <div
               key={d.date}
               aria-hidden="true"
-              className={`relative h-full ${isMonday && i > 0 ? "border-l border-dashed border-border" : ""} ${
-                isSelected ? "bg-surface" : ""
-              } ${d.kind === "vacation" ? "hatch" : ""}`}
+              className={`relative h-full ${d.kind === "vacation" ? "hatch" : ""}`}
             >
               {/* The buffer band (highlighter) and the cap (ruled line). */}
               <div
-                className="absolute inset-x-0 bg-highlight/70"
+                className="absolute inset-x-0 bg-highlight"
                 style={{
                   bottom: pct(bufferStart / max),
                   height: pct((m.capMinutes - bufferStart) / max),
                 }}
               />
               <div
-                className="absolute inset-x-0 h-0.5 bg-foreground/75"
+                className="absolute inset-x-0 h-px bg-foreground/70"
                 style={{ bottom: pct(m.capMinutes / max) }}
               />
               {m.usedMinutes > 0 ? (
                 <div
-                  className="absolute inset-x-[18%] bottom-0 flex flex-col-reverse overflow-hidden rounded-t-[3px] transition-[height] duration-300 ease-out"
+                  className="absolute inset-x-[20%] bottom-0 flex flex-col-reverse overflow-hidden rounded-t-[4px] transition-[height] duration-300 ease-out"
                   style={{ height: pct(Math.max(0, m.usedMinutes) / max) }}
                 >
-                  <div className="bg-accent" style={{ flexGrow: parts.under }} />
+                  <div
+                    className={isSelected ? "bg-foreground" : "bg-bar"}
+                    style={{ flexGrow: parts.under }}
+                  />
                   <div className="bg-caution-mark" style={{ flexGrow: parts.inBuffer }} />
                   <div className="bg-over" style={{ flexGrow: parts.over }} />
                 </div>
@@ -126,17 +127,17 @@ export function Outlook({ days, bufferMinutes }: { days: OutlookDay[]; bufferMin
                 />
               ) : null}
               {isSelected ? (
-                <div className="absolute inset-x-0 -bottom-1.5 mx-auto h-1 w-3/4 rounded-full bg-foreground" />
+                <div className="absolute inset-x-0 -bottom-2 mx-auto size-1.5 rounded-full bg-foreground" />
               ) : null}
             </div>
           );
         })}
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute right-0 translate-y-[-4px] rounded bg-card/90 px-1 text-xs font-semibold"
+          className="pointer-events-none absolute right-0 translate-y-[-4px] rounded bg-card px-1 text-xs font-semibold"
           style={{ bottom: pct(lastCap / max) }}
         >
-          {f.duration(lastCap)}
+          {t("capLabel", { cap: f.duration(lastCap) })}
         </span>
       </div>
 
@@ -163,14 +164,16 @@ export function Outlook({ days, bufferMinutes }: { days: OutlookDay[]; bufferMin
       <div
         id={detailId}
         aria-live="polite"
-        className="mt-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-t border-rule pt-4"
+        className="mt-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3"
       >
         <div className="min-w-0">
-          <p className="font-semibold">{t("dayTitle", { date: f.date(day.date, "weekday") })}</p>
-          <p className="text-sm text-muted">{f.range(day.windowStart, day.date)}</p>
+          <p className="text-sm text-muted">
+            {t("dayTitle", { date: f.date(day.date, "weekday") })}
+          </p>
+          <p className="text-lg font-semibold">{f.range(day.windowStart, day.date)}</p>
         </div>
-        <div className="text-right">
-          <p className="text-2xl font-bold tracking-tight tabular-nums">
+        <div className="sm:text-right">
+          <p className="text-3xl font-semibold tracking-[-0.02em] tabular-nums">
             {t("dayUsed", { used: f.duration(w.usedMinutes), cap: f.duration(w.capMinutes) })}
           </p>
           <p className={`text-sm font-medium ${statusText[w.status]}`}>
@@ -210,7 +213,7 @@ export function Outlook({ days, bufferMinutes }: { days: OutlookDay[]; bufferMin
             pathname: "/calendar",
             query: { date: day.binding.date ?? day.windowStart, view: "week" },
           }}
-          className="mt-2 -ml-2 inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-accent-strong hover:underline"
+          className={`${buttonClass("primary")} mt-5 w-full sm:w-auto`}
         >
           {t("fixInCalendar")}
           <ArrowRight className="size-4" aria-hidden="true" />
@@ -228,7 +231,7 @@ export function OutlookKey({ capMinutes }: { capMinutes: number }) {
   return (
     <ul className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted">
       <li className={item}>
-        <span className="size-2.5 rounded-sm bg-accent" aria-hidden="true" />
+        <span className="size-2.5 rounded-sm bg-bar" aria-hidden="true" />
         {t("keyUnder")}
       </li>
       <li className={item}>

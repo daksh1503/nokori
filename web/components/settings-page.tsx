@@ -1,29 +1,16 @@
 "use client";
 
-import {
-  Briefcase,
-  CalendarRange,
-  Globe2,
-  LogOut,
-  Palmtree,
-  Pencil,
-  Plus,
-  Scale,
-  ShieldCheck,
-  UserRound,
-} from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
-import { PageHeader, SignOutButton, useUser } from "@/components/app-shell";
+import { SignOutButton, useUser } from "@/components/app-shell";
 import { JobSheet } from "@/components/settings/job-editor";
 import { TimezonePicker, zoneOffset } from "@/components/settings/timezone-picker";
 import { VacationSheet } from "@/components/settings/vacation-editor";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader } from "@/components/ui/card";
-import { SelectField, TextField } from "@/components/ui/field";
 import { Segmented } from "@/components/ui/segmented";
-import { EmptyState, ErrorState, Loading, Skeleton } from "@/components/ui/states";
+import { ErrorState, Loading, Skeleton } from "@/components/ui/states";
 import { useToast } from "@/components/ui/toast";
 import {
   ApiError,
@@ -38,26 +25,145 @@ import { daysBetween } from "@/lib/dates";
 import { useFormat } from "@/lib/format";
 import { useApi, useCache, useQuery } from "@/lib/query";
 
+const SECTIONS = ["profile", "timezone", "limits", "jobs", "vacations", "account"] as const;
+
+/**
+ * Settings as grouped rows: a heading outside each group, label on the left,
+ * value or control on the right. One column, with a section index on desktop.
+ */
 export function SettingsPage() {
   const t = useTranslations("Settings");
+  const titles: Record<(typeof SECTIONS)[number], string> = {
+    profile: t("profileTitle"),
+    timezone: t("timezoneTitle"),
+    limits: t("limitsTitle"),
+    jobs: t("jobsTitle"),
+    vacations: t("vacationsTitle"),
+    account: t("accountTitle"),
+  };
   return (
-    <>
-      <PageHeader title={t("title")} />
-      <div className="grid gap-5 lg:grid-cols-2">
-        <div className="grid content-start gap-5">
-          <ProfileSection />
-          <TimezoneSection />
-          <LimitsSection />
-        </div>
-        <div className="grid content-start gap-5">
-          <JobsSection />
-          <VacationsSection />
-          <AccountSection />
-        </div>
+    <div className="grid gap-x-12 lg:grid-cols-[180px_minmax(0,640px)]">
+      <h1 className="mb-8 text-[2rem] leading-tight font-semibold tracking-[-0.025em] sm:text-4xl lg:col-span-2">
+        {t("title")}
+      </h1>
+      <nav aria-label={t("sectionsNav")} className="hidden lg:block">
+        <ul className="sticky top-8 grid gap-1 text-sm">
+          {SECTIONS.map((id) => (
+            <li key={id}>
+              <a
+                href={`#${id}`}
+                className="flex min-h-9 items-center rounded-lg px-3 text-muted hover:bg-card hover:text-foreground"
+              >
+                {titles[id]}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <div className="grid gap-12">
+        <ProfileSection title={titles.profile} />
+        <TimezoneSection title={titles.timezone} />
+        <LimitsSection title={titles.limits} />
+        <JobsSection title={titles.jobs} />
+        <VacationsSection title={titles.vacations} />
+        <AccountSection title={titles.account} />
       </div>
-    </>
+    </div>
   );
 }
+
+/** A settings section: heading and optional action outside, then the group. */
+function Section({
+  id,
+  title,
+  description,
+  action,
+  children,
+}: {
+  id: string;
+  title: string;
+  description?: ReactNode;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-24">
+      <div className="mb-3 flex min-h-11 items-center justify-between gap-3">
+        <h2 id={`${id}-title`} className="text-lg font-semibold">
+          {title}
+        </h2>
+        {action}
+      </div>
+      {children}
+      {description ? <p className="mt-3 px-1 text-sm text-muted">{description}</p> : null}
+    </section>
+  );
+}
+
+const group = "divide-y divide-border overflow-hidden rounded-2xl bg-card shadow-card";
+const rowBase = "flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3";
+
+/** One row: label (and hint) on the left, the value or control on the right. */
+function Row({
+  label,
+  htmlFor,
+  hint,
+  children,
+}: {
+  label: ReactNode;
+  htmlFor?: string;
+  hint?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className={rowBase}>
+      <div className="min-w-0">
+        {htmlFor ? (
+          <label htmlFor={htmlFor} className="font-medium">
+            {label}
+          </label>
+        ) : (
+          <p className="font-medium">{label}</p>
+        )}
+        {hint ? <p className="text-sm text-muted">{hint}</p> : null}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** A row that opens an editor: name on the left, detail and a chevron on the right. */
+function LinkRow({
+  onClick,
+  marker,
+  title,
+  detail,
+}: {
+  onClick: () => void;
+  marker: ReactNode;
+  title: ReactNode;
+  detail: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`${rowBase} w-full flex-nowrap text-left transition-colors hover:bg-surface focus-visible:-outline-offset-3`}
+    >
+      <span className="flex min-w-0 items-center gap-3">
+        {marker}
+        <span className="truncate font-medium">{title}</span>
+      </span>
+      <span className="flex shrink-0 items-center gap-2 text-sm text-muted">
+        {detail}
+        <ChevronRight className="size-4" aria-hidden="true" />
+      </span>
+    </button>
+  );
+}
+
+const inputClass =
+  "min-h-11 rounded-xl border border-border bg-card px-3 text-base text-foreground focus:border-accent focus:outline-none focus-visible:outline-3 focus-visible:outline-accent aria-[invalid=true]:border-over";
 
 function useUpdateMe() {
   const api = useApi();
@@ -83,70 +189,66 @@ function useUpdateMe() {
   };
 }
 
-function ProfileSection() {
+function ProfileSection({ title }: { title: string }) {
   const t = useTranslations("Settings");
   const tc = useTranslations("Common");
   const user = useUser();
   const updateMe = useUpdateMe();
   const [name, setName] = useState(user.displayName);
+  const dirty = name.trim() !== "" && name.trim() !== user.displayName;
 
   return (
-    <Card aria-labelledby="profile">
-      <CardHeader id="profile" title={t("profileTitle")} icon={<UserRound className="size-5" />} />
-      <form
-        className="grid gap-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void updateMe({ displayName: name.trim() }, t("profileSaved"));
-        }}
-      >
-        <div className="flex items-end gap-2">
-          <div className="min-w-0 flex-1">
-            <TextField
+    <Section id="profile" title={title}>
+      <div className={group}>
+        <form
+          className={rowBase}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (dirty) void updateMe({ displayName: name.trim() }, t("profileSaved"));
+          }}
+        >
+          <label htmlFor="profile-name" className="font-medium">
+            {t("displayName")}
+          </label>
+          <span className="flex min-w-0 items-center gap-2">
+            <input
               id="profile-name"
-              label={t("displayName")}
               value={name}
               maxLength={100}
+              autoComplete="name"
               onChange={(e) => setName(e.target.value)}
+              className={`${inputClass} w-48 sm:w-56`}
+            />
+            {dirty ? <Button type="submit">{tc("save")}</Button> : null}
+          </span>
+        </form>
+        <Row label={t("email")}>
+          <span className="text-muted">{user.isDemo ? t("demoAccount") : user.email}</span>
+        </Row>
+        <Row label={t("language")} htmlFor="profile-language" hint={t("languageMore")}>
+          <select id="profile-language" value="en" disabled className={`${inputClass} pr-8`}>
+            <option value="en">{t("languageEnglish")}</option>
+          </select>
+        </Row>
+        <div className="px-5 py-4">
+          <div>
+            <Segmented<PermitStatus>
+              label={t("permit")}
+              value={user.permitStatus}
+              onChange={(v) => void updateMe({ permitStatus: v }, t("profileSaved"))}
+              options={[
+                { value: "comprehensive", label: t("permitYes") },
+                { value: "none", label: t("permitNo") },
+              ]}
             />
           </div>
-          <Button
-            type="submit"
-            variant="secondary"
-            disabled={!name.trim() || name.trim() === user.displayName}
-          >
-            {tc("save")}
-          </Button>
         </div>
-        <p className="text-sm">
-          <span className="text-muted">{t("email")}</span>
-          {": "}
-          <span className="font-medium">{user.isDemo ? t("demoAccount") : user.email}</span>
-        </p>
-        <SelectField
-          id="profile-language"
-          label={t("language")}
-          hint={t("languageMore")}
-          value="en"
-          disabled
-        >
-          <option value="en">{t("languageEnglish")}</option>
-        </SelectField>
-        <Segmented<PermitStatus>
-          label={t("permit")}
-          value={user.permitStatus}
-          onChange={(v) => void updateMe({ permitStatus: v }, t("profileSaved"))}
-          options={[
-            { value: "comprehensive", label: t("permitYes") },
-            { value: "none", label: t("permitNo") },
-          ]}
-        />
-      </form>
-    </Card>
+      </div>
+    </Section>
   );
 }
 
-function TimezoneSection() {
+function TimezoneSection({ title }: { title: string }) {
   const t = useTranslations("Settings");
   const f = useFormat();
   const user = useUser();
@@ -154,18 +256,20 @@ function TimezoneSection() {
   const updateMe = useUpdateMe();
   const [open, setOpen] = useState(false);
   return (
-    <Card aria-labelledby="timezone">
-      <CardHeader id="timezone" title={t("timezoneTitle")} icon={<Globe2 className="size-5" />} />
-      <div className="flex items-center gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-lg font-semibold">{user.timezone.replaceAll("_", " ")}</p>
-          <p className="text-sm text-muted">{zoneOffset(user.timezone, f.locale)}</p>
-        </div>
-        <Button variant="secondary" onClick={() => setOpen(true)}>
-          {t("timezoneChange")}
-        </Button>
+    <Section id="timezone" title={title} description={t("timezoneBody")}>
+      <div className={group}>
+        <LinkRow
+          onClick={() => setOpen(true)}
+          marker={null}
+          title={user.timezone.replaceAll("_", " ")}
+          detail={
+            <>
+              {zoneOffset(user.timezone, f.locale)}
+              <span className="font-semibold text-accent-strong">{t("timezoneChange")}</span>
+            </>
+          }
+        />
       </div>
-      <p className="mt-3 text-sm text-muted">{t("timezoneBody")}</p>
       <TimezonePicker
         value={user.timezone}
         open={open}
@@ -179,24 +283,29 @@ function TimezoneSection() {
           }
         }}
       />
-    </Card>
+    </Section>
   );
 }
 
-function LimitsSection() {
+function LimitsSection({ title }: { title: string }) {
   const limits = useQuery("limits", (a) => a.getLimits());
-  if (limits.error) return <ErrorState error={limits.error} onRetry={limits.refetch} />;
+  if (limits.error)
+    return (
+      <Section id="limits" title={title}>
+        <ErrorState error={limits.error} onRetry={limits.refetch} />
+      </Section>
+    );
   if (!limits.data)
     return (
       <Loading>
-        <Skeleton className="h-80 rounded-3xl" />
+        <Skeleton className="h-80 rounded-2xl" />
       </Loading>
     );
   // Keyed by the saved values, so the form resets whenever they change.
-  return <LimitsForm key={JSON.stringify(limits.data)} limits={limits.data} />;
+  return <LimitsForm key={JSON.stringify(limits.data)} limits={limits.data} title={title} />;
 }
 
-function LimitsForm({ limits: l }: { limits: LimitSettings }) {
+function LimitsForm({ limits: l, title }: { limits: LimitSettings; title: string }) {
   const t = useTranslations("Settings");
   const tc = useTranslations("Common");
   const te = useTranslations("Errors");
@@ -241,71 +350,79 @@ function LimitsForm({ limits: l }: { limits: LimitSettings }) {
   };
 
   return (
-    <Card aria-labelledby="limits">
-      <CardHeader id="limits" title={t("limitsTitle")} icon={<Scale className="size-5" />} />
-      <form onSubmit={save} className="grid gap-5">
-        <Segmented<LimitMode>
-          label={t("modeLabel")}
-          value={mode}
-          onChange={setMode}
-          options={[
-            {
-              value: "safe",
-              label: t("modeSafe"),
-              icon: <ShieldCheck className="size-4" aria-hidden="true" />,
-            },
-            { value: "standard", label: t("modeStandard") },
-          ]}
-        />
-        <p className="text-sm text-muted">
-          {mode === "safe" ? t("modeSafeBody") : t("modeStandardBody")}
-        </p>
-        {mode === "standard" ? (
-          <p
-            role="note"
-            className="rounded-xl border border-caution/30 bg-caution-soft p-3 text-sm font-medium text-caution"
-          >
-            {t("modeStandardWarning")}
-          </p>
-        ) : null}
-        <TextField
-          id="limits-buffer"
-          type="number"
-          inputMode="numeric"
-          min={min}
-          step={5}
-          label={t("buffer")}
-          value={buffer}
-          error={bufferError}
-          hint={t("bufferHint", { min })}
-          onChange={(e) => setBuffer(e.target.value)}
-        />
-        <div>
-          <p className="mb-2 text-sm font-medium">{t("caps")}</p>
-          <dl className="grid grid-cols-3 gap-2 text-center">
-            {[
-              [t("classCap"), l.classWindowCapMinutes],
-              [t("vacationCap"), l.vacationWindowCapMinutes],
-              [t("dailyCap"), l.vacationDailyCapMinutes],
-            ].map(([label, minutes]) => (
-              <div key={label as string} className="rounded-xl bg-surface px-2 py-3">
-                <dt className="text-xs text-muted">{label}</dt>
-                <dd className="text-lg font-bold tabular-nums">{f.duration(minutes as number)}</dd>
-              </div>
-            ))}
-          </dl>
+    <Section id="limits" title={title}>
+      <form onSubmit={save}>
+        <div className={group}>
+          <div className="px-5 py-4">
+            <Segmented<LimitMode>
+              label={t("modeLabel")}
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: "safe", label: t("modeSafe") },
+                { value: "standard", label: t("modeStandard") },
+              ]}
+            />
+            <p className="mt-3 text-sm text-muted">
+              {mode === "safe" ? t("modeSafeBody") : t("modeStandardBody")}
+            </p>
+            {mode === "standard" ? (
+              <p role="note" className="mt-3 text-sm font-medium text-caution">
+                {t("modeStandardWarning")}
+              </p>
+            ) : null}
+          </div>
+          <div className={rowBase}>
+            <div className="min-w-0">
+              <label htmlFor="limits-buffer" className="font-medium">
+                {t("bufferLabel")}
+              </label>
+              <p
+                id="limits-buffer-hint"
+                className={`text-sm ${bufferError ? "text-over" : "text-muted"}`}
+              >
+                {bufferError ?? t("bufferHint", { min })}
+              </p>
+            </div>
+            <span className="flex items-center gap-2">
+              <input
+                id="limits-buffer"
+                type="number"
+                inputMode="numeric"
+                min={min}
+                step={5}
+                value={buffer}
+                aria-invalid={!!bufferError}
+                aria-describedby="limits-buffer-hint"
+                onChange={(e) => setBuffer(e.target.value)}
+                className={`${inputClass} w-24 text-right tabular-nums`}
+              />
+              <span className="text-sm text-muted">{t("minutesUnit")}</span>
+            </span>
+          </div>
+          {[
+            [t("classCap"), l.classWindowCapMinutes],
+            [t("vacationCap"), l.vacationWindowCapMinutes],
+            [t("dailyCap"), l.vacationDailyCapMinutes],
+          ].map(([label, minutes]) => (
+            <Row key={label as string} label={label} hint={t("capReadOnly")}>
+              <span className="text-lg font-semibold tabular-nums">
+                {f.duration(minutes as number)}
+              </span>
+            </Row>
+          ))}
         </div>
-        <div className="flex justify-end">
+        <div className="mt-4 flex justify-end">
           <Button type="submit" disabled={busy || !dirty || !!bufferError || buffer === ""}>
             {busy ? tc("saving") : tc("save")}
           </Button>
         </div>
       </form>
-    </Card>
+    </Section>
   );
 }
 
-function JobsSection() {
+function JobsSection({ title }: { title: string }) {
   const t = useTranslations("Settings");
   const tc = useTranslations("Common");
   const f = useFormat();
@@ -316,57 +433,50 @@ function JobsSection() {
   const archived = (jobs.data ?? []).filter((j) => j.archived);
 
   return (
-    <Card aria-labelledby="jobs-title" id="jobs" className="scroll-mt-20">
-      <CardHeader
-        id="jobs-title"
-        title={t("jobsTitle")}
-        icon={<Briefcase className="size-5" />}
-        action={
-          <Button variant="secondary" onClick={() => setEditing("new")}>
-            <Plus className="size-4" aria-hidden="true" />
-            {t("addJob")}
-          </Button>
-        }
-      />
-      <p className="mb-4 text-sm text-muted">{t("jobsBody")}</p>
+    <Section
+      id="jobs"
+      title={title}
+      description={t("jobsBody")}
+      action={
+        <Button variant="ghost" className="text-accent-strong" onClick={() => setEditing("new")}>
+          <Plus className="size-4" aria-hidden="true" />
+          {t("addJob")}
+        </Button>
+      }
+    >
       {jobs.error ? (
         <ErrorState error={jobs.error} onRetry={jobs.refetch} />
       ) : !jobs.data ? (
         <Loading>
-          <Skeleton className="h-16" />
+          <Skeleton className="h-28 rounded-2xl" />
         </Loading>
       ) : active.length === 0 && archived.length === 0 ? (
-        <EmptyState icon={<Briefcase className="size-6" />} title={t("addJob")} />
+        <div className={`${group} px-5 py-6 text-sm text-muted`}>{t("noJobs")}</div>
       ) : (
-        <ul className="grid gap-2">
+        <div className={group}>
           {[...active, ...(showArchived ? archived : [])].map((j) => (
-            <li key={j.id}>
-              <button
-                type="button"
-                onClick={() => setEditing(j)}
-                className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-border px-3 py-2 text-left hover:bg-surface"
-              >
+            <LinkRow
+              key={j.id}
+              onClick={() => setEditing(j)}
+              marker={
                 <span
-                  className="size-9 shrink-0 rounded-xl"
+                  className="size-3 shrink-0 rounded-full"
                   style={{ background: j.color }}
                   aria-hidden="true"
                 />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold">{j.name}</span>
-                  <span className="text-sm text-muted">
-                    {j.archived
-                      ? tc("join", {
-                          a: t("wageValue", { amount: f.yen(j.hourlyWageYen) }),
-                          b: t("archived"),
-                        })
-                      : t("wageValue", { amount: f.yen(j.hourlyWageYen) })}
-                  </span>
-                </span>
-                <Pencil className="size-4 text-muted" aria-hidden="true" />
-              </button>
-            </li>
+              }
+              title={j.name}
+              detail={
+                j.archived
+                  ? tc("join", {
+                      a: t("wageValue", { amount: f.yen(j.hourlyWageYen) }),
+                      b: t("archived"),
+                    })
+                  : t("wageValue", { amount: f.yen(j.hourlyWageYen) })
+              }
+            />
           ))}
-        </ul>
+        </div>
       )}
       {archived.length > 0 ? (
         <Button
@@ -383,86 +493,76 @@ function JobsSection() {
         open={editing !== null}
         onClose={() => setEditing(null)}
       />
-    </Card>
+    </Section>
   );
 }
 
-function VacationsSection() {
+function VacationsSection({ title }: { title: string }) {
   const t = useTranslations("Settings");
-  const tc = useTranslations("Common");
   const f = useFormat();
   const vacations = useQuery("vacations", (a) => a.listVacations());
   const [editing, setEditing] = useState<VacationPeriod | "new" | null>(null);
   return (
-    <Card aria-labelledby="vacations-title" id="vacations" className="scroll-mt-20">
-      <CardHeader
-        id="vacations-title"
-        title={t("vacationsTitle")}
-        icon={<Palmtree className="size-5" />}
-        action={
-          <Button variant="secondary" onClick={() => setEditing("new")}>
-            <Plus className="size-4" aria-hidden="true" />
-            {t("addVacation")}
-          </Button>
-        }
-      />
-      <p className="mb-4 text-sm text-muted">{t("vacationsBody")}</p>
+    <Section
+      id="vacations"
+      title={title}
+      description={t("vacationsBody")}
+      action={
+        <Button variant="ghost" className="text-accent-strong" onClick={() => setEditing("new")}>
+          <Plus className="size-4" aria-hidden="true" />
+          {t("addVacation")}
+        </Button>
+      }
+    >
       {vacations.error ? (
         <ErrorState error={vacations.error} onRetry={vacations.refetch} />
       ) : !vacations.data ? (
         <Loading>
-          <Skeleton className="h-16" />
+          <Skeleton className="h-16 rounded-2xl" />
         </Loading>
       ) : vacations.data.length === 0 ? (
-        <EmptyState icon={<CalendarRange className="size-6" />} title={t("noVacations")} />
+        <div className={`${group} px-5 py-6 text-sm text-muted`}>{t("noVacations")}</div>
       ) : (
-        <ul className="grid gap-2">
+        <div className={group}>
           {vacations.data.map((v) => (
-            <li key={v.id}>
-              <button
-                type="button"
-                onClick={() => setEditing(v)}
-                className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-border px-3 py-2 text-left hover:bg-surface"
-              >
+            <LinkRow
+              key={v.id}
+              onClick={() => setEditing(v)}
+              marker={
                 <span
-                  className="hatch flex size-9 shrink-0 items-center justify-center rounded-xl bg-vacation text-vacation-ink"
+                  className="hatch size-3 shrink-0 rounded-full bg-vacation ring-1 ring-vacation-ink/40"
                   aria-hidden="true"
-                >
-                  <Palmtree className="size-4" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold">
-                    {v.label || t("vacationUnnamed")}
+                />
+              }
+              title={v.label || t("vacationUnnamed")}
+              detail={
+                <>
+                  <span className="tabular-nums">{f.range(v.startDate, v.endDate)}</span>
+                  <span className="hidden sm:inline">
+                    {t("vacationDays", { count: daysBetween(v.startDate, v.endDate) + 1 })}
                   </span>
-                  <span className="text-sm text-muted">
-                    {tc("join", {
-                      a: f.range(v.startDate, v.endDate),
-                      b: t("vacationDays", { count: daysBetween(v.startDate, v.endDate) + 1 }),
-                    })}
-                  </span>
-                </span>
-                <Pencil className="size-4 text-muted" aria-hidden="true" />
-              </button>
-            </li>
+                </>
+              }
+            />
           ))}
-        </ul>
+        </div>
       )}
       <VacationSheet
         vacation={editing === "new" ? undefined : (editing ?? undefined)}
         open={editing !== null}
         onClose={() => setEditing(null)}
       />
-    </Card>
+    </Section>
   );
 }
 
-function AccountSection() {
+function AccountSection({ title }: { title: string }) {
   const t = useTranslations("Settings");
   return (
-    <Card aria-labelledby="account">
-      <CardHeader id="account" title={t("accountTitle")} icon={<LogOut className="size-5" />} />
-      <p className="mb-3 text-sm text-muted">{t("signOutBody")}</p>
-      <SignOutButton className="border border-border" />
-    </Card>
+    <Section id="account" title={title} description={t("signOutBody")}>
+      <div className={group}>
+        <SignOutButton className="min-h-14! w-full justify-start! rounded-none! px-5! hover:bg-surface" />
+      </div>
+    </Section>
   );
 }

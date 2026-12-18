@@ -105,11 +105,11 @@ export { SignOutButton };
 function DemoBanner() {
   const t = useTranslations("Demo");
   return (
-    <div className="flex items-center justify-center gap-2 bg-brand px-4 py-1.5 text-sm text-brand-ink">
+    <div className="flex items-center justify-center gap-2 border-b border-border bg-surface px-4 py-1.5 text-sm text-foreground">
       <FlaskConical className="size-4 shrink-0" aria-hidden="true" />
       <span className="min-w-0">{t("banner")}</span>
       <SignOutButton
-        className="min-h-9! px-2! text-brand-ink! underline underline-offset-2 hover:bg-white/10!"
+        className="min-h-9! px-2! text-foreground! underline underline-offset-2 hover:bg-card!"
         label={t("leave")}
       />
     </div>
@@ -148,7 +148,7 @@ function Sidebar() {
             key={href}
             href={href}
             aria-current={active(href) ? "page" : undefined}
-            className="flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium text-muted hover:bg-surface hover:text-foreground aria-[current=page]:bg-accent-soft aria-[current=page]:text-accent-strong"
+            className="flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium text-muted hover:bg-surface hover:text-foreground aria-[current=page]:bg-card aria-[current=page]:text-foreground aria-[current=page]:shadow-card"
           >
             <Icon className="size-5" aria-hidden="true" />
             {t(key)}
@@ -254,7 +254,7 @@ function ShellInner({ children }: { children: ReactNode }) {
       </a>
       {user.isDemo ? <DemoBanner /> : null}
       <div className="flex min-h-dvh flex-1">
-        <div className="hidden shrink-0 border-r border-border bg-card lg:block">
+        <div className="hidden shrink-0 border-r border-border lg:block">
           <Sidebar />
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
@@ -285,7 +285,7 @@ export function PageHeader({
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{title}</h1>
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{title}</h1>
         {sub ? <p className="mt-1 text-muted">{sub}</p> : null}
       </div>
       {action}

@@ -1,63 +1,78 @@
 @import "tailwindcss";
 
 /*
- * Design tokens (SPEC §12 design direction): calm and trustworthy, borrowing
- * from a student's techō (weekly planner). Deep teal ink, ruled lines, a
- * highlighter-yellow wash for "inside the buffer" and a red pen for "over"
- * (lines and text, never filled alarm boxes). Every text/background pair used
- * in the UI meets WCAG AA (4.5:1 for text, 3:1 for large text and graphics).
+ * Figtree (SIL Open Font License, public/fonts/Figtree-OFL.txt), self-hosted
+ * so it works under the CSP's font-src 'self'. Japanese falls back to the
+ * system's Japanese font.
+ */
+@font-face {
+  font-family: "Figtree";
+  font-weight: 300 900;
+  font-style: normal;
+  font-display: swap;
+  src: url("/fonts/figtree-latin.woff2") format("woff2");
+}
+
+/*
+ * Design tokens (SPEC §12 design direction): calm and trustworthy. Ink on
+ * paper with neutral greys; colour only where it means something: teal for
+ * the main action, amber for the safety buffer, red for over the limit.
+ * Every text/background pair used in the UI meets WCAG AA (4.5:1 for text,
+ * 3:1 for large text and graphics).
  */
 :root {
   color-scheme: light;
-  --background: #eef2f1;
+  --background: #f4f5f3;
   --card: #ffffff;
-  --surface: #e8eeec;
-  --border: #d3ddda;
-  --rule: #e3e9e7;
-  --highlight: #ffe58f;
-  --caution-mark: #b87500;
-  --foreground: #0f1f1c;
-  --muted: #4a5a56;
-  --accent: #0f766e;
-  --accent-strong: #0b5953;
+  --surface: #eceeec;
+  --border: #dde1df;
+  --rule: #e8ebe9;
+  --foreground: #15191c;
+  --muted: #5b646b;
+  --accent: #0e7a6d;
+  --accent-strong: #0a5f55;
   --accent-foreground: #ffffff;
-  --accent-soft: #d5f2ec;
-  --caution: #8f4d00;
-  --caution-soft: #fff3c4;
-  --over: #b91c1c;
-  --over-soft: #fde4e4;
-  --vacation: #e4ecfb;
-  --vacation-ink: #2c4a8a;
-  --brand: #0d3b37;
-  --brand-ink: #e6f6f2;
-  --shadow: 0 1px 2px rgb(15 31 28 / 0.05), 0 6px 20px rgb(15 31 28 / 0.05);
+  --accent-soft: #e1f1ee;
+  --bar: #88939a;
+  --highlight: #fbe6ad;
+  --caution-mark: #b57c00;
+  --caution: #8a5300;
+  --caution-soft: #fdf2d6;
+  --over: #c2362b;
+  --over-soft: #fbe8e6;
+  --vacation: #e6ecf7;
+  --vacation-ink: #33507f;
+  --brand: #15191c;
+  --brand-ink: #f4f5f3;
+  --shadow: 0 1px 2px rgb(21 25 28 / 0.04), 0 12px 32px -12px rgb(21 25 28 / 0.12);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --background: #0a1513;
-    --card: #10201d;
-    --surface: #172b27;
-    --border: #24403a;
-    --rule: #1a302b;
-    --highlight: #5a4710;
-    --caution-mark: #f0b43c;
-    --foreground: #eaf4f1;
-    --muted: #a3b8b2;
-    --accent: #3fd0bd;
-    --accent-strong: #79e3d3;
-    --accent-foreground: #04201d;
-    --accent-soft: #123b36;
-    --caution: #f6c15a;
-    --caution-soft: #33290b;
-    --over: #ff8080;
-    --over-soft: #3d1214;
-    --vacation: #172741;
-    --vacation-ink: #b5c9f2;
-    --brand: #071d1a;
-    --brand-ink: #e6f6f2;
-    --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.25);
+    --background: #0f1214;
+    --card: #171b1e;
+    --surface: #1f2428;
+    --border: #2b3136;
+    --rule: #23292d;
+    --foreground: #eef1f2;
+    --muted: #9ba5ab;
+    --accent: #3cc2ae;
+    --accent-strong: #72d9c9;
+    --accent-foreground: #05201c;
+    --accent-soft: #15302c;
+    --bar: #646f76;
+    --highlight: #3d321c;
+    --caution-mark: #e9b44c;
+    --caution: #f0c064;
+    --caution-soft: #2c2416;
+    --over: #ff8077;
+    --over-soft: #3a1b19;
+    --vacation: #1a2333;
+    --vacation-ink: #b3c5e8;
+    --brand: #eef1f2;
+    --brand-ink: #0f1214;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 16px 40px -16px rgb(0 0 0 / 0.5);
   }
 }
 
@@ -75,6 +90,7 @@
   --color-caution: var(--caution);
   --color-caution-mark: var(--caution-mark);
   --color-highlight: var(--highlight);
+  --color-bar: var(--bar);
   --color-rule: var(--rule);
   --color-caution-soft: var(--caution-soft);
   --color-over: var(--over);
@@ -85,8 +101,8 @@
   --color-brand-ink: var(--brand-ink);
   --shadow-card: var(--shadow);
   --font-sans:
-    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP",
-    sans-serif;
+    "Figtree", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Hiragino Sans",
+    "Noto Sans JP", sans-serif;
 }
 
 body {
@@ -149,7 +165,7 @@ input[type="time"] {
 }
 
 ::selection {
-  background: var(--highlight);
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
   color: var(--foreground);
 }
 

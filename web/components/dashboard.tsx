@@ -16,8 +16,10 @@ import { useFormat } from "@/lib/format";
 import { useQuery } from "@/lib/query";
 import { shiftsKey } from "@/lib/shifts";
 
-/** A sheet of the planner: one elevation (a border), one radius. */
-const sheet = "rounded-2xl border border-border bg-card";
+/** The one raised panel on Home: the decision and its evidence. */
+const spotlight = "rounded-3xl bg-card shadow-card";
+/** Quiet sections around it: a heading and hairline rows, no box. */
+const quiet = "border-t border-border pt-5";
 
 /**
  * Home answers "Is next month OK?" first (SPEC §12.3): a one-sentence answer,
@@ -112,23 +114,21 @@ export function Dashboard() {
           />
         </div>
       ) : null}
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)]">
-        <div className="grid gap-5">
-          <section aria-labelledby="outlook" className={`${sheet} p-5 sm:p-6`}>
-            <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <div className="grid items-start gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1.75fr)_minmax(280px,1fr)]">
+        <div className="grid gap-10">
+          <section aria-labelledby="outlook" className={`${spotlight} p-5 sm:p-8`}>
+            <div className="mb-6 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <h2 id="outlook" className="text-lg font-semibold">
                 {t("outlookTitle")}
               </h2>
-              <p className="text-sm text-muted">{t("outlookHint")}</p>
-            </div>
-            <Outlook days={s.outlook} bufferMinutes={s.safetyBufferMinutes} />
-            <div className="mt-4 border-t border-rule pt-4">
               <OutlookKey capMinutes={s.today.binding.capMinutes} />
             </div>
+            <Outlook days={s.outlook} bufferMinutes={s.safetyBufferMinutes} />
+            <p className="mt-6 text-sm text-muted">{t("outlookHint")}</p>
           </section>
           <WeeksToFix alerts={s.alerts} />
         </div>
-        <div className="grid gap-5">
+        <div className="grid gap-10">
           <RightNow status={s} />
           <ThisWeek status={s} shifts={shifts.data} jobs={jobs.data} />
         </div>
@@ -147,9 +147,13 @@ function Answer({ status }: { status: DashboardStatus }) {
 
   let title: string;
   let sub: string;
-  if (over > 0) {
+  const first = status.alerts.find((a) => a.status === "over");
+  if (over > 0 && first) {
     title = t("answerOver", { count: over });
-    sub = t("answerSubFix");
+    sub = t("answerSubFix", {
+      range: f.range(first.worstWindowStart, addDays(first.worstWindowStart, 6)),
+      time: f.duration(first.worst.remainingMinutes),
+    });
   } else if (tight > 0) {
     title = t("answerCaution", { count: tight });
     sub = t("answerSubCaution");
@@ -165,19 +169,19 @@ function Answer({ status }: { status: DashboardStatus }) {
   }
 
   return (
-    <header className="mb-7 max-w-3xl">
-      <h1 className="text-[1.75rem] leading-tight font-bold tracking-[-0.02em] text-balance sm:text-4xl">
-        {over > 0 ? (
-          <span className="underline decoration-over decoration-[3px] underline-offset-[6px]">
-            {title}
-          </span>
-        ) : tight > 0 ? (
-          <span className="highlighter">{title}</span>
-        ) : (
-          title
-        )}
+    <header className="mb-8 max-w-3xl sm:mb-10">
+      <h1 className="text-[2rem] leading-[1.1] font-semibold tracking-[-0.025em] text-balance sm:text-5xl">
+        {title}
       </h1>
-      <p className="mt-2 text-base text-muted sm:text-lg">{sub}</p>
+      <p className="mt-3 flex items-start gap-2 text-base text-muted sm:text-lg">
+        <span
+          className={`mt-[0.55em] size-2 shrink-0 rounded-full ${
+            over > 0 ? "bg-over" : tight > 0 ? "bg-caution-mark" : "bg-accent"
+          }`}
+          aria-hidden="true"
+        />
+        {sub}
+      </p>
     </header>
   );
 }
@@ -188,11 +192,11 @@ function WeeksToFix({ alerts }: { alerts: Alert[] }) {
   const f = useFormat();
   if (alerts.length === 0) return null;
   return (
-    <section aria-labelledby="fix" className={`${sheet} px-5 pt-5 pb-2 sm:px-6`}>
+    <section aria-labelledby="fix" className={quiet}>
       <h2 id="fix" className="text-lg font-semibold">
         {t("fixTitle")}
       </h2>
-      <ul className="mt-2 divide-y divide-rule">
+      <ul className="mt-1 divide-y divide-border">
         {alerts.map((a) => (
           <li key={a.from}>
             <Link
@@ -247,17 +251,12 @@ function RightNow({ status }: { status: DashboardStatus }) {
   )}`;
 
   return (
-    <section aria-labelledby="now" className={`${sheet} p-5 sm:p-6`}>
+    <section aria-labelledby="now" className={quiet}>
       <h2 id="now" className="text-lg font-semibold">
         {t("nowTitle")}
       </h2>
-      <p className="text-sm text-muted">
-        {m.rule === "vacation_daily_cap" && m.date
-          ? f.date(m.date, "long")
-          : t("nowWindow", { range: f.range(status.today.windowStart, status.today.windowEnd) })}
-      </p>
-      <div className="mt-3 flex items-center gap-5 lg:flex-col lg:gap-2">
-        <div className="w-36 shrink-0 sm:w-40 lg:w-48">
+      <div className="mt-4 flex items-center gap-5">
+        <div className="w-32 shrink-0">
           <Gauge
             usedMinutes={m.usedMinutes}
             capMinutes={m.capMinutes}
@@ -266,23 +265,29 @@ function RightNow({ status }: { status: DashboardStatus }) {
             label={label}
           >
             <span
-              className={`text-3xl font-bold tracking-tight tabular-nums lg:text-4xl ${statusText[m.status]}`}
+              className={`text-2xl font-semibold tracking-[-0.02em] tabular-nums ${statusText[m.status]}`}
             >
               {f.duration(m.remainingMinutes)}
             </span>
-            <span className="text-sm font-medium text-muted">{over ? t("over") : t("left")}</span>
+            <span className="text-xs font-medium text-muted">{over ? t("over") : t("left")}</span>
           </Gauge>
         </div>
-        <div className="min-w-0 lg:text-center">
-          <p className="font-semibold">{f.meterRule(m)}</p>
-          <p className="text-sm text-muted tabular-nums">
-            {t("used", { used: f.duration(m.usedMinutes), cap: f.duration(m.capMinutes) })}
-          </p>
-          <p className="mt-2 text-sm text-muted">
-            {t("bufferNote", { buffer: f.duration(status.safetyBufferMinutes) })}
-          </p>
-        </div>
+        <p className="min-w-0 text-sm text-muted">
+          {m.rule === "vacation_daily_cap" && m.date
+            ? f.date(m.date, "long")
+            : t("nowWindow", {
+                range: f.range(status.today.windowStart, status.today.windowEnd),
+              })}
+        </p>
       </div>
+      <p className="mt-4 text-sm text-muted">
+        {t("nowDetail", {
+          rule: f.meterRule(m),
+          used: f.duration(m.usedMinutes),
+          cap: f.duration(m.capMinutes),
+          buffer: f.duration(status.safetyBufferMinutes),
+        })}
+      </p>
       {status.mode === "standard" && hasVacation ? <StandardBars window={w} /> : null}
     </section>
   );
@@ -342,7 +347,7 @@ function ThisWeek({
   const f = useFormat();
   const job = (id: string) => jobs.find((j) => j.id === id);
   return (
-    <section aria-labelledby="week" className={`${sheet} px-5 pt-5 pb-2 sm:px-6`}>
+    <section aria-labelledby="week" className={quiet}>
       <div className="flex items-baseline justify-between gap-3">
         <h2 id="week" className="text-lg font-semibold">
           {t("next7Title")}
@@ -354,7 +359,7 @@ function ThisWeek({
           {t("openCalendar")}
         </Link>
       </div>
-      <ol className="divide-y divide-rule">
+      <ol className="divide-y divide-border">
         {status.next7.map((d, i) => {
           const dayShifts = (shifts ?? []).filter((s) => s.date === d.date);
           const isWeekend = [0, 6].includes(weekday(d.date));
@@ -375,7 +380,7 @@ function ThisWeek({
                   >
                     {i === 0 ? t("weekToday") : f.date(d.date, "weekdayShort")}
                   </span>
-                  <span className="block text-lg font-bold tabular-nums">
+                  <span className="block text-lg font-semibold tabular-nums">
                     {d.date.slice(8).replace(/^0/, "")}
                   </span>
                 </span>

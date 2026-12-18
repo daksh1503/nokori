@@ -112,7 +112,7 @@ export function Landing() {
         </header>
         <div className="relative mx-auto grid w-full max-w-6xl items-center gap-10 px-5 pt-6 pb-16 sm:px-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:pt-12 lg:pb-24">
           <div className="min-w-0">
-            <h1 className="text-4xl leading-[1.05] font-bold tracking-tight text-balance sm:text-5xl lg:text-6xl">
+            <h1 className="text-4xl leading-[1.05] font-semibold tracking-tight text-balance sm:text-5xl lg:text-6xl">
               {t("headline")}
             </h1>
             <p className="mt-5 max-w-xl text-lg leading-relaxed text-brand-ink/85">{t("intro")}</p>
@@ -126,7 +126,7 @@ export function Landing() {
 
       <main id="main" className="flex-1">
         <section aria-labelledby="rules" className="mx-auto w-full max-w-6xl px-5 py-14 sm:px-8">
-          <h2 id="rules" className="text-3xl font-bold tracking-tight">
+          <h2 id="rules" className="text-3xl font-semibold tracking-tight">
             {t("ruleTitle")}
           </h2>
           <div className="mt-8 grid gap-5 md:grid-cols-3">
@@ -147,7 +147,7 @@ export function Landing() {
 
         <section aria-labelledby="features" className="bg-card">
           <div className="mx-auto grid w-full max-w-6xl gap-8 px-5 py-14 sm:px-8 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-            <h2 id="features" className="text-3xl font-bold tracking-tight">
+            <h2 id="features" className="text-3xl font-semibold tracking-tight">
               {t("featuresTitle")}
             </h2>
             <ul className="grid gap-4">
@@ -169,7 +169,7 @@ export function Landing() {
         <section aria-labelledby="cta" className="mx-auto w-full max-w-6xl px-5 py-14 sm:px-8">
           <div className="flex flex-col gap-6 rounded-3xl bg-accent-soft p-6 sm:p-10 lg:flex-row lg:items-center lg:justify-between">
             <div className="max-w-xl">
-              <h2 id="cta" className="text-2xl font-bold tracking-tight text-accent-strong">
+              <h2 id="cta" className="text-2xl font-semibold tracking-tight text-accent-strong">
                 {t("ctaTitle")}
               </h2>
               <p className="mt-2 text-foreground">{t("ctaBody")}</p>
@@ -308,7 +308,7 @@ function PhoneMockup() {
             </div>
             <div className="rounded-2xl bg-white p-3 shadow-sm">
               <p className="text-[11px] font-semibold">{t("mockupBusiest")}</p>
-              <p className="text-lg font-bold">{t("mockupBusiestValue")}</p>
+              <p className="text-lg font-semibold">{t("mockupBusiestValue")}</p>
             </div>
           </div>
         </div>

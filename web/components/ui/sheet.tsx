@@ -39,7 +39,7 @@ export function Sheet({
           />
           <div className="flex items-start justify-between gap-4 px-5 pt-3 sm:px-6 sm:pt-6">
             <div className="min-w-0">
-              <Dialog.Title className="text-xl font-bold tracking-tight">{title}</Dialog.Title>
+              <Dialog.Title className="text-xl font-semibold tracking-tight">{title}</Dialog.Title>
               {description ? (
                 <Dialog.Description className="mt-1 text-sm text-muted">
                   {description}

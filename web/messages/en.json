@@ -135,7 +135,6 @@
     "left": "left",
     "over": "over",
     "used": "{used} of {cap} used",
-    "bufferNote": "Your safety buffer is {buffer}. Treat it as your real limit.",
     "classDayBar": "Class-day hours",
     "totalBar": "Total",
     "barValue": "{used} / {cap}",
@@ -151,7 +150,7 @@
     "answerOk": "All 4 weeks are under the limit.",
     "answerSubOk": "Your busiest 7 days are {range}, with {total} planned.",
     "answerOver": "{count, plural, one {1 week goes over the limit.} other {# weeks go over the limit.}}",
-    "answerSubFix": "Move or drop a shift in the weeks below, then tell your manager.",
+    "answerSubFix": "{range} is {time} over. Move or drop a shift that week, then tell your manager.",
     "answerCaution": "{count, plural, one {1 week is close to the limit.} other {# weeks are close to the limit.}}",
     "answerSubCaution": "Still legal, but a shift that runs late could push it over.",
     "answerEmpty": "No shifts planned in the next 4 weeks.",
@@ -165,7 +164,7 @@
     "dayOk": "{time} left before your buffer",
     "dayCaution": "{time} left, inside your buffer",
     "dayOver": "Over by {time}",
-    "fixInCalendar": "Fix this week in the calendar",
+    "fixInCalendar": "Fix this week",
     "keyUnder": "Planned",
     "keyBuffer": "Safety buffer",
     "keyOver": "Over the {cap} limit",
@@ -181,7 +180,9 @@
     "atLimit": "At the limit, inside your buffer",
     "dailyOver": "{date} is over the {cap} daily limit by {time}",
     "dailyAt": "{date} is at the {cap} daily limit",
-    "weekOvernight": "From the night shift before"
+    "weekOvernight": "From the night shift before",
+    "nowDetail": "{rule}: {used} of {cap} used. Your safety buffer is {buffer}; treat it as your real limit.",
+    "capLabel": "{cap} limit"
   },
   "Calendar": {
     "title": "Calendar",
@@ -337,6 +338,11 @@
     "noVacations": "No vacation periods yet.",
     "accountTitle": "Account",
     "signOutBody": "Signs you out on this device.",
-    "deleteConfirm": "Tap again to delete"
+    "deleteConfirm": "Tap again to delete",
+    "sectionsNav": "Settings sections",
+    "bufferLabel": "Safety buffer",
+    "minutesUnit": "minutes",
+    "capReadOnly": "Set by law",
+    "noJobs": "No jobs yet. Add the places you work."
   }
 }

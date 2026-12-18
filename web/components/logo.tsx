@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 export function Logo({ className = "" }: { className?: string }) {
   const t = useTranslations("Common");
   return (
-    <span className={`inline-flex items-center gap-2 font-bold tracking-tight ${className}`}>
+    <span className={`inline-flex items-center gap-2 font-semibold tracking-tight ${className}`}>
       <svg viewBox="0 0 32 32" className="size-7" aria-hidden="true">
         <circle
           cx="16"

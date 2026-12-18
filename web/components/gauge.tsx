@@ -36,8 +36,8 @@ export function Gauge({
   const len = arcLength(r);
   const fill = fillFraction(usedMinutes, capMinutes);
   const tick = angleAt(bufferFraction(capMinutes, bufferMinutes));
-  const inner = polar(c, c, r - 14, tick);
-  const outer = polar(c, c, r + 14, tick);
+  const inner = polar(c, c, r - 10, tick);
+  const outer = polar(c, c, r + 10, tick);
   const color = statusColor[status];
 
   return (
@@ -52,7 +52,7 @@ export function Gauge({
           d={arcPath(c, c, r)}
           fill="none"
           stroke="var(--surface)"
-          strokeWidth="18"
+          strokeWidth="12"
           strokeLinecap="round"
         />
         {/* The buffer zone, shaded on the track. */}
@@ -61,7 +61,7 @@ export function Gauge({
           fill="none"
           stroke="var(--highlight)"
           strokeOpacity="0.9"
-          strokeWidth="18"
+          strokeWidth="12"
           strokeDasharray={`0 ${(len * (tick - 135)) / 270} ${len} 0`}
         />
         {fill > 0 ? (
@@ -69,7 +69,7 @@ export function Gauge({
             d={arcPath(c, c, r)}
             fill="none"
             stroke={color}
-            strokeWidth="18"
+            strokeWidth="12"
             strokeLinecap="round"
             strokeDasharray={`${len * fill} ${len}`}
             className="transition-[stroke-dasharray] duration-700 ease-out"

@@ -91,7 +91,7 @@ function Step({
       >
         {icon}
       </span>
-      <h1 id="step-title" className="text-3xl font-bold tracking-tight">
+      <h1 id="step-title" className="text-3xl font-semibold tracking-tight">
         {title}
       </h1>
       <p className="mt-2 mb-6 text-muted">{body}</p>

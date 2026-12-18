@@ -86,7 +86,7 @@ export function CalendarPage() {
         }
       />
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <h2 className="mr-auto text-xl font-bold" aria-live="polite">
+        <h2 className="mr-auto text-xl font-semibold" aria-live="polite">
           {title}
         </h2>
         <Button variant="secondary" onClick={goToday}>
@@ -398,7 +398,7 @@ function DayPanel({
     <Card aria-labelledby="day-panel" className="xl:sticky xl:top-6 xl:self-start">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 id="day-panel" className="text-lg font-bold">
+          <h2 id="day-panel" className="text-lg font-semibold">
             {f.date(date, "long")}
           </h2>
           <p className="text-sm text-muted">

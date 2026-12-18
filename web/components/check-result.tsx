@@ -16,10 +16,10 @@ export function verdictOf(check: ShiftCheck): Verdict {
 }
 
 const tone: Record<Verdict, string> = {
-  safe: "border-accent/30 bg-accent-soft text-accent-strong",
-  caution: "border-caution/30 bg-caution-soft text-caution",
-  over: "border-over/30 bg-over-soft text-over",
-  overlap: "border-over/30 bg-over-soft text-over",
+  safe: "border-transparent bg-surface text-accent-strong",
+  caution: "border-transparent bg-caution-soft text-caution",
+  over: "border-over/40 bg-card text-over",
+  overlap: "border-over/40 bg-card text-over",
 };
 
 const icons = {
@@ -114,7 +114,7 @@ export function CheckResult({
   return (
     <div className="space-y-3" aria-live="polite">
       <div className={`rounded-2xl border p-4 ${tone[verdict]}`}>
-        <p className="flex items-center gap-2 text-lg font-bold">
+        <p className="flex items-center gap-2 text-lg font-semibold">
           <Icon className="size-5 shrink-0" aria-hidden="true" />
           {title}
         </p>
@@ -137,7 +137,7 @@ export function CheckResult({
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="rounded-2xl bg-surface p-4">
             <p className="text-sm text-muted">{t("maxSafe")}</p>
-            <p className="mt-1 text-3xl font-bold text-accent tabular-nums">
+            <p className="mt-1 text-3xl font-semibold text-accent tabular-nums">
               {check.maxSafeMinutes > 0 ? f.duration(check.maxSafeMinutes) : t("maxSafeNone")}
             </p>
             <p className="mt-2 text-xs text-muted">
@@ -151,7 +151,7 @@ export function CheckResult({
                 <TrendingUp className="size-4" aria-hidden="true" />
                 {t("whatIf")}
               </p>
-              <p className="mt-1 text-2xl font-bold tabular-nums">
+              <p className="mt-1 text-2xl font-semibold tabular-nums">
                 {t("whatIfValue", {
                   before: f.duration(check.busiestBefore.totalMinutes),
                   after: f.duration(check.busiestAfter.totalMinutes),
