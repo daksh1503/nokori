@@ -104,7 +104,8 @@ func clock(day rules.Date, hhmm string) (time.Time, error) {
 	if err != nil {
 		return time.Time{}, fmt.Errorf("parse demo time %q: %w", hhmm, err)
 	}
-	return day.Midnight(rules.Tokyo()).Add(time.Duration(t.Hour())*time.Hour + time.Duration(t.Minute())*time.Minute), nil
+	// Demo users use the default zone, Asia/Tokyo.
+	return day.At(rules.Tokyo(), t.Hour(), t.Minute()), nil
 }
 
 // Seed inserts plan for userID, relative to now. Call it inside the

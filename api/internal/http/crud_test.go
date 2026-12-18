@@ -249,3 +249,50 @@ func TestVacations(t *testing.T) {
 	c.want(c.do(http.MethodDelete, "/api/vacations/"+v["id"].(string), nil), http.StatusNoContent)
 	c.want(c.do(http.MethodDelete, "/api/vacations/"+v["id"].(string), nil), http.StatusNotFound)
 }
+
+func TestTimeZones(t *testing.T) {
+	e := newEnv(t)
+	c := e.signIn(t, "kai")
+	job := c.mkJob("Cafe")
+
+	for _, bad := range []any{"", "Local", "Mars/Olympus", "../../etc/passwd", nil} {
+		res := c.do(http.MethodPatch, "/api/me", map[string]any{"timezone": bad})
+		c.want(res, http.StatusBadRequest)
+		if errCode(t, res) != "invalid_timezone" {
+			t.Errorf("%v: code %s", bad, errCode(t, res))
+		}
+	}
+	if u := obj(t, c.do(http.MethodGet, "/api/me", nil), "user"); u["timezone"] != "Asia/Tokyo" {
+		t.Fatalf("default zone = %v", u["timezone"])
+	}
+
+	res := c.do(http.MethodPatch, "/api/me", map[string]any{"timezone": "Europe/London"})
+	c.want(res, http.StatusOK)
+	if obj(t, res, "user")["timezone"] != "Europe/London" {
+		t.Fatal("zone not saved")
+	}
+
+	// Times are now London wall-clock times (GMT in December).
+	s := c.mkShift(map[string]any{"jobId": job, "date": "2026-12-18", "start": "17:00", "end": "22:00"})
+	if s["startAt"] != "2026-12-18T17:00:00Z" || s["date"] != "2026-12-18" || s["start"] != "17:00" {
+		t.Errorf("London shift = %v", s)
+	}
+
+	// On the spring-forward night, 22:00–04:00 on the clock is 5 real hours.
+	dst := c.mkShift(map[string]any{"jobId": job, "date": "2027-03-27", "start": "22:00", "end": "04:00"})
+	if dst["workedMinutes"] != float64(300) || dst["endAt"] != "2027-03-28T03:00:00Z" || dst["end"] != "04:00" {
+		t.Errorf("DST shift = %v", dst)
+	}
+
+	// Listing uses London days: the 18th, not the 19th.
+	if n := len(list(t, c.do(http.MethodGet, "/api/shifts?from=2026-12-18&to=2026-12-18", nil), "shifts")); n != 1 {
+		t.Errorf("London shifts on the 18th = %d", n)
+	}
+
+	// Switching to Tokyo keeps the exact moment and shows it in Tokyo time.
+	c.want(c.do(http.MethodPatch, "/api/me", map[string]any{"timezone": "Asia/Tokyo"}), http.StatusOK)
+	got := obj(t, c.do(http.MethodGet, "/api/shifts/"+s["id"].(string), nil), "shift")
+	if got["startAt"] != "2026-12-18T17:00:00Z" || got["date"] != "2026-12-19" || got["start"] != "02:00" || got["end"] != "07:00" {
+		t.Errorf("after switching to Tokyo = %v", got)
+	}
+}

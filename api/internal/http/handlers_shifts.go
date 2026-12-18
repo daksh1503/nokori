@@ -21,7 +21,7 @@ const (
 	dateOnlyLayout = time.DateOnly
 )
 
-// shiftDTO shows a shift in Asia/Tokyo local time. EndsNextDay is true when
+// shiftDTO shows a shift in the user's local time. EndsNextDay is true when
 // the shift ends after midnight (including exactly at 00:00). WorkedMinutes
 // comes from the rules engine.
 type shiftDTO struct {
@@ -42,13 +42,12 @@ type shiftDTO struct {
 	UpdatedAt     time.Time `json:"updatedAt"`
 }
 
-func toShiftDTO(s store.Shift) shiftDTO {
-	loc := rules.Tokyo()
+func toShiftDTO(s store.Shift, loc *time.Location) shiftDTO {
 	start, end := s.StartAt.In(loc), s.EndAt.In(loc)
 	return shiftDTO{
 		ID: uuidString(s.ID), JobID: uuidString(s.JobID), BranchID: uuidPtr(s.BranchID),
-		Date: rules.DateOf(start).String(), Start: start.Format(clockLayout), End: end.Format(clockLayout),
-		EndsNextDay:   rules.DateOf(end) != rules.DateOf(start),
+		Date: rules.DateIn(start, loc).String(), Start: start.Format(clockLayout), End: end.Format(clockLayout),
+		EndsNextDay:   rules.DateIn(end, loc) != rules.DateIn(start, loc),
 		BreakMinutes:  s.BreakMinutes,
 		WorkedMinutes: rules.Shift{Start: s.StartAt, End: s.EndAt, BreakMinutes: int(s.BreakMinutes)}.WorkedMinutes(),
 		StartAt:       s.StartAt.UTC(), EndAt: s.EndAt.UTC(), Source: s.Source, Note: s.Note,
@@ -56,7 +55,7 @@ func toShiftDTO(s store.Shift) shiftDTO {
 	}
 }
 
-// shiftInput is the body of POST and PATCH /api/shifts. Times are Tokyo local
+// shiftInput is the body of POST and PATCH /api/shifts. Times are the user's local
 // "HH:MM"; an end at or before the start means the shift ends the next day.
 type shiftInput struct {
 	JobID        optional[string] `json:"jobId"`
@@ -78,8 +77,8 @@ type shiftFields struct {
 	jobSet, branchSet bool
 }
 
-func fieldsFromShift(s store.Shift) shiftFields {
-	dto := toShiftDTO(s)
+func fieldsFromShift(s store.Shift, loc *time.Location) shiftFields {
+	dto := toShiftDTO(s, loc)
 	d, _ := rules.ParseDate(dto.Date)
 	return shiftFields{
 		jobID: s.JobID, branchID: s.BranchID, date: d, start: dto.Start, end: dto.End,
@@ -141,17 +140,17 @@ func (in shiftInput) apply(f *shiftFields) error {
 	return nil
 }
 
-// instants converts the local fields to start/end instants and checks the
-// shift with the rules engine (ends after it starts, at most 24h, break
-// shorter than the shift).
-func (f shiftFields) instants() (start, end time.Time, err error) {
-	loc := rules.Tokyo()
+// instants converts the local fields to start/end instants in loc and checks
+// the shift with the rules engine (ends after it starts, at most 24h, break
+// shorter than the shift). Times are wall-clock times, so on a daylight-saving
+// day 22:00–06:00 is the real 7 or 9 hours, not always 8.
+func (f shiftFields) instants(loc *time.Location) (start, end time.Time, err error) {
 	st, _ := time.Parse(clockLayout, f.start)
 	et, _ := time.Parse(clockLayout, f.end)
-	start = f.date.Midnight(loc).Add(time.Duration(st.Hour())*time.Hour + time.Duration(st.Minute())*time.Minute)
-	end = f.date.Midnight(loc).Add(time.Duration(et.Hour())*time.Hour + time.Duration(et.Minute())*time.Minute)
+	start = f.date.At(loc, st.Hour(), st.Minute())
+	end = f.date.At(loc, et.Hour(), et.Minute())
 	if !end.After(start) {
-		end = end.Add(24 * time.Hour)
+		end = f.date.AddDays(1).At(loc, et.Hour(), et.Minute())
 	}
 	if err := (rules.Shift{Start: start, End: end, BreakMinutes: int(f.breakMinutes)}).Validate(); err != nil {
 		return time.Time{}, time.Time{}, invalid("breakMinutes", "The break must be shorter than the shift.")
@@ -181,8 +180,8 @@ func (a *api) checkRefs(w http.ResponseWriter, r *http.Request, f shiftFields, u
 	return true
 }
 
-// GET /api/shifts?from=YYYY-MM-DD&to=YYYY-MM-DD: shifts overlapping the Tokyo
-// days from..to inclusive (a shift from the night before that runs past
+// GET /api/shifts?from=YYYY-MM-DD&to=YYYY-MM-DD: shifts overlapping the user's
+// local days from..to inclusive (a shift from the night before that runs past
 // midnight into "from" is included).
 func (a *api) listShifts(w http.ResponseWriter, r *http.Request) {
 	from, err1 := rules.ParseDate(r.URL.Query().Get("from"))
@@ -195,7 +194,7 @@ func (a *api) listShifts(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, invalid("range", "Use a range of 1 to %d days with to on or after from.", maxRangeDays))
 		return
 	}
-	loc := rules.Tokyo()
+	loc := userLoc(r.Context())
 	shifts, err := a.store.ListShifts(r.Context(), store.ListShiftsParams{
 		UserID: userFrom(r.Context()).ID, RangeStart: from.Midnight(loc), RangeEnd: to.AddDays(1).Midnight(loc),
 	})
@@ -205,7 +204,7 @@ func (a *api) listShifts(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]shiftDTO, 0, len(shifts))
 	for _, s := range shifts {
-		out = append(out, toShiftDTO(s))
+		out = append(out, toShiftDTO(s, loc))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"shifts": out})
 }
@@ -231,7 +230,7 @@ func (a *api) createShift(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, err)
 		return
 	}
-	start, end, err := f.instants()
+	start, end, err := f.instants(userLoc(r.Context()))
 	if err != nil {
 		badRequest(w, err)
 		return
@@ -252,7 +251,7 @@ func (a *api) createShift(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, "create shift", err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"shift": toShiftDTO(s)})
+	writeJSON(w, http.StatusCreated, map[string]any{"shift": toShiftDTO(s, userLoc(r.Context()))})
 }
 
 func (a *api) loadShift(w http.ResponseWriter, r *http.Request) (store.Shift, bool) {
@@ -276,7 +275,7 @@ func (a *api) loadShift(w http.ResponseWriter, r *http.Request) (store.Shift, bo
 // GET /api/shifts/{shiftID}
 func (a *api) getShift(w http.ResponseWriter, r *http.Request) {
 	if s, ok := a.loadShift(w, r); ok {
-		writeJSON(w, http.StatusOK, map[string]any{"shift": toShiftDTO(s)})
+		writeJSON(w, http.StatusOK, map[string]any{"shift": toShiftDTO(s, userLoc(r.Context()))})
 	}
 }
 
@@ -292,7 +291,8 @@ func (a *api) patchShift(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	f := fieldsFromShift(s)
+	loc := userLoc(r.Context())
+	f := fieldsFromShift(s, loc)
 	if err := in.apply(&f); err != nil {
 		badRequest(w, err)
 		return
@@ -300,7 +300,7 @@ func (a *api) patchShift(w http.ResponseWriter, r *http.Request) {
 	if f.jobSet && f.jobID != s.JobID && !f.branchSet {
 		f.branchID = pgtype.UUID{}
 	}
-	start, end, err := f.instants()
+	start, end, err := f.instants(loc)
 	if err != nil {
 		badRequest(w, err)
 		return
@@ -324,7 +324,7 @@ func (a *api) patchShift(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, "update shift", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"shift": toShiftDTO(updated)})
+	writeJSON(w, http.StatusOK, map[string]any{"shift": toShiftDTO(updated, loc)})
 }
 
 // DELETE /api/shifts/{shiftID}

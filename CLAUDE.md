@@ -30,7 +30,7 @@ Nokori (残り) is a PWA for international students in Japan that tracks part-ti
 ## Conventions
 
 - **Go:** Go 1.23+, `gofmt`/`goimports`, `golangci-lint` clean, wrap errors with context (`fmt.Errorf("load shifts: %w", err)`), `slog` for logs, small packages under `internal/`, no globals, inject time ("now") into anything date-based.
-- **Times:** all user-facing dates and times are `Asia/Tokyo`. Be careful with shifts crossing midnight.
+- **Times:** all user-facing dates and times are in the user's time zone (`users.timezone`, IANA name, default `Asia/Tokyo`). Shifts are stored as instants. Be careful with shifts crossing midnight and daylight-saving changes. The rules are always Japan's.
 - **Frontend:** TypeScript strict, Next.js static export, Tailwind, components in `web/components`, typed API client in `web/lib/api.ts`, accessible by default (labels, focus states, 44px touch targets, AA contrast).
 - **Database:** migrations in `api/migrations`, queries via `sqlc`. Every query is scoped to the current user.
 

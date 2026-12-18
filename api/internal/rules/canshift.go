@@ -70,7 +70,7 @@ func CanTakeShift(existing []Shift, proposed Shift, s Settings, vacations []Vaca
 	res := ShiftCheck{ProposedMinutes: worked, Safe: true}
 
 	after := before.clone()
-	parts := SplitByDay(proposed)
+	parts := SplitByDay(proposed, s.location())
 	after.add(parts)
 
 	first, last := parts[0].Date, parts[len(parts)-1].Date
@@ -140,7 +140,7 @@ func maxFitting(before *ledger, start time.Time, breakMinutes, hi, keep int) int
 // fits reports whether a shift of worked minutes leaves at least keep
 // remaining on every meter it raises, in every window it touches.
 func fits(before *ledger, start time.Time, breakMinutes, worked, keep int) bool {
-	parts := splitWorked(start, worked+breakMinutes, breakMinutes)
+	parts := splitWorked(start, worked+breakMinutes, breakMinutes, before.settings.location())
 	after := before.clone()
 	after.add(parts)
 	for _, p := range parts {

@@ -15,7 +15,7 @@ SELECT * FROM users WHERE id = @id;
 
 -- name: UpdateUserProfile :one
 UPDATE users
-SET display_name = @display_name, locale = @locale, permit_status = @permit_status
+SET display_name = @display_name, locale = @locale, timezone = @timezone, permit_status = @permit_status
 WHERE id = @id
 RETURNING *;
 

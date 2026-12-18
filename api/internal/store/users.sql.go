@@ -77,14 +77,15 @@ func (q *Queries) GetUser(ctx context.Context, id pgtype.UUID) (User, error) {
 
 const updateUserProfile = `-- name: UpdateUserProfile :one
 UPDATE users
-SET display_name = $1, locale = $2, permit_status = $3
-WHERE id = $4
+SET display_name = $1, locale = $2, timezone = $3, permit_status = $4
+WHERE id = $5
 RETURNING id, google_sub, email, display_name, locale, timezone, permit_status, is_demo, created_at, updated_at
 `
 
 type UpdateUserProfileParams struct {
 	DisplayName  string
 	Locale       string
+	Timezone     string
 	PermitStatus string
 	ID           pgtype.UUID
 }
@@ -93,6 +94,7 @@ func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfilePa
 	row := q.db.QueryRow(ctx, updateUserProfile,
 		arg.DisplayName,
 		arg.Locale,
+		arg.Timezone,
 		arg.PermitStatus,
 		arg.ID,
 	)

@@ -135,7 +135,7 @@ type ledger struct {
 func newLedger(shifts []Shift, vacations []VacationPeriod, s Settings) *ledger {
 	l := &ledger{minutes: make(map[Date]int), vacations: vacations, settings: s}
 	for _, sh := range shifts {
-		l.add(SplitByDay(sh))
+		l.add(SplitByDay(sh, s.location()))
 	}
 	return l
 }

@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	_ "time/tzdata" // IANA zones for users' time zones, even in the distroless image
 
 	"github.com/daksh1503/nokori/api/internal/auth"
 	"github.com/daksh1503/nokori/api/internal/config"

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5/middleware"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/daksh1503/nokori/api/internal/auth"
 	"github.com/daksh1503/nokori/api/internal/ratelimit"
+	"github.com/daksh1503/nokori/api/internal/rules"
 	"github.com/daksh1503/nokori/api/internal/store"
 )
 
@@ -32,16 +34,46 @@ type api struct {
 	signInLimit  *ratelimit.Limiter // per client IP
 	demoLimit    *ratelimit.Limiter // per client IP
 	userLimit    *ratelimit.Limiter // per signed-in user
+	zones        sync.Map           // IANA name → *time.Location
 }
 
 type ctxKey int
 
-const userKey ctxKey = iota
+const (
+	userKey ctxKey = iota
+	locKey
+)
 
 // userFrom returns the signed-in user put in the context by requireUser.
 func userFrom(ctx context.Context) store.User {
 	u, _ := ctx.Value(userKey).(store.User)
 	return u
+}
+
+// userLoc returns the signed-in user's time zone (Asia/Tokyo by default).
+func userLoc(ctx context.Context) *time.Location {
+	if loc, ok := ctx.Value(locKey).(*time.Location); ok {
+		return loc
+	}
+	return rules.Tokyo()
+}
+
+// location resolves a stored IANA zone name. An unknown name (which PATCH
+// /api/me never stores) falls back to Asia/Tokyo rather than failing requests.
+func (a *api) location(ctx context.Context, name string) *time.Location {
+	if name == "" || name == "Asia/Tokyo" {
+		return rules.Tokyo()
+	}
+	if loc, ok := a.zones.Load(name); ok {
+		return loc.(*time.Location)
+	}
+	loc, err := rules.LoadLocation(name)
+	if err != nil {
+		a.log.WarnContext(ctx, "unknown stored time zone, using Asia/Tokyo", slog.String("error", err.Error()))
+		return rules.Tokyo()
+	}
+	a.zones.Store(name, loc)
+	return loc
 }
 
 // requireUser resolves the session from the cookie, or from an
@@ -68,7 +100,9 @@ func (a *api) requireUser(next http.Handler) http.Handler {
 			writeError(w, http.StatusTooManyRequests, "rate_limited", "Too many requests. Try again in a minute.")
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey, row.User)))
+		ctx := context.WithValue(r.Context(), userKey, row.User)
+		ctx = context.WithValue(ctx, locKey, a.location(ctx, row.User.Timezone))
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 

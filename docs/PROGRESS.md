@@ -27,6 +27,7 @@ Milestone 3: Data + auth (done, 2026-12-18, on `feat/data-auth-v2`). Waiting for
 - **CRUD:** jobs, branches, shifts (Tokyo `date` + `HH:MM`, midnight-crossing), limit settings (validated by `rules.Settings.Validate`), vacations. Errors use the `{error:{code,message}}` envelope.
 - **Security:** CORS allows only `WEB_ORIGIN`; POST/PUT/PATCH must be `application/json` (blocks cross-site form posts); per-IP rate limits on sign-in (10/min) and demo creation (10/hour); per-user limit of 600 requests/min. Logs never include tokens, bodies or personal data.
 - **Web:** `lib/api.ts` has typed methods for every new endpoint.
+- **Time zones:** each user can have their own IANA time zone (default Asia/Tokyo); the engine and API use it, with daylight-saving tests.
 - **Tests:** database tests on real Postgres 16 through testcontainers-go (skipped locally without Docker, fail in CI). Authorization tests: 13 cross-user requests all return 404 and leave the other user's data untouched. Schema-constraint tests, migration up/down/up, session expiry at exactly the TTL, demo expiry, rate limits, CORS, client IP parsing. Vitest: 35 tests.
 
 ## Next
@@ -74,7 +75,8 @@ Milestone 4: Core UI (onboarding, dashboard gauge, calendar, add/edit shift, "Ca
 
 ### Milestone 3 (data + auth)
 
-- **Time storage (SPEC §5 asked us to pick one):** shift start/end are `timestamptz` instants; the API speaks Tokyo local `date` + `HH:MM`, where an end at or before the start means the next day (`endsNextDay` in responses, also for an end of exactly 00:00). Vacation dates are plain `date` columns (Tokyo calendar days, both ends included). All API timestamps are UTC.
+- **Time storage (SPEC §5 asked us to pick one):** shift start/end are `timestamptz` instants; the API speaks the user's local `date` + `HH:MM`, where an end at or before the start means the next day (`endsNextDay` in responses, also for an end of exactly 00:00). Vacation dates are plain `date` columns (calendar days in the user's zone, both ends included). All API timestamps are UTC.
+- **Per-user time zones (requirement added 2026-12-18, SPEC §5 and CLAUDE.md updated):** `users.timezone` is any IANA zone (default `Asia/Tokyo`), set with `PATCH /api/me`; the Settings picker comes in M4. The rules engine takes it as `rules.Settings.Location` (nil = Tokyo) and splits minutes at the user's midnight; shift times are wall-clock times, so daylight-saving nights count their real hours (tested for London and New York; the fuzz test also runs across a clock change). Changing the zone keeps every shift at the same moment and shows it in the new zone. The limits are always Japan's; other countries' rules are Phase 2. Zone data is compiled into the server (`time/tzdata`), so no library and no host files are needed.
 - **Ownership in the schema:** child rows reference `(id, user_id)` (and shifts reference `(branch_id, job_id)`), so the database itself refuses a row pointing at another user's job or a branch of a different job. Another user's row always answers 404, the same as a missing one.
 - **Deleting a job that has shifts is refused (409 `job_has_shifts`)**; archive it instead, so worked hours never drop out of the limit calculation. Deleting a branch keeps its shifts (branch becomes empty).
 - **`permit_status` defaults to `comprehensive`**; onboarding (M4) asks the user.

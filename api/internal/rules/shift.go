@@ -53,15 +53,20 @@ type DayMinutes struct {
 	Minutes int
 }
 
-// SplitByDay returns the worked minutes of s on each Asia/Tokyo calendar day it
-// touches, in date order. A shift from 22:00 to 06:00 gives 2h on its first day
-// and 6h (minus break) on the next. The minutes always add up to
-// s.WorkedMinutes(). SplitByDay does not validate s.
-func SplitByDay(s Shift) []DayMinutes {
-	return splitWorked(s.Start.Truncate(time.Minute), s.grossMinutes(), s.BreakMinutes)
+// SplitByDay returns the worked minutes of s on each calendar day it touches
+// in loc (Asia/Tokyo if nil), in date order. A shift from 22:00 to 06:00 gives
+// 2h on its first day and 6h (minus break) on the next. Minutes are real
+// elapsed minutes, so a night shift across a daylight-saving change counts
+// one hour more or less than its clock times suggest. The minutes always add
+// up to s.WorkedMinutes(). SplitByDay does not validate s.
+func SplitByDay(s Shift, loc *time.Location) []DayMinutes {
+	if loc == nil {
+		loc = Tokyo()
+	}
+	return splitWorked(s.Start.Truncate(time.Minute), s.grossMinutes(), s.BreakMinutes, loc)
 }
 
-// splitWorked cuts the span [start, start+gross) at each Tokyo midnight and
+// splitWorked cuts the span [start, start+gross) at each midnight in loc and
 // then takes the unpaid break off the pieces.
 //
 // RULE: shift data never says when the break happened, so it is shared out in
@@ -70,16 +75,15 @@ func SplitByDay(s Shift) []DayMinutes {
 // days add up exactly to gross − break. This rounding also keeps each day's
 // minutes non-decreasing as the shift gets longer, which the binary search in
 // CanTakeShift relies on.
-func splitWorked(start time.Time, gross, breakMinutes int) []DayMinutes {
+func splitWorked(start time.Time, gross, breakMinutes int, loc *time.Location) []DayMinutes {
 	if gross <= 0 {
 		return nil
 	}
-	loc := Tokyo()
 	cur := start.In(loc)
 	left := gross
 	var out []DayMinutes
 	for left > 0 {
-		day := DateOf(cur)
+		day := DateIn(cur, loc)
 		toMidnight := int(day.AddDays(1).Midnight(loc).Sub(cur) / time.Minute)
 		m := min(toMidnight, left)
 		out = append(out, DayMinutes{Date: day, Minutes: m})

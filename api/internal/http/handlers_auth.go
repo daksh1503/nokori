@@ -11,6 +11,7 @@ import (
 
 	"github.com/daksh1503/nokori/api/internal/auth"
 	"github.com/daksh1503/nokori/api/internal/demo"
+	"github.com/daksh1503/nokori/api/internal/rules"
 	"github.com/daksh1503/nokori/api/internal/store"
 )
 
@@ -147,6 +148,7 @@ func (a *api) patchMe(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		DisplayName  optional[string] `json:"displayName"`
 		Locale       optional[string] `json:"locale"`
+		Timezone     optional[string] `json:"timezone"`
 		PermitStatus optional[string] `json:"permitStatus"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
@@ -154,7 +156,7 @@ func (a *api) patchMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := userFrom(r.Context())
-	p := store.UpdateUserProfileParams{ID: u.ID, DisplayName: u.DisplayName, Locale: u.Locale, PermitStatus: u.PermitStatus}
+	p := store.UpdateUserProfileParams{ID: u.ID, DisplayName: u.DisplayName, Locale: u.Locale, Timezone: u.Timezone, PermitStatus: u.PermitStatus}
 	if body.DisplayName.Set {
 		name := strings.TrimSpace(body.DisplayName.Value)
 		if body.DisplayName.Null || utf8.RuneCountInString(name) > maxNameRunes {
@@ -169,6 +171,15 @@ func (a *api) patchMe(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		p.Locale = body.Locale.Value
+	}
+	if body.Timezone.Set {
+		// Any IANA zone. Saved shifts keep their exact moment and are shown in
+		// the new zone; the work-hour rules stay Japan's.
+		if _, err := rules.LoadLocation(body.Timezone.Value); body.Timezone.Null || err != nil || len(body.Timezone.Value) > 64 {
+			badRequest(w, invalid("timezone", "Use an IANA time zone such as \"Asia/Tokyo\"."))
+			return
+		}
+		p.Timezone = body.Timezone.Value
 	}
 	if body.PermitStatus.Set {
 		if v := body.PermitStatus.Value; body.PermitStatus.Null || (v != "comprehensive" && v != "none") {

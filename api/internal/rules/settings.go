@@ -3,6 +3,7 @@ package rules
 import (
 	"errors"
 	"fmt"
+	"time"
 )
 
 // Mode selects how windows that mix class and vacation days are judged.
@@ -51,8 +52,12 @@ func ParseMode(s string) (Mode, error) {
 const MinSafetyBufferMinutes = 30
 
 // Settings holds one user's limits. Every number the engine uses comes from
-// here; the field names match the limit_settings table.
+// here; the numeric field names match the limit_settings table.
 type Settings struct {
+	// Location is the user's time zone (users.timezone). It decides which
+	// calendar day each worked minute falls on. nil means Asia/Tokyo. The
+	// limits themselves are always Japan's, whatever the zone.
+	Location                 *time.Location
 	Mode                     Mode
 	ClassWindowCapMinutes    int // 28h: any window with a class day (Safe) or class-day minutes (Standard)
 	VacationWindowCapMinutes int // 40h: all-vacation window (Safe) or window total with a vacation day (Standard)
@@ -97,6 +102,14 @@ func (s Settings) Validate() error {
 		return fmt.Errorf("invalid limit settings: %w", err)
 	}
 	return nil
+}
+
+// location returns the user's time zone, defaulting to Asia/Tokyo.
+func (s Settings) location() *time.Location {
+	if s.Location == nil {
+		return Tokyo()
+	}
+	return s.Location
 }
 
 // statusFor classifies a meter's remaining minutes against the safety buffer.

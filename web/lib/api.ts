@@ -11,9 +11,9 @@ export type HealthResponse = {
   time: string;
 };
 
-/** A calendar date in Asia/Tokyo, "YYYY-MM-DD". */
+/** A calendar date in the user's time zone, "YYYY-MM-DD". */
 export type DateString = string;
-/** A Tokyo local time, "HH:MM" (24-hour). */
+/** A local time in the user's time zone, "HH:MM" (24-hour). */
 export type TimeString = string;
 
 export type PermitStatus = "comprehensive" | "none";
@@ -24,6 +24,7 @@ export type User = {
   email: string | null;
   displayName: string;
   locale: string;
+  /** IANA time zone, e.g. "Asia/Tokyo" (default). Changing it keeps shifts at the same moment. */
   timezone: string;
   permitStatus: PermitStatus;
   isDemo: boolean;
@@ -70,7 +71,7 @@ export type BranchInput = {
 };
 
 /**
- * A shift in Tokyo local time. An end at or before the start means the shift
+ * A shift in the user's local time. An end at or before the start means the shift
  * ends the next day (endsNextDay). workedMinutes comes from the rules engine.
  */
 export type Shift = {
@@ -193,8 +194,9 @@ export function createApiClient(opts: ApiClientOptions = {}) {
     startDemo: () => send<{ user: User }>("POST", "/api/demo/session").then((r) => r.user),
     logout: () => send<void>("POST", "/api/auth/logout"),
     me: () => request<{ user: User }>("/api/me").then((r) => r.user),
-    updateMe: (patch: Partial<Pick<User, "displayName" | "locale" | "permitStatus">>) =>
-      send<{ user: User }>("PATCH", "/api/me", patch).then((r) => r.user),
+    updateMe: (
+      patch: Partial<Pick<User, "displayName" | "locale" | "timezone" | "permitStatus">>,
+    ) => send<{ user: User }>("PATCH", "/api/me", patch).then((r) => r.user),
 
     listJobs: () => request<{ jobs: Job[] }>("/api/jobs").then((r) => r.jobs),
     createJob: (job: JobInput) => send<{ job: Job }>("POST", "/api/jobs", job).then((r) => r.job),

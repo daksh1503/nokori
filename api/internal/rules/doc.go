@@ -7,8 +7,9 @@
 //
 // # Model
 //
-// Shifts from all jobs are split onto Asia/Tokyo calendar days (a shift that
-// crosses midnight puts its minutes on both days). Each day is a class day
+// Shifts from all jobs are split onto calendar days in the user's time zone
+// (Settings.Location, Asia/Tokyo by default); a shift that crosses midnight
+// puts its minutes on both days. The limits are always Japan's. Each day is a class day
 // unless it falls inside one of the user's long-vacation periods. Every run of
 // 7 consecutive days is a window, and every window must pass:
 //
