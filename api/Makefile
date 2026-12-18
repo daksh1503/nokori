@@ -18,7 +18,7 @@ lint:
 # Known-vulnerability scan of dependencies and the Go standard library.
 # gosec (code patterns) already runs as part of `make lint`.
 sec:
-	go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+	go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
 
 fmt:
 	gofmt -w .
