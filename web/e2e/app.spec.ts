@@ -1,0 +1,112 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import { fakeApi, today } from "./fake-api";
+
+async function startDemo(page: Page) {
+  await page.goto("/en/");
+  await page.getByRole("button", { name: "Try the demo" }).first().click();
+  await expect(page).toHaveURL(/\/en\/home\/$/);
+  await expect(page.getByRole("heading", { name: "Hours left" })).toBeVisible();
+}
+
+async function noHorizontalScroll(page: Page) {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  );
+  expect(overflow).toBe(false);
+}
+
+test.describe("signed in with the demo", () => {
+  test("dashboard shows hours left and the binding limit", async ({ page }) => {
+    await fakeApi(page);
+    await startDemo(page);
+    // 23h 30m used of 28h → 4h 30m left.
+    await expect(
+      page.getByRole("img", { name: /left: 4h 30m\. 28h limit for any 7 days/ }),
+    ).toBeVisible();
+    await expect(page.getByText("Demo mode: data resets in 24 hours.")).toBeVisible();
+    await noHorizontalScroll(page);
+  });
+
+  test("adding a shift warns about overlaps and saves a free slot", async ({ page }) => {
+    const api = await fakeApi(page);
+    await startDemo(page);
+    await page.getByRole("button", { name: "Add shift" }).first().click();
+    const sheet = page.getByRole("dialog", { name: "Add shift" });
+    await expect(sheet).toBeVisible();
+
+    // The demo already has 17:00–22:00 today.
+    await sheet.getByLabel("Start").fill("18:00");
+    await sheet.getByLabel("End").fill("21:00");
+    await expect(sheet.getByText("You already work then")).toBeVisible();
+    await expect(sheet.getByRole("button", { name: "Save shift" })).toBeDisabled();
+
+    await sheet.getByLabel("Start").fill("09:00");
+    await sheet.getByLabel("End").fill("11:00");
+    await expect(sheet.getByText("Safe to take")).toBeVisible();
+    await sheet.getByRole("button", { name: "Save shift" }).click();
+    await expect(page.getByText("Shift saved.")).toBeVisible();
+    expect(api.requests.some((r) => r.method === "POST" && r.path === "/api/shifts")).toBe(true);
+  });
+
+  test("Can I take this shift? gives a verdict and the max safe length", async ({ page }) => {
+    await fakeApi(page);
+    await startDemo(page);
+    await page.getByRole("button", { name: "Can I take this shift?" }).first().click();
+    const sheet = page.getByRole("dialog", { name: "Can I take this shift?" });
+    await sheet.getByLabel("Date").fill(today());
+    await sheet.getByLabel("Start").fill("06:00");
+    await sheet.getByLabel("End").fill("10:00");
+    await expect(sheet.getByText("Legal, but tight")).toBeVisible();
+    await expect(sheet.getByText("3h", { exact: true })).toBeVisible();
+    await sheet.getByRole("button", { name: "Use the max safe length" }).click();
+    await expect(sheet.getByLabel("End")).toHaveValue("09:00");
+    await expect(sheet.getByText("Safe to take")).toBeVisible();
+  });
+
+  test("calendar shows the month and opens a day's shift", async ({ page }) => {
+    await fakeApi(page);
+    await startDemo(page);
+    await page.goto("/en/calendar/");
+    await expect(page.getByRole("heading", { name: "Calendar" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /5h worked/ }).first()).toBeVisible();
+    await noHorizontalScroll(page);
+    await page.getByText("Week", { exact: true }).click();
+    await page
+      .getByRole("button", { name: /Konbini/ })
+      .first()
+      .click();
+    await expect(page.getByRole("dialog", { name: "Edit shift" })).toBeVisible();
+  });
+
+  test("settings lists jobs and the time zone", async ({ page }) => {
+    await fakeApi(page);
+    await startDemo(page);
+    await page.goto("/en/settings/");
+    await expect(page.getByText("Asia/Tokyo")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Konbini/ })).toBeVisible();
+    await expect(page.getByText("Safe (recommended)")).toBeVisible();
+    await noHorizontalScroll(page);
+  });
+
+  test("signing out returns to the landing page", async ({ page }) => {
+    await fakeApi(page);
+    await startDemo(page);
+    await page.getByRole("button", { name: "Leave demo" }).click();
+    await expect(page).toHaveURL(/\/en\/$/);
+  });
+});
+
+test("signed-out visitors are sent from the app to the landing page", async ({ page }) => {
+  await fakeApi(page);
+  await page.goto("/en/home/");
+  await expect(page).toHaveURL(/\/en\/$/);
+});
+
+test("N opens a new shift on desktop", async ({ page, isMobile }) => {
+  test.skip(isMobile, "keyboard shortcuts are for desktop");
+  await fakeApi(page);
+  await startDemo(page);
+  await page.keyboard.press("n");
+  await expect(page.getByRole("dialog", { name: "Add shift" })).toBeVisible();
+});

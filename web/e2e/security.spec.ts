@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { fakeApi } from "./fake-api";
+
 // The static server sends vercel.json's headers, so these tests run the app
 // under the production Content-Security-Policy.
 
@@ -34,4 +36,21 @@ test("malformed and traversal paths get a 404, not a crash or a file", async ({ 
     expect(res.status(), path).toBe(404);
   }
   expect((await request.get("/en/")).status()).toBe(200);
+});
+
+test("the signed-in app runs under the CSP without violations", async ({ page }) => {
+  const violations: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error" && /Content Security Policy/i.test(msg.text())) {
+      violations.push(msg.text());
+    }
+  });
+  await fakeApi(page);
+  await page.goto("/en/");
+  await page.getByRole("button", { name: "Try the demo" }).first().click();
+  for (const path of ["/en/home/", "/en/calendar/", "/en/settings/"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  }
+  expect(violations).toEqual([]);
 });

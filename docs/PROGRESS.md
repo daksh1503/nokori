@@ -4,7 +4,7 @@ Claude Code updates this file at the end of every milestone.
 
 ## Current milestone
 
-Milestone 3: Data + auth (done, 2026-12-18, on `feat/data-auth-v2`). Waiting for the go-ahead on Milestone 4.
+Milestone 4: Core UI (done, 2026-12-19, on `feat/core-ui`, branched from `feat/data-auth-v2` because PR #6 is not merged yet). Waiting for the go-ahead on Milestone 5.
 
 ## Done
 
@@ -30,9 +30,16 @@ Milestone 3: Data + auth (done, 2026-12-18, on `feat/data-auth-v2`). Waiting for
 - **Time zones:** each user can have their own IANA time zone (default Asia/Tokyo); the engine and API use it, with daylight-saving tests.
 - **Tests:** database tests on real Postgres 16 through testcontainers-go (skipped locally without Docker, fail in CI). Authorization tests: 13 cross-user requests all return 404 and leave the other user's data untouched. Schema-constraint tests, migration up/down/up, session expiry at exactly the TTL, demo expiry, rate limits, CORS, client IP parsing. Vitest: 35 tests.
 
+### Milestone 4: Core UI
+- **API (thin wrappers around `internal/rules`):** `GET /api/status` (hours left today and the tightest day in the next 14 days, the window behind the gauge, busiest week and alerts over the next 4 weeks, next 7 days), `GET /api/calendar` (per-day totals and the worst status of any window containing each day, at most 62 days), `POST /api/check-shift` (verdict, issues, max safe and legal max, what-if busiest week, overlapping shifts; `excludeShiftId` checks an edit). Table tests at exactly the max safe length, exactly the legal limit and one minute over.
+- **Pages:** landing (headline, 28-hour rule, phone mockup, Try the demo, Google sign-in, disclaimer, install hint); onboarding (permit → classes note → jobs → vacations, every step skippable); dashboard (gauge with buffer marker and Standard-mode bars, busiest week, tightest upcoming day, alerts, next 7 days, quick actions, no-permit warning, no-jobs empty state); calendar (month and week, job colours, day totals, vacation shading, over/caution outlines, legend, day panel); settings (profile, permit, language, searchable IANA time zone, jobs and branches with archive, limits with Safe/Standard explanation and buffer ≥ 30 min, vacation periods with edit).
+- **Sheets from anywhere:** add/edit shift (live check, overlap warning that blocks Save, server refusal shown after an optimistic save, two-tap delete with Undo) and "Can I take this shift?" (verdict, max safe length, risky legal max, what-if, "Use the max safe length", "Add this shift"). Shortcuts N and C on desktop.
+- **Foundations:** design tokens (light + dark, every text pair AA, lowest 4.62:1), UI primitives (button, card, Radix dialog sheet, fields, segmented control, skeleton/empty/error states, toasts), `lib/query.tsx` (in-memory cache with prefix invalidation and optimistic updates, nothing in browser storage), `lib/dates.ts`, `lib/format.ts`, `lib/gauge.ts`.
+- **Tests:** Go: status/calendar/check-shift handler tests. Vitest: 93 (dates, gauge, cache, check verdicts at the limit and one minute over, shift sheet overlap and delete, landing demo flow, time-zone search). Playwright: 29 on phone and desktop against the static build with an in-memory fake API (`e2e/fake-api.ts`), including CSP checks on signed-in pages. Also run by hand against the real Go API and Postgres (overlap, save, London time zone, vacation edit).
+
 ## Next
 
-Milestone 4: Core UI (onboarding, dashboard gauge, calendar, add/edit shift, "Can I take this shift?"). It will add `GET /api/status` and `POST /api/check-shift`, both thin wrappers around `internal/rules`.
+Milestone 5: AI shift import (extractor interface, Gemini implementation, validation + retry, review UI, FakeExtractor, demo samples).
 
 ## Decisions made
 
@@ -89,6 +96,20 @@ Milestone 4: Core UI (onboarding, dashboard gauge, calendar, add/edit shift, "Ca
 - **sqlc runs from its Docker image** (`make sqlc`): its Go module can't be run with `go run`, and this keeps it out of `go.mod`.
 - **New Go dependencies (SPEC §3 plus the approved one):** pgx/v5, golang-migrate/v4, testcontainers-go (tests only), and google.golang.org/api for ID-token checks (approved 2026-12-18; it brings a large indirect dependency tree).
 - **`migrations.FS` is a package-level `embed.FS`**: Go's `//go:embed` needs a package variable. It is read-only.
+
+### Milestone 4 (core UI)
+
+- **New web dependencies (both listed in SPEC §3):** `lucide-react` (icons) and `@radix-ui/react-dialog` (accessible sheets). Other Radix primitives weren't needed: native `<select>`, radio-based segmented controls and `<details>` cover the rest. Recharts waits for the timeline/earnings milestones.
+- **No data-fetching library:** a ~150-line cache (`lib/query.tsx`) does shared reads, prefix invalidation and optimistic updates. It lives in memory only (SPEC §14).
+- **All hour figures come from the API.** The UI never adds up hours: the gauge, bars, verdicts and max lengths are drawn from `status`, `calendar` and `check-shift`. An optimistic shift shows no worked time until the server answers.
+- **Overlaps are caught before saving:** the live check returns the overlapping shifts, so Save is disabled with the warning; if the server still refuses (a race), the sheet reopens with the conflict.
+- **A shift that goes over can still be saved** (with the "Not safe" warning first): Nokori records hours that happened; it doesn't refuse them.
+- **The legal caps (28h/40h/8h) are shown read-only in Settings.** SPEC §12.13 mentions "cap values"; the API accepts them, but making legal limits editable in the UI felt risky. Only the mode and the buffer are editable. Easy to change if wanted.
+- **Onboarding is shown when a signed-in user has no jobs** (no extra database field). The classes step is a note until Milestone 9.
+- **Colour key toggle** (branch/job/status/custom) is Milestone 10; the calendar colours by job for now with a legend.
+- **Dates are handled as plain calendar strings** (`lib/dates.ts`) and today's date comes from the user's IANA zone, so the browser's own zone never shifts a day.
+- **`scripts/serve-static.mjs` can proxy `/api/*`** to a local Go API (`API_PROXY=http://localhost:8080`), matching Vercel's rewrite, to try the static build end to end on one origin.
+- **Fixed from Milestone 3:** the shift response still carried an unused `overlapsWith` field (always null); removed here. PR #6's branch still has it until this branch is merged.
 
 ## Known issues / TODO
 
