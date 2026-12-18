@@ -4,7 +4,7 @@
 // Usage: node scripts/serve-static.mjs <dir> <port>
 import { createReadStream, readFileSync } from "node:fs";
 import { stat } from "node:fs/promises";
-import { createServer } from "node:http";
+import { createServer, request } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
 
 const root = resolve(process.argv[2] ?? "out");
@@ -55,8 +55,38 @@ async function resolveFile(urlPath) {
   return null;
 }
 
+// Optional: forward /api/* to a running Go API (like vercel.json's rewrite), so
+// the static app can be tried end to end on one origin.
+// Usage: API_PROXY=http://localhost:8080 node scripts/serve-static.mjs out 4173
+const apiProxy = process.env.API_PROXY ? new URL(process.env.API_PROXY) : null;
+
+function proxy(req, res) {
+  const upstream = request(
+    {
+      hostname: apiProxy.hostname,
+      port: apiProxy.port,
+      path: req.url,
+      method: req.method,
+      headers: { ...req.headers, host: apiProxy.host },
+    },
+    (up) => {
+      res.writeHead(up.statusCode ?? 502, up.headers);
+      up.pipe(res);
+    },
+  );
+  upstream.on("error", () => {
+    res.writeHead(502, { "Content-Type": "application/json" });
+    res.end('{"error":{"code":"bad_gateway","message":"API not reachable"}}');
+  });
+  req.pipe(upstream);
+}
+
 createServer(async (req, res) => {
   const path = new URL(req.url ?? "/", "http://localhost").pathname;
+  if (apiProxy && (path.startsWith("/api/") || path === "/healthz")) {
+    proxy(req, res);
+    return;
+  }
   const file = await resolveFile(path);
   if (!file) {
     res.writeHead(404, { ...securityHeaders, "Content-Type": types[".html"] });
