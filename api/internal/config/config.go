@@ -2,7 +2,9 @@
 package config
 
 import (
+	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -53,8 +55,12 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	if v, ok := lookup("DATABASE_URL"); ok {
 		cfg.DatabaseURL = v
 	}
-	if v, ok := lookup("WEB_ORIGIN"); ok && v != "" {
-		cfg.WebOrigin = v
+	webOrigin, hasOrigin := lookup("WEB_ORIGIN")
+	if hasOrigin && webOrigin != "" {
+		cfg.WebOrigin = webOrigin
+	}
+	if err := validateWebOrigin(cfg.WebOrigin, cfg.Env, hasOrigin && webOrigin != ""); err != nil {
+		return Config{}, err
 	}
 	return cfg, nil
 }
@@ -62,4 +68,22 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 // LoadFromEnv is Load backed by the process environment.
 func LoadFromEnv() (Config, error) {
 	return Load(os.LookupEnv)
+}
+
+// validateWebOrigin checks WEB_ORIGIN, which becomes the only allowed CORS
+// origin. In production it must be set explicitly and use https, so a missing
+// env var can never fall back to localhost.
+func validateWebOrigin(origin, env string, explicit bool) error {
+	if env == "production" && !explicit {
+		return errors.New("WEB_ORIGIN is required in production")
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") ||
+		(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
+		return fmt.Errorf("parse WEB_ORIGIN %q: must be an origin like https://example.com", origin)
+	}
+	if env == "production" && u.Scheme != "https" {
+		return fmt.Errorf("parse WEB_ORIGIN %q: must use https in production", origin)
+	}
+	return nil
 }
