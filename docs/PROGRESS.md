@@ -51,6 +51,14 @@ Milestone 3: Data + auth (in progress on `feat/data-auth`). It should call `inte
 - **Tokyo is a fixed UTC+9 zone** (Japan has no daylight saving), so nothing depends on the server's tzdata.
 - **Mode is an int with Safe as the zero value**, so an unset mode is always Safe. `ParseMode`/`String` map to the `safe`/`standard` strings stored in the database.
 
+### Security checks (2026-12-18)
+
+- **gosec runs inside golangci-lint** (no new tool, under 1s). `math/rand` (G404) is allowed in `_test.go` files only.
+- **Separate `Security` workflow**, parallel to CI so the build isn't slower: `govulncheck` for Go, `npm audit --omit=dev --audit-level=high` for the web app (reads the lockfile only, no install). It also runs every Monday to catch new advisories against unchanged code.
+- **Dependabot** weekly, grouped to one PR per ecosystem (Go, npm prod, npm dev, Actions).
+- **Secret scanning and push protection** were already on in GitHub, so no gitleaks.
+- Security work planned for later milestones (from the review): bind Postgres to 127.0.0.1, log route patterns not paths (`/cal/{token}`), cap date ranges before `rules.Evaluate`, fail fast on missing production config, per-IP/per-user rate limiting, ownership checks on every referenced ID, multipart uploads kept in memory, push endpoint allowlist, atomic AI counters, ICS escaping, CSRF Origin check.
+
 ## Known issues / TODO
 
 - `vercel.json` still contains `REPLACE_WITH_CLOUD_RUN_URL`.

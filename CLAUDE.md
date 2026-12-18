@@ -42,7 +42,8 @@ docker compose up -d db
 # backend (Go 1.24+, golangci-lint v2)
 cd api && make run        # start API on :8080 (reads api/.env if present)
 cd api && go test ./...   # tests
-cd api && make lint       # golangci-lint
+cd api && make lint       # golangci-lint (includes gosec security rules)
+cd api && make sec        # govulncheck: known vulnerabilities in deps + stdlib
 cd api && make build      # binary in api/bin/server
 
 # frontend (Node 22+)
