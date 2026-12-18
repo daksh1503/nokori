@@ -202,7 +202,14 @@
     "addOnDay": "Add a shift",
     "vacationDay": "Vacation day",
     "weekTotal": "Week total: {time}",
-    "dayTotal": "{time} worked"
+    "dayTotal": "{time} worked",
+    "fixOverTitle": "{range} is {over} over.",
+    "fixOverBody": "{used} of {cap}. Move or delete a shift in these 7 days.",
+    "fixCautionTitle": "{range} is under the limit.",
+    "fixCautionBody": "{used} of {cap}, {left} left, but still inside your safety buffer.",
+    "fixDoneTitle": "Fixed: {range} is safe.",
+    "fixDoneBody": "{used} of {cap}, {left} left. Remember to tell your manager.",
+    "fixClose": "Close"
   },
   "Shift": {
     "addTitle": "Add shift",
@@ -343,6 +350,10 @@
     "bufferLabel": "Safety buffer",
     "minutesUnit": "minutes",
     "capReadOnly": "Set by law",
-    "noJobs": "No jobs yet. Add the places you work."
+    "noJobs": "No jobs yet. Add the places you work.",
+    "modeSafeName": "Safe",
+    "modeRecommended": "Recommended",
+    "modeSafeShort": "28h for any 7 days that touch a class day.",
+    "modeStandardShort": "Up to 40h in weeks with vacation days."
   }
 }

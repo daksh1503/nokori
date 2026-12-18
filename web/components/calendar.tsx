@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Moon, Palmtree, Plus } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, Moon, Palmtree, Plus, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
@@ -85,6 +85,7 @@ export function CalendarPage() {
           />
         }
       />
+      <FixBanner />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <h2 className="mr-auto text-xl font-semibold" aria-live="polite">
           {title}
@@ -455,5 +456,70 @@ function Legend({ jobs }: { jobs: Job[] }) {
         {t("legendCaution")}
       </li>
     </ul>
+  );
+}
+
+/**
+ * Shown when the calendar was opened from "Fix this week": follows that
+ * 7-day window as shifts change (numbers come from the status endpoint, i.e.
+ * the rules engine) and confirms once it is back under the limit.
+ */
+function FixBanner() {
+  const t = useTranslations("Calendar");
+  const f = useFormat();
+  const params = useSearchParams();
+  const fix = params.get("fix");
+  const status = useQuery("status", (api) => api.status());
+  const [closed, setClosed] = useState(false);
+  const day = status.data?.outlook.find((d) => d.date === fix);
+  if (closed || !day) return null;
+  // The binding meter is the tightest rule for that window.
+  const m = day.binding;
+  const range = f.range(day.windowStart, day.date);
+  const values = {
+    range,
+    used: f.duration(m.usedMinutes),
+    cap: f.duration(m.capMinutes),
+    over: f.duration(-m.remainingMinutes),
+    left: f.duration(m.remainingMinutes),
+  };
+  const tone =
+    m.status === "over"
+      ? "border-over/40 text-over"
+      : m.status === "caution"
+        ? "border-caution-mark/50 text-caution"
+        : "border-accent/40 text-accent-strong";
+  return (
+    <div
+      role="status"
+      className={`mb-5 flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 ${tone}`}
+    >
+      {m.status === "ok" ? <CheckCircle2 className="size-5 shrink-0" aria-hidden="true" /> : null}
+      <p className="min-w-0 flex-1 text-sm">
+        <span className="font-semibold">
+          {m.status === "over"
+            ? t("fixOverTitle", values)
+            : m.status === "caution"
+              ? t("fixCautionTitle", values)
+              : t("fixDoneTitle", values)}
+        </span>{" "}
+        <span className="text-foreground">
+          {m.status === "over"
+            ? t("fixOverBody", values)
+            : m.status === "caution"
+              ? t("fixCautionBody", values)
+              : t("fixDoneBody", values)}
+        </span>
+      </p>
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={() => setClosed(true)}
+        aria-label={t("fixClose")}
+        className="text-muted"
+      >
+        <X className="size-4" aria-hidden="true" />
+      </Button>
+    </div>
   );
 }

@@ -211,7 +211,7 @@ export function Outlook({ days, bufferMinutes }: { days: OutlookDay[]; bufferMin
         <Link
           href={{
             pathname: "/calendar",
-            query: { date: day.binding.date ?? day.windowStart, view: "week" },
+            query: { date: day.binding.date ?? day.windowStart, view: "week", fix: day.date },
           }}
           className={`${buttonClass("primary")} mt-5 w-full sm:w-auto`}
         >

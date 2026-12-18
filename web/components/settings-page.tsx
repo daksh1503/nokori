@@ -354,15 +354,48 @@ function LimitsForm({ limits: l, title }: { limits: LimitSettings; title: string
       <form onSubmit={save}>
         <div className={group}>
           <div className="px-5 py-4">
-            <Segmented<LimitMode>
-              label={t("modeLabel")}
-              value={mode}
-              onChange={setMode}
-              options={[
-                { value: "safe", label: t("modeSafe") },
-                { value: "standard", label: t("modeStandard") },
-              ]}
-            />
+            <fieldset>
+              <legend className="mb-3 font-medium">{t("modeLabel")}</legend>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {(
+                  [
+                    ["safe", t("modeSafeName"), t("modeSafeShort")],
+                    ["standard", t("modeStandard"), t("modeStandardShort")],
+                  ] as const
+                ).map(([value, name, short]) => (
+                  <label
+                    key={value}
+                    className="relative flex cursor-pointer flex-col gap-1 rounded-xl border border-border p-4 transition-colors hover:bg-surface has-checked:border-accent has-checked:bg-accent-soft has-focus-visible:outline-3 has-focus-visible:outline-accent"
+                  >
+                    <input
+                      type="radio"
+                      name="limit-mode"
+                      value={value}
+                      checked={mode === value}
+                      onChange={() => setMode(value)}
+                      className="sr-only"
+                    />
+                    <span className="flex items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className={`grid size-5 place-items-center rounded-full border-2 ${mode === value ? "border-accent" : "border-border"}`}
+                      >
+                        {mode === value ? (
+                          <span className="size-2.5 rounded-full bg-accent" />
+                        ) : null}
+                      </span>
+                      <span className="font-semibold">{name}</span>
+                      {value === "safe" ? (
+                        <span className="ml-auto rounded-full bg-card px-2 py-0.5 text-xs font-medium text-accent-strong">
+                          {t("modeRecommended")}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="pl-7 text-sm text-muted">{short}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             <p className="mt-3 text-sm text-muted">
               {mode === "safe" ? t("modeSafeBody") : t("modeStandardBody")}
             </p>

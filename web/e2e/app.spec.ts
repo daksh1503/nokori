@@ -119,7 +119,8 @@ test.describe("signed in with the demo", () => {
     await page.goto("/en/settings/");
     await expect(page.getByText("Asia/Tokyo")).toBeVisible();
     await expect(page.getByRole("button", { name: /Konbini/ })).toBeVisible();
-    await expect(page.getByText("Safe (recommended)")).toBeVisible();
+    await expect(page.getByRole("radio", { name: /Safe/ })).toBeChecked();
+    await expect(page.getByText("Recommended")).toBeVisible();
     await noHorizontalScroll(page);
   });
 
