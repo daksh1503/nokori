@@ -1,0 +1,8 @@
+DROP TABLE IF EXISTS vacation_periods;
+DROP TABLE IF EXISTS shifts;
+DROP TABLE IF EXISTS branches;
+DROP TABLE IF EXISTS jobs;
+DROP TABLE IF EXISTS limit_settings;
+DROP TABLE IF EXISTS sessions;
+DROP TABLE IF EXISTS users;
+DROP FUNCTION IF EXISTS set_updated_at();
