@@ -42,10 +42,12 @@ docker compose up -d db
 
 # backend (Go 1.27+, golangci-lint v2)
 cd api && make run        # start API on :8080 (reads api/.env if present)
-cd api && go test ./...   # tests
+cd api && go test ./...   # tests (DB tests start Postgres in Docker via testcontainers)
 cd api && make lint       # golangci-lint (includes gosec security rules)
 cd api && make sec        # govulncheck: known vulnerabilities in deps + stdlib
 cd api && make build      # binary in api/bin/server
+cd api && make migrate    # apply DB migrations (make migrate-down rolls back one)
+cd api && make sqlc       # regenerate internal/store from queries (needs Docker)
 
 # frontend (Node 22+)
 cd web && npm run dev         # http://localhost:3000 (/ redirects to /en/)

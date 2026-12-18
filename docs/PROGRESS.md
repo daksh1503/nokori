@@ -4,7 +4,7 @@ Claude Code updates this file at the end of every milestone.
 
 ## Current milestone
 
-Milestone 2: Rules engine (done, 2026-12-18, merged in PR #1). Milestone 3 (data + auth) is in progress on `feat/data-auth`.
+Milestone 3: Data + auth (done, 2026-12-18, on `feat/data-auth-v2`). Waiting for the go-ahead on Milestone 4.
 
 ## Done
 
@@ -20,9 +20,18 @@ Milestone 2: Rules engine (done, 2026-12-18, merged in PR #1). Milestone 3 (data
 - `api/internal/rules`, pure (standard library only, no I/O, no clock, no globals). `Evaluate` returns per-day minutes tagged class/vacation, every 7-day window touching the range (class and total minutes, each cap with ratio and remaining, binding limit, status, `IsCrossover`), named violations, hours left today and the tightest day in the next 14 days, and the busiest window. `CanTakeShift` returns safe, issues (rule, amount, whether already over), `MaxSafeMinutes`, `LegalMaxMinutes` and the "what if" busiest window. `ValidateTemplate` checks a weekly pattern in a class week and a vacation week.
 - **Tests:** 139 cases; 36 window table cases run in both modes covering every §6 case (rolling example gives legal max 120, max safe 30). Fuzz test `FuzzAddShiftNeverDecreases` (about 470k inputs, no failures). Run it with `cd api && go test -run=^$ -fuzz=FuzzAddShiftNeverDecreases -fuzztime=30s ./internal/rules/`.
 
+### Milestone 3: Data + auth
+- **Database:** migration `000001_core` (users, sessions, limit_settings, jobs, branches, shifts, vacation_periods) applied with golang-migrate from files embedded in the binary (`make migrate`, `make migrate-down`). sqlc queries in `internal/store/queries`, every one scoped by `user_id` (`make sqlc` regenerates via the official Docker image).
+- **Auth:** `POST /api/auth/google` verifies the Google ID token (google.golang.org/api/idtoken: signature, audience, issuer, verified email) and starts a 30-day session: random 256-bit token, stored as a SHA-256 hash, sent as an httpOnly + SameSite=Lax cookie (Secure in production). `Authorization: Bearer` is accepted too. `POST /api/auth/logout`, `GET/PATCH /api/me`.
+- **Demo:** `POST /api/demo/session` creates a demo user with 2 jobs (3 branches), 14 shifts over 3 weeks (a window at caution today and one projected over next week, checked with the rules engine in `demo_test.go`), and one vacation period. Demo user and session last 24h; expired demo users are deleted when a new demo starts.
+- **CRUD:** jobs, branches, shifts (Tokyo `date` + `HH:MM`, midnight-crossing), limit settings (validated by `rules.Settings.Validate`), vacations. Errors use the `{error:{code,message}}` envelope.
+- **Security:** CORS allows only `WEB_ORIGIN`; POST/PUT/PATCH must be `application/json` (blocks cross-site form posts); per-IP rate limits on sign-in (10/min) and demo creation (10/hour); per-user limit of 600 requests/min. Logs never include tokens, bodies or personal data.
+- **Web:** `lib/api.ts` has typed methods for every new endpoint.
+- **Tests:** database tests on real Postgres 16 through testcontainers-go (skipped locally without Docker, fail in CI). Authorization tests: 13 cross-user requests all return 404 and leave the other user's data untouched. Schema-constraint tests, migration up/down/up, session expiry at exactly the TTL, demo expiry, rate limits, CORS, client IP parsing. Vitest: 35 tests.
+
 ## Next
 
-Milestone 3: Data + auth (in progress on `feat/data-auth`). It should call `internal/rules` for every hour figure and store `limit_settings.safety_buffer_minutes` with a minimum of 30.
+Milestone 4: Core UI (onboarding, dashboard gauge, calendar, add/edit shift, "Can I take this shift?"). It will add `GET /api/status` and `POST /api/check-shift`, both thin wrappers around `internal/rules`.
 
 ## Decisions made
 
@@ -63,6 +72,19 @@ Milestone 3: Data + auth (in progress on `feat/data-auth`). It should call `inte
 - **Browser storage rule (SPEC §14, added 2026-12-18 at the product owner's request):** only harmless UI preferences go in browser storage. `web/lib/storage.ts` is the only module allowed to touch it, with an allowlist of keys and values (tampered values read as null; works when storage is blocked). ESLint bans `localStorage`, `sessionStorage`, `indexedDB` and `document.cookie` everywhere else.
 - **Still to do, by milestone:** M3: cap date ranges before `rules.Evaluate`, per-IP/per-user rate limiting, ownership checks on every referenced ID plus cross-user authorization tests, CSRF Origin + JSON content-type check, require `DATABASE_URL` with TLS in production, session cookie `__Host-` prefix. M5: multipart uploads kept in memory (no temp files), magic-byte type checks, per-user AI cache, atomic AI counters, prompt-injection guards. M3 (web): encode IDs in API paths (`encodeURIComponent`), call `clearPreferences()` on logout, CSRF header on writes. M8: push endpoint allowlist, constant-time cron secret, clear the SW cache on logout. M9: XLSX zip-bomb limit, CSV formula escaping. M10: RFC 5545 escaping in .ics feeds.
 
+### Milestone 3 (data + auth)
+
+- **Time storage (SPEC §5 asked us to pick one):** shift start/end are `timestamptz` instants; the API speaks Tokyo local `date` + `HH:MM`, where an end at or before the start means the next day (`endsNextDay` in responses, also for an end of exactly 00:00). Vacation dates are plain `date` columns (Tokyo calendar days, both ends included). All API timestamps are UTC.
+- **Ownership in the schema:** child rows reference `(id, user_id)` (and shifts reference `(branch_id, job_id)`), so the database itself refuses a row pointing at another user's job or a branch of a different job. Another user's row always answers 404, the same as a missing one.
+- **Deleting a job that has shifts is refused (409 `job_has_shifts`)**; archive it instead, so worked hours never drop out of the limit calculation. Deleting a branch keeps its shifts (branch becomes empty).
+- **`permit_status` defaults to `comprehensive`**; onboarding (M4) asks the user.
+- **The session token is never in a response body**, only in the httpOnly cookie. Bearer is accepted for future native apps; issuing tokens to them is left for when they exist.
+- **Google sign-in is optional in development** (no `GOOGLE_CLIENT_ID` → 503 `google_signin_disabled`; the demo still works). `DATABASE_URL` and `GOOGLE_CLIENT_ID` are required in production.
+- **Per-IP limits use `TRUSTED_PROXY_HOPS`** (0 locally, 2 behind Vercel → Cloud Run) to pick the client from `X-Forwarded-For`, ignoring entries a client could forge. Limits are in memory, so per Cloud Run instance.
+- **sqlc runs from its Docker image** (`make sqlc`): its Go module can't be run with `go run`, and this keeps it out of `go.mod`.
+- **New Go dependencies (SPEC §3 plus the approved one):** pgx/v5, golang-migrate/v4, testcontainers-go (tests only), and google.golang.org/api for ID-token checks (approved 2026-12-18; it brings a large indirect dependency tree).
+- **`migrations.FS` is a package-level `embed.FS`**: Go's `//go:embed` needs a package variable. It is read-only.
+
 ## Known issues / TODO
 
 - `vercel.json` still contains `REPLACE_WITH_CLOUD_RUN_URL`.
@@ -70,6 +92,8 @@ Milestone 3: Data + auth (in progress on `feat/data-auth`). It should call `inte
 - SPEC typos: §12 subsections are numbered 9.1–9.4, and §6 lists "per-day worked minutes" twice. Cosmetic only.
 
 ## Manual setup I (the human) still need to do
+
+- [ ] Run `cd api && make migrate` once on any database you use (local compose is already migrated)
 
 - [ ] Google Cloud project (Cloud Run, Cloud Scheduler)
 - [ ] Google OAuth client ID for sign-in
