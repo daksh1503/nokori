@@ -44,6 +44,22 @@
   --vacation-ink: #33507f;
   --brand: #101214;
   --brand-ink: #fbfbfa;
+  --scene-sun: #f6b896;
+  --scene-cloud: #ffffff;
+  --scene-mtn: #9db8c7;
+  --scene-snow: #ffffff;
+  --scene-far: #d3dde1;
+  --scene-near: #8fa3ad;
+  --scene-near-2: #b3c1c7;
+  --scene-near-3: #cf9f87;
+  --scene-haze: #fbe4cf;
+  --scene-window: #e8eef0;
+  --scene-tree: #5f9e7e;
+  --scene-tree-2: #4a8a6a;
+  --scene-track: #33414a;
+  --scene-train: #ffffff;
+  --scene-train-window: #23303a;
+  --scene-bird: #33414a;
   --over-foreground: #ffffff;
   --board: #101214;
   --board-ink: #ffffff;
@@ -79,6 +95,22 @@
     --vacation-ink: #b3c5e8;
     --brand: #eef1f2;
     --brand-ink: #0d0f11;
+    --scene-sun: #e9e2c4;
+    --scene-cloud: #2a3238;
+    --scene-mtn: #2c3a44;
+    --scene-snow: #c9d3d8;
+    --scene-far: #1c2328;
+    --scene-near: #262f35;
+    --scene-near-2: #2e383f;
+    --scene-near-3: #3b302b;
+    --scene-haze: #1d2328;
+    --scene-window: #f0c064;
+    --scene-tree: #1f3a2e;
+    --scene-tree-2: #183026;
+    --scene-track: #0a0d0f;
+    --scene-train: #d5dbde;
+    --scene-train-window: #f0c064;
+    --scene-bird: #9ba5ab;
     --over-foreground: #1c0604;
     --board: #1b1f23;
     --board-ink: #ffffff;
@@ -210,6 +242,79 @@ input[type="time"] {
     transparent 0 6px,
     color-mix(in srgb, var(--vacation-ink) 12%, transparent) 6px 8px
   );
+}
+
+/* Decorative scenes (components/scene.tsx): opt-in motion only. */
+@media (prefers-reduced-motion: no-preference) {
+  .scene-train {
+    animation: scene-train 18s linear infinite;
+  }
+  .scene-night-train {
+    animation: scene-night-train 22s linear infinite;
+  }
+  .scene-bird {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: scene-flap 0.6s ease-in-out infinite alternate;
+  }
+  .scene-flock {
+    animation: scene-flock 40s linear infinite;
+  }
+  .scene-cloud {
+    animation: scene-cloud 60s ease-in-out infinite alternate;
+  }
+  .scene-cloud-slow {
+    animation-duration: 90s;
+  }
+  .scene-paused,
+  .scene-paused * {
+    animation-play-state: paused !important;
+  }
+}
+
+@keyframes scene-train {
+  from {
+    transform: translateX(-1400px);
+  }
+  to {
+    transform: translateX(900px);
+  }
+}
+
+@keyframes scene-night-train {
+  from {
+    transform: translateX(-900px);
+  }
+  to {
+    transform: translateX(420px);
+  }
+}
+
+@keyframes scene-flap {
+  from {
+    transform: scaleY(1);
+  }
+  to {
+    transform: scaleY(0.35);
+  }
+}
+
+@keyframes scene-flock {
+  from {
+    transform: translate(-700px, 30px);
+  }
+  to {
+    transform: translate(1100px, -20px);
+  }
+}
+
+@keyframes scene-cloud {
+  from {
+    transform: translateX(-40px);
+  }
+  to {
+    transform: translateX(60px);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

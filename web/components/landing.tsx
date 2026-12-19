@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 
 import { GoogleSignIn } from "@/components/google-sign-in";
 import { Logo } from "@/components/logo";
+import { SceneMotionToggle, TokyoScene, useSceneMotion } from "@/components/scene";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "@/i18n/navigation";
 import { ApiError, type User } from "@/lib/api";
@@ -105,23 +106,23 @@ export function Landing() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <section className="relative overflow-hidden bg-brand text-brand-ink">
-        <Contours />
+      <section className="relative overflow-hidden">
         <header className="relative mx-auto flex w-full max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
-          <Logo className="text-brand-ink" />
+          <Logo />
         </header>
-        <div className="relative mx-auto grid w-full max-w-6xl items-center gap-10 px-5 pt-6 pb-16 sm:px-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:pt-12 lg:pb-24">
+        <div className="relative z-10 mx-auto grid w-full max-w-6xl items-center gap-10 px-5 pt-4 pb-8 sm:px-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:pt-8 lg:pb-0">
           <div className="min-w-0">
-            <h1 className="text-4xl leading-[1.05] font-semibold tracking-tight text-balance sm:text-5xl lg:text-6xl">
+            <h1 className="text-4xl leading-[1.05] font-extrabold tracking-[-0.03em] text-balance sm:text-5xl lg:text-6xl">
               {t("headline")}
             </h1>
-            <p className="mt-5 max-w-xl text-lg leading-relaxed text-brand-ink/85">{t("intro")}</p>
+            <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted">{t("intro")}</p>
             <div className="mt-8 rounded-3xl bg-card p-4 text-foreground shadow-card sm:inline-block sm:p-5">
               {actions}
             </div>
           </div>
           <PhoneMockup />
         </div>
+        <HeroScene />
       </section>
 
       <main id="main" className="flex-1">
@@ -195,120 +196,103 @@ export function Landing() {
   );
 }
 
-/** Soft contour lines behind the hero: calm, a little like a map of hours. */
-function Contours() {
+/** The train-line scene under the hero, with its pause button. */
+function HeroScene() {
+  const [paused, toggle] = useSceneMotion();
   return (
-    <svg
-      className="pointer-events-none absolute inset-0 size-full opacity-[0.14]"
-      aria-hidden="true"
-      preserveAspectRatio="xMidYMid slice"
-      viewBox="0 0 800 500"
-    >
-      {Array.from({ length: 9 }, (_, i) => (
-        <circle
-          key={i}
-          cx="640"
-          cy="120"
-          r={60 + i * 55}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-        />
-      ))}
-    </svg>
+    <div className="pointer-events-none relative -mt-10 h-[220px] sm:h-[300px] lg:-mt-24 lg:h-[380px]">
+      <TokyoScene paused={paused} className="absolute inset-0 size-full" />
+      <SceneMotionToggle
+        paused={paused}
+        onToggle={toggle}
+        className="pointer-events-auto absolute right-4 bottom-4 bg-card text-foreground shadow-card hover:bg-surface"
+      />
+    </div>
   );
 }
 
-/** A static picture of the dashboard on a phone (text from messages). */
+/** A static picture of Home on a phone, in the train-line style (text from messages). */
 function PhoneMockup() {
   const t = useTranslations("Landing");
-  const bars = [
-    { h: 30, c: "#0F766E" },
-    { h: 30, c: "#0F766E" },
-    { h: 55, c: "#C2410C" },
-    { h: 0, c: "" },
-    { h: 55, c: "#0F766E" },
-    { h: 85, c: "#C2410C" },
-    { h: 70, c: "#0F766E" },
+  const stations = [
+    {
+      range: t("mockupS1Range"),
+      hours: "20",
+      note: t("mockupS1Note"),
+      color: "var(--accent)",
+      fill: 71,
+    },
+    {
+      range: t("mockupS2Range"),
+      hours: "27",
+      note: t("mockupS2Note"),
+      color: "var(--caution-mark)",
+      fill: 96,
+    },
+    {
+      range: t("mockupS3Range"),
+      hours: "18",
+      note: t("mockupS3Note"),
+      color: "var(--accent)",
+      fill: 64,
+    },
+    {
+      range: t("mockupS4Range"),
+      hours: "12",
+      note: t("mockupS4Note"),
+      color: "var(--accent)",
+      fill: 43,
+    },
   ];
   return (
     <figure
-      className="relative mx-auto w-full max-w-[300px]"
+      className="relative z-10 mx-auto w-full max-w-[300px]"
       aria-label={t("mockupLabel")}
       role="img"
     >
-      <div className="rounded-[2.75rem] bg-[#0b1513] p-3 shadow-[0_30px_80px_-20px_rgb(0_0_0/0.6)] ring-1 ring-white/10">
-        <div className="overflow-hidden rounded-[2.2rem] bg-[#f3f6f5] text-[#0f1f1c]">
-          <div className="mx-auto mt-2 h-5 w-24 rounded-full bg-[#0b1513]" />
-          <div className="space-y-3 p-4">
-            <div className="rounded-2xl bg-white p-4 shadow-sm">
-              <svg viewBox="0 0 200 170" className="mx-auto w-40">
-                <path
-                  d="M 42 158 A 82 82 0 1 1 158 158"
-                  fill="none"
-                  stroke="#e9efed"
-                  strokeWidth="18"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M 42 158 A 82 82 0 1 1 158 158"
-                  fill="none"
-                  stroke="#b43d0a"
-                  strokeOpacity="0.18"
-                  strokeWidth="18"
-                  strokeDasharray="0 357 30 0"
-                />
-                <path
-                  d="M 42 158 A 82 82 0 1 1 158 158"
-                  fill="none"
-                  stroke="#0f766e"
-                  strokeWidth="18"
-                  strokeLinecap="round"
-                  strokeDasharray="324 400"
-                />
-                <text
-                  x="100"
-                  y="98"
-                  textAnchor="middle"
-                  fontSize="30"
-                  fontWeight="700"
-                  fill="#0b5953"
-                >
-                  {t("mockupHours")}
-                </text>
-                <text x="100" y="122" textAnchor="middle" fontSize="13" fill="#4a5a56">
-                  {t("mockupLeft")}
-                </text>
-              </svg>
-              <p className="mt-1 text-center text-[11px] font-semibold">{t("mockupRule")}</p>
-              <p className="text-center text-[10px] text-[#4a5a56]">{t("mockupWindow")}</p>
+      <div className="rounded-[2.75rem] bg-[#101214] p-3 shadow-[0_30px_80px_-20px_rgb(0_0_0/0.45)] ring-1 ring-black/10">
+        <div className="overflow-hidden rounded-[2.2rem] bg-[#fbfbfa] text-[#101214]">
+          <div className="mx-auto mt-2 h-5 w-24 rounded-full bg-[#101214]" />
+          <div className="space-y-3 p-3">
+            <div className="rounded-2xl bg-[#101214] p-4 text-white">
+              <p className="text-[10px] text-[#a3abb1]">{t("mockupBoard")}</p>
+              <p className="mt-1 text-lg leading-tight font-extrabold">{t("mockupAnswer")}</p>
+              <p className="mt-2 inline-block rounded-md bg-[#23272b] px-2 py-1 text-[10px] font-bold text-[#f6c45a] ring-1 ring-[#f6c45a]/40">
+                {t("mockupChip")}
+              </p>
             </div>
-            <div className="rounded-2xl bg-white p-3 shadow-sm">
-              <p className="mb-2 text-[11px] font-semibold">{t("mockupNext7")}</p>
-              <div className="grid h-14 grid-cols-7 items-end gap-1">
-                {bars.map((b, i) => (
-                  <div key={i} className="flex h-full items-end rounded-md bg-[#e9efed]">
-                    <div
-                      className="w-full rounded-md"
-                      style={{ height: `${b.h}%`, background: b.c }}
-                    />
-                  </div>
+            <div className="px-1">
+              <p className="mb-1 text-xs font-bold">{t("mockupLine")}</p>
+              <ol className="relative">
+                {stations.map((s, i) => (
+                  <li key={s.range} className="relative flex items-center gap-2.5 py-1">
+                    {i < stations.length - 1 ? (
+                      <span
+                        className="absolute top-1/2 left-[13px] h-full w-1.5 rounded-full"
+                        style={{
+                          background: `linear-gradient(${s.color} 0 50%, ${stations[i + 1]!.color} 50%)`,
+                        }}
+                      />
+                    ) : null}
+                    <span
+                      className="relative z-10 grid size-8 shrink-0 place-items-center rounded-full border-4 bg-white text-[10px] font-extrabold"
+                      style={{ borderColor: s.color }}
+                    >
+                      {s.hours}
+                    </span>
+                    <span className="min-w-0 flex-1 leading-tight">
+                      <span className="block text-[11px] font-semibold">{s.range}</span>
+                      <span className="block text-[10px] text-[#5c646b]">{s.note}</span>
+                    </span>
+                    <span className="h-1.5 w-12 overflow-hidden rounded-full bg-[#eef0f0]">
+                      <span
+                        className="block h-full rounded-full"
+                        style={{ width: `${s.fill}%`, background: s.color }}
+                      />
+                    </span>
+                  </li>
                 ))}
-              </div>
-              <div className="mt-2 flex gap-3 text-[10px] text-[#4a5a56]">
-                <span className="flex items-center gap-1">
-                  <span className="size-2 rounded-full bg-[#0F766E]" />
-                  {t("mockupShift1")}
-                </span>
-                <span className="flex items-center gap-1">
-                  <span className="size-2 rounded-full bg-[#C2410C]" />
-                  {t("mockupShift2")}
-                </span>
-              </div>
-            </div>
-            <div className="rounded-2xl bg-white p-3 shadow-sm">
-              <p className="text-[11px] font-semibold">{t("mockupBusiest")}</p>
-              <p className="text-lg font-semibold">{t("mockupBusiestValue")}</p>
+              </ol>
             </div>
           </div>
         </div>

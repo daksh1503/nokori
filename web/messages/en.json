@@ -97,18 +97,21 @@
     "feature2": "Ask “Can I take this shift?” before you say yes to your manager.",
     "feature3": "A calendar that shows every job in its own colour and flags busy weeks.",
     "mockupLabel": "Preview of the Nokori dashboard",
-    "mockupHours": "4h 30m",
-    "mockupLeft": "left",
-    "mockupWindow": "Dec 15 – 21",
-    "mockupRule": "28h limit for any 7 days",
-    "mockupShift1": "Konbini",
-    "mockupShift2": "Ramen shop",
-    "mockupNext7": "Next 7 days",
-    "mockupBusiest": "Busiest week ahead",
-    "mockupBusiestValue": "26h 30m planned",
     "installHint": "Works on any phone or computer. Add it to your home screen to use it like an app.",
     "ctaTitle": "See it with sample shifts",
-    "ctaBody": "The demo has two jobs, three weeks of shifts and a spring break. Nothing to sign up for."
+    "ctaBody": "The demo has two jobs, three weeks of shifts and a spring break. Nothing to sign up for.",
+    "mockupBoard": "Next 4 weeks · Safe mode",
+    "mockupAnswer": "1 week is close to the limit.",
+    "mockupChip": "Dec 21 – 27 · 27h",
+    "mockupLine": "Your 4 weeks",
+    "mockupS1Range": "Dec 15 – 21",
+    "mockupS1Note": "8h to spare",
+    "mockupS2Range": "Dec 21 – 27",
+    "mockupS2Note": "Inside your buffer",
+    "mockupS3Range": "Dec 29 – Jan 4",
+    "mockupS3Note": "10h to spare",
+    "mockupS4Range": "Jan 5 – 11",
+    "mockupS4Note": "16h to spare"
   },
   "Onboarding": {
     "title": "Set up Nokori",
@@ -347,5 +350,9 @@
     "modeRecommended": "Recommended",
     "modeSafeShort": "28h for any 7 days that touch a class day.",
     "modeStandardShort": "Up to 40h in weeks with vacation days."
+  },
+  "Scene": {
+    "pause": "Pause background animation",
+    "play": "Play background animation"
   }
 }
