@@ -79,7 +79,47 @@ describe("SignalBox", () => {
     const clear = wrap(
       <SignalBox stations={[600, 1680, 1590, 0].map((u, i) => station(i, u))} animate={false} />,
     );
-    expect(train(clear.container)).toBe("calc(100% - var(--train-w) - 2px)");
+    expect(train(clear.container)).toBe("calc(100% - var(--train-w) - 13px)");
+  });
+
+  it("shines the headlight only on a red signal", () => {
+    const beam = (c: HTMLElement) => c.querySelectorAll("path[fill='url(#beam)']").length;
+    const red = wrap(
+      <SignalBox stations={[600, 1681].map((u, i) => station(i, u))} animate={false} />,
+    );
+    expect(beam(red.container)).toBe(1);
+    red.unmount();
+    const clear = wrap(
+      <SignalBox stations={[600, 1680].map((u, i) => station(i, u))} animate={false} />,
+    );
+    expect(beam(clear.container)).toBe(0);
+  });
+
+  it("labels each signal with its 7 days and starts the track at today", () => {
+    wrap(<SignalBox stations={[600, 1590].map((u, i) => station(i, u))} animate={false} />);
+    expect(screen.getByText(/^Dec 19\s–\s25$/)).toBeInTheDocument();
+    expect(screen.getByText(/^Dec 26\s–\sJan 1$/)).toBeInTheDocument();
+    expect(screen.getByText("Today")).toBeInTheDocument();
+  });
+
+  it("names the day, not the week, when a vacation day's cap is the problem", () => {
+    const day: OutlookDay = {
+      ...station(0, 600),
+      binding: {
+        rule: "vacation_daily_cap",
+        date: "2026-12-22",
+        capMinutes: 480,
+        usedMinutes: 481,
+        remainingMinutes: -1,
+        bufferLeftMinutes: -91,
+        status: "over",
+      },
+    };
+    wrap(<SignalBox stations={[day]} animate={false} />);
+    expect(screen.getByText("Tue, Dec 22")).toBeInTheDocument();
+    expect(screen.getByRole("link")).toHaveAccessibleName(
+      /Tue, Dec 22 is over the 8h daily limit by 1m/,
+    );
   });
 });
 
@@ -125,13 +165,13 @@ describe("WeekDial", () => {
     endsNextDay: false,
   } as Shift;
 
-  it("links each of the 7 days and shows the 7 days' total from the API", () => {
+  it("links each of the 7 days and shows the hours booked from the API", () => {
     wrap(
       <WeekDial
         days={days}
         shifts={[shift]}
         jobs={[job]}
-        meter={meter(1410)}
+        booked={1410}
         timeZone="Asia/Tokyo"
         animate={false}
       />,
@@ -140,8 +180,23 @@ describe("WeekDial", () => {
     expect(within(list).getAllByRole("link")).toHaveLength(7);
     expect(within(list).getAllByRole("link")[0]).toHaveTextContent(/Today\s*5h/);
     expect(screen.getByText("23h 30m")).toBeVisible();
-    expect(screen.getByText("of 28h, next 7 days")).toBeVisible();
-    expect(screen.getByText("4h 30m to spare")).toBeVisible();
+    expect(screen.getByText("booked, next 7 days")).toBeVisible();
+    expect(screen.getByText("1 shift")).toBeVisible();
+  });
+
+  it("never claims room to spare: the board's Room today owns that", () => {
+    wrap(
+      <WeekDial
+        days={days}
+        shifts={[]}
+        jobs={[job]}
+        booked={0}
+        timeZone="Asia/Tokyo"
+        animate={false}
+      />,
+    );
+    expect(screen.getByText("No shifts")).toBeVisible();
+    expect(screen.queryByText(/spare|left|over/)).toBeNull();
   });
 
   it("draws one arc per shift and hides the drawing from assistive technology", () => {
@@ -150,7 +205,7 @@ describe("WeekDial", () => {
         days={days}
         shifts={[shift]}
         jobs={[job]}
-        meter={meter(1681)}
+        booked={1681}
         timeZone="Asia/Tokyo"
         animate={false}
       />,
@@ -158,6 +213,5 @@ describe("WeekDial", () => {
     const svg = container.querySelector("svg")!;
     expect(svg).toHaveAttribute("aria-hidden", "true");
     expect(svg.querySelectorAll("path[stroke='#0F766E']")).toHaveLength(1);
-    expect(screen.getByText("1m over")).toBeVisible();
   });
 });

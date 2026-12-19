@@ -38,7 +38,7 @@ function Tile({
   const glyph = flip ? flip[0] : ch;
   return (
     <span
-      className={`relative grid h-[46px] w-[34px] place-items-center overflow-hidden rounded-[8px] bg-[linear-gradient(#262b30_0_50%,#1d2125_50%_100%)] text-[28px] font-extrabold tabular-nums shadow-[0_3px_0_rgb(0_0_0/0.7),inset_0_1px_0_rgb(255_255_255/0.07)] [perspective:240px] ${tone}`}
+      className={`relative grid h-[58px] w-[42px] place-items-center overflow-hidden rounded-[9px] bg-[linear-gradient(#272c31_0_50%,#1e2226_50%_100%)] text-[36px] font-extrabold tabular-nums shadow-[0_3px_0_rgb(0_0_0/0.7),inset_0_1px_0_rgb(255_255_255/0.07)] [perspective:240px] ${tone}`}
     >
       <span
         key={flip ? `f${flip[1]}` : "landed"}
@@ -71,9 +71,9 @@ export function Flap({
         /\d/.test(ch) ? (
           <Tile key={i} ch={ch} index={i} animate={animate} tone={tone} />
         ) : ch === " " ? (
-          <span key={i} className="w-1.5" />
+          <span key={i} className="w-2.5" />
         ) : (
-          <span key={i} className={`mr-0.5 mb-1 ml-px text-lg font-extrabold ${tone}`}>
+          <span key={i} className={`mb-1 ml-1 text-xl font-bold ${tone}`}>
             {ch}
           </span>
         ),

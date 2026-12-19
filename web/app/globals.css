@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* `dark:` follows the theme on <html>, not only the device (SPEC §9.1). */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 /*
  * Figtree (SIL Open Font License, public/fonts/Figtree-OFL.txt), self-hosted
  * so it works under the CSP's font-src 'self'. Japanese falls back to the
@@ -63,49 +66,51 @@
   --shadow: 0 1px 2px rgb(21 25 28 / 0.04), 0 12px 32px -12px rgb(21 25 28 / 0.12);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --background: #0d0f11;
-    --card: #16191c;
-    --surface: #1e2226;
-    --border: #282d31;
-    --rule: #202428;
-    --foreground: #eef1f2;
-    --muted: #9ba5ab;
-    --accent: #2bb3a0;
-    --accent-strong: #6fd6c6;
-    --accent-foreground: #04201b;
-    --accent-soft: #13302b;
-    --bar: #5f6a71;
-    --highlight: #3d321c;
-    --caution-mark: #f0b43c;
-    --caution: #f0c064;
-    --caution-soft: #2c2416;
-    --over: #ff6f63;
-    --over-soft: #3a1b19;
-    --vacation: #1a2333;
-    --vacation-ink: #b3c5e8;
-    --brand: #eef1f2;
-    --brand-ink: #0d0f11;
-    --sky-night: #182032;
-    --sky-dawn: #3a2b2c;
-    --sky-day: #232a31;
-    --sky-dusk: #372a30;
-    --sky-edge: rgb(255 255 255 / 0.05);
-    --job-a: #35c2ad;
-    --job-b: #ff7a4d;
-    --job-c: #7d8fff;
-    --board-fill: #35c2ad;
-    --over-foreground: #1c0604;
-    --board: #1b1f23;
-    --board-ink: #ffffff;
-    --board-muted: #a3abb1;
-    --board-chip: #2b3035;
-    --board-over: #ff6b5e;
-    --board-caution: #f6c45a;
-    --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 16px 40px -16px rgb(0 0 0 / 0.5);
-  }
+/*
+ * Dark theme. data-theme is set before the first paint from the device
+ * setting or the choice in Settings (lib/theme.ts, THEME_BOOT_SCRIPT).
+ */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #0d0f11;
+  --card: #16191c;
+  --surface: #1e2226;
+  --border: #282d31;
+  --rule: #202428;
+  --foreground: #eef1f2;
+  --muted: #9ba5ab;
+  --accent: #2bb3a0;
+  --accent-strong: #6fd6c6;
+  --accent-foreground: #04201b;
+  --accent-soft: #13302b;
+  --bar: #5f6a71;
+  --highlight: #3d321c;
+  --caution-mark: #f0b43c;
+  --caution: #f0c064;
+  --caution-soft: #2c2416;
+  --over: #ff6f63;
+  --over-soft: #3a1b19;
+  --vacation: #1a2333;
+  --vacation-ink: #b3c5e8;
+  --brand: #eef1f2;
+  --brand-ink: #0d0f11;
+  --sky-night: #182032;
+  --sky-dawn: #3a2b2c;
+  --sky-day: #232a31;
+  --sky-dusk: #372a30;
+  --sky-edge: rgb(255 255 255 / 0.05);
+  --job-a: #35c2ad;
+  --job-b: #ff7a4d;
+  --job-c: #7d8fff;
+  --board-fill: #35c2ad;
+  --over-foreground: #1c0604;
+  --board: #1b1f23;
+  --board-ink: #ffffff;
+  --board-muted: #a3abb1;
+  --board-chip: #2b3035;
+  --board-over: #ff6b5e;
+  --board-caution: #f6c45a;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 16px 40px -16px rgb(0 0 0 / 0.5);
 }
 
 @theme inline {

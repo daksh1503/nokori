@@ -12,8 +12,9 @@ import { buttonClass } from "@/components/ui/button";
 import { EmptyState, ErrorState, Loading, Skeleton } from "@/components/ui/states";
 import { WeekDial } from "@/components/week-dial";
 import { Link } from "@/i18n/navigation";
-import type { DashboardStatus, Job, OutlookDay, Shift, Window } from "@/lib/api";
+import type { DashboardStatus, HoursLeft, Job, OutlookDay, Shift, Window } from "@/lib/api";
 import { addDays, weekday } from "@/lib/dates";
+import { splitMinutes } from "@/lib/duration";
 import { useFormat } from "@/lib/format";
 import { stationMeter, stations as pickStations } from "@/lib/line";
 import { useQuery } from "@/lib/query";
@@ -23,9 +24,10 @@ import { shiftsKey } from "@/lib/shifts";
 const quiet = "border-t border-border pt-5";
 
 /**
- * Home answers "Is next month OK?" first (SPEC §12.3), in the train-line
- * style (SPEC §9.1): a departure board with the answer and the weeks to fix,
- * the 4 weeks as stations, then this week's route and the next 7 days.
+ * Home answers "Is next month OK?" first (SPEC §9.2), in the train-line
+ * style (SPEC §9.1): a full-width departure board with the answer, the room
+ * left today and the 4 weeks as signals, then this week's route beside the
+ * next 7 days.
  */
 export function Dashboard() {
   const t = useTranslations("Dashboard");
@@ -65,8 +67,9 @@ export function Dashboard() {
         <Loading>
           <Skeleton className="mb-3 h-10 w-3/4 rounded-xl" />
           <Skeleton className="mb-8 h-5 w-1/2 rounded-lg" />
-          <div className="grid gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-            <Skeleton className="h-[380px] rounded-2xl" />
+          <Skeleton className="mb-8 h-[460px] rounded-3xl" />
+          <div className="grid gap-8 lg:grid-cols-2">
+            <Skeleton className="h-[380px] rounded-3xl" />
             <Skeleton className="h-[380px] rounded-2xl" />
           </div>
         </Loading>
@@ -82,34 +85,32 @@ export function Dashboard() {
   return (
     <>
       {dateLine}
-      <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1.5fr)_minmax(300px,1fr)]">
-        <div className="grid gap-8">
-          <Board status={s} line={line} firstOver={firstOver} intro={intro} />
-          {user.permitStatus === "none" ? (
-            <p
-              role="alert"
-              className="flex gap-3 rounded-2xl border border-caution/30 bg-caution-soft p-4 text-sm"
-            >
-              <AlertTriangle className="size-5 shrink-0 text-caution" aria-hidden="true" />
-              {t("noPermit")}
-            </p>
-          ) : null}
-          {activeJobs.length === 0 ? (
-            <EmptyState
-              icon={<Briefcase className="size-6" />}
-              title={t("noJobsTitle")}
-              body={t("noJobsBody")}
-              action={
-                <Link href="/settings#jobs" className={buttonClass()}>
-                  <Plus className="size-4" aria-hidden="true" />
-                  {t("noJobsAction")}
-                </Link>
-              }
-            />
-          ) : null}
-          {s.mode === "standard" && hasVacation ? <StandardBars window={s.currentWindow} /> : null}
-        </div>
-        <div className="grid gap-8">
+      <div className="@container grid gap-8">
+        <Board status={s} line={line} firstOver={firstOver} intro={intro} />
+        {user.permitStatus === "none" ? (
+          <p
+            role="alert"
+            className="flex gap-3 rounded-2xl border border-caution/30 bg-caution-soft p-4 text-sm"
+          >
+            <AlertTriangle className="size-5 shrink-0 text-caution" aria-hidden="true" />
+            {t("noPermit")}
+          </p>
+        ) : null}
+        {activeJobs.length === 0 ? (
+          <EmptyState
+            icon={<Briefcase className="size-6" />}
+            title={t("noJobsTitle")}
+            body={t("noJobsBody")}
+            action={
+              <Link href="/settings#jobs" className={buttonClass()}>
+                <Plus className="size-4" aria-hidden="true" />
+                {t("noJobsAction")}
+              </Link>
+            }
+          />
+        ) : null}
+        {s.mode === "standard" && hasVacation ? <StandardBars window={s.currentWindow} /> : null}
+        <div className="grid items-start gap-8 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] @3xl:gap-10">
           <section
             aria-labelledby="route"
             className="rounded-3xl border border-border bg-card px-3 py-5 sm:p-6"
@@ -122,7 +123,7 @@ export function Dashboard() {
               days={s.next7}
               shifts={shifts.data}
               jobs={jobs.data}
-              meter={s.outlook[6]?.window ?? null}
+              booked={s.outlook[6]?.window.usedMinutes ?? null}
               timeZone={user.timezone}
               animate={intro}
             />
@@ -134,11 +135,18 @@ export function Dashboard() {
   );
 }
 
+const LINE_COLOR = {
+  over: "var(--board-over)",
+  caution: "var(--board-caution)",
+  ok: "var(--board-fill)",
+} as const;
+
 /**
  * The departure board: the page's headline (is the next month OK?), one line
- * of evidence, how much room there is right now on a split-flap display, then
- * the 4 weeks as railway signals with a train that stops at the first red
- * one. Counts, totals and statuses come from the API (the rules engine).
+ * of evidence that names the week, "Room today" on a split-flap display with
+ * the limit it counts against, then the 4 weeks as railway signals with a
+ * train that stops at the first red one. Counts, totals and statuses come
+ * from the API (the rules engine); nothing here adds up hours.
  */
 function Board({
   status,
@@ -156,20 +164,32 @@ function Board({
   const over = status.alerts.filter((a) => a.status === "over").length;
   const tight = status.alerts.length - over;
   const busy = status.busiest;
-  const now = status.today.binding;
 
   let title: string;
   let sub: string;
-  const first = status.alerts.find((a) => a.status === "over");
-  if (over > 0 && first) {
+  const firstAlert = status.alerts.find((a) => a.status === "over");
+  const firstTight = status.alerts.find((a) => a.status === "caution");
+  if (over > 0 && firstAlert) {
     title = t("answerOver", { count: over });
     sub = t("answerSubFix", {
-      range: f.range(first.worstWindowStart, addDays(first.worstWindowStart, 6)),
-      time: f.duration(first.worst.remainingMinutes),
+      range: f.range(firstAlert.worstWindowStart, addDays(firstAlert.worstWindowStart, 6)),
+      time: f.duration(firstAlert.worst.remainingMinutes),
     });
-  } else if (tight > 0) {
+  } else if (tight > 0 && firstTight) {
+    const w = firstTight.worst;
     title = t("answerCaution", { count: tight });
-    sub = t("answerSubCaution");
+    const where =
+      w.rule === "vacation_daily_cap" && w.date
+        ? f.date(w.date, "weekday")
+        : f.range(firstTight.worstWindowStart, addDays(firstTight.worstWindowStart, 6));
+    sub =
+      w.remainingMinutes === 0
+        ? t("answerSubAtLimit", { where, cap: f.duration(w.capMinutes) })
+        : t("answerSubCaution", {
+            where,
+            time: f.duration(w.remainingMinutes),
+            cap: f.duration(w.capMinutes),
+          });
   } else if (busy.totalMinutes === 0) {
     title = t("answerEmpty");
     sub = t("answerSubEmpty");
@@ -182,69 +202,53 @@ function Board({
   }
 
   const statuses = line.map((d) => stationMeter(d).status);
-  const glow = statuses.includes("over")
-    ? "var(--board-over)"
+  const worst = statuses.includes("over")
+    ? "over"
     : statuses.includes("caution")
-      ? "var(--board-caution)"
-      : "var(--board-fill)";
-  const nowOver = now.remainingMinutes < 0;
-  const nowTime = f.duration(Math.abs(now.remainingMinutes));
+      ? "caution"
+      : "ok";
 
   return (
     <section
       aria-labelledby="board-title"
-      className="relative isolate overflow-hidden rounded-3xl bg-board p-6 text-board-ink sm:p-8"
+      className="@container relative isolate overflow-hidden rounded-3xl bg-board p-6 text-board-ink sm:p-8"
     >
-      {/* The light of the signals on the night sky. */}
+      {/* The line colour: the worst signal on the board. */}
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute -top-40 -right-32 -z-10 size-[420px] rounded-full ${
-          intro ? "animate-[glow-in_1800ms_ease-out_both]" : ""
-        }`}
-        style={{
-          background: `radial-gradient(closest-side, color-mix(in srgb, ${glow} 12%, transparent), transparent)`,
-        }}
+        className="absolute inset-x-0 top-0 h-1"
+        style={{ background: LINE_COLOR[worst] }}
       />
-      <p className="text-sm text-board-muted">
-        {t("boardLabel")}
-        {" · "}
-        <Link href="/settings#limits" className="underline-offset-4 hover:underline">
-          {status.mode === "standard" ? t("modeStandard") : t("modeSafe")}
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <p className="text-sm text-board-muted">{t("boardLabel")}</p>
+        <Link
+          href="/settings#limits"
+          className="-mr-2 inline-flex min-h-11 items-center rounded-full px-2 text-sm font-semibold text-board-ink"
+        >
+          <span className="rounded-full border border-white/15 px-3 py-1 transition-colors duration-150 hover:bg-white/[0.06]">
+            {status.mode === "standard" ? t("modeStandard") : t("modeSafe")}
+          </span>
         </Link>
-      </p>
-      <h1
-        id="board-title"
-        className="mt-2 text-[1.9rem] leading-[1.08] font-extrabold tracking-[-0.025em] text-balance sm:text-[2.6rem]"
-      >
-        {title}
-      </h1>
-      <p className="mt-3 max-w-2xl text-board-muted">{sub}</p>
+      </div>
 
-      <p className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm font-semibold text-board-muted">
-        <span aria-hidden="true" className="contents">
-          {t.rich(nowOver ? "nowFlapOver" : "nowFlap", {
-            time: nowTime,
-            flap: () => (
-              <Flap
-                text={nowTime}
-                animate={intro}
-                tone={nowOver ? "text-board-over" : "text-board-ink"}
-              />
-            ),
-          })}
-        </span>
-        <span className="sr-only">
-          {nowOver ? t("nowChipOver", { time: nowTime }) : t("nowChip", { time: nowTime })}
-        </span>
-      </p>
+      <div className="mt-2 grid gap-6 @3xl:grid-cols-[minmax(0,1fr)_auto] @3xl:items-start @3xl:gap-10">
+        <div>
+          <h1
+            id="board-title"
+            className="text-[1.9rem] leading-[1.08] font-extrabold tracking-[-0.025em] text-balance sm:text-[2.5rem]"
+          >
+            {title}
+          </h1>
+          <p className="mt-3 max-w-xl text-pretty text-board-muted">{sub}</p>
+        </div>
+        <RoomToday now={status.today} intro={intro} />
+      </div>
 
       <div className="mt-8 border-t border-white/[0.08] pt-6">
         <h2 id="line" className="font-bold">
           {t("lineTitle")}
         </h2>
-        <p className="mt-0.5 text-sm text-board-muted">
-          {t("lineHint", { cap: f.duration(now.capMinutes) })}
-        </p>
+        <p className="mt-0.5 text-sm text-board-muted">{t("lineHint")}</p>
         <div className="-mx-3 mt-3 sm:mx-0">
           <SignalBox stations={line} animate={intro} />
         </div>
@@ -265,6 +269,53 @@ function Board({
         ) : null}
       </div>
     </section>
+  );
+}
+
+/**
+ * How much more you can work today without breaking any limit (SPEC §2.2:
+ * the smallest room across every limit today counts towards), on flaps,
+ * with the limit and the dates it comes from named underneath.
+ */
+function RoomToday({ now, intro }: { now: HoursLeft; intro: boolean }) {
+  const t = useTranslations("Dashboard");
+  const f = useFormat();
+  const m = now.binding;
+  const isOver = m.remainingMinutes < 0;
+  const left = Math.abs(m.remainingMinutes);
+  const { h, m: mins } = splitMinutes(left);
+  const where =
+    m.rule === "vacation_daily_cap" && m.date
+      ? t("nowDay", { date: f.date(m.date, "weekday") })
+      : t("nowWindow", { range: f.rangeShort(now.windowStart, now.windowEnd) });
+  const rule = f.meterRule(m);
+  const time = f.duration(left);
+  const tone = isOver
+    ? "text-board-over"
+    : m.status === "caution"
+      ? "text-board-caution"
+      : "text-board-ink";
+  return (
+    <div className="rounded-2xl bg-black/35 p-4 ring-1 ring-white/[0.07] sm:p-5 @3xl:min-w-[268px]">
+      <div aria-hidden="true">
+        <p className="text-sm font-semibold text-board-muted">
+          {isOver ? t("nowLabelOver") : t("nowLabel")}
+        </p>
+        <div className="mt-2.5">
+          <Flap
+            text={t("flapTime", { h, m: String(mins).padStart(2, "0") })}
+            animate={intro}
+            tone={tone}
+          />
+        </div>
+        <p className="mt-3 text-sm leading-snug text-board-muted">
+          {rule}
+          <br />
+          {where}
+        </p>
+      </div>
+      <p className="sr-only">{t(isOver ? "nowChipOver" : "nowChip", { time, rule, where })}</p>
+    </div>
   );
 }
 

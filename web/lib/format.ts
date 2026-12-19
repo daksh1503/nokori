@@ -42,9 +42,32 @@ export function useFormat() {
         ? f.formatRange(parseDate(from), parseDate(to))
         : tCommon("dateRange", { from: date(from), to: date(to) });
     };
+    /**
+     * Like `range` but never with years: "Dec 26 – Jan 1", for tight labels.
+     * Each year goes with the separator of its own half of the range.
+     */
+    const rangeShort = (from: DateString, to: DateString) => {
+      const f = new Intl.DateTimeFormat(locale, { ...dateOpts.short, timeZone: "UTC" });
+      if (!f.formatRangeToParts) return range(from, to);
+      const parts = f.formatRangeToParts(parseDate(from), parseDate(to));
+      const drop = new Set<number>();
+      parts.forEach((p, i) => {
+        if (p.type !== "year") return;
+        drop.add(i);
+        const before = parts[i - 1];
+        const after = parts[i + 1];
+        if (before?.type === "literal" && before.source === p.source) drop.add(i - 1);
+        else if (after?.type === "literal" && after.source === p.source) drop.add(i + 1);
+      });
+      return parts
+        .filter((_, i) => !drop.has(i))
+        .map((p) => p.value)
+        .join("")
+        .trim();
+    };
     const rule = (r: Rule, capMinutes: number) => tRules(r, { cap: duration(capMinutes) });
     const meterRule = (m: Pick<Meter, "rule" | "capMinutes">) => rule(m.rule, m.capMinutes);
     const yen = (n: number) => new Intl.NumberFormat(locale).format(n);
-    return { duration, date, range, rule, meterRule, yen, locale };
+    return { duration, date, range, rangeShort, rule, meterRule, yen, locale };
   }, [locale, tDur, tRules, tCommon]);
 }

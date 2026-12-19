@@ -4,29 +4,23 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { Link } from "@/i18n/navigation";
-import type { DayStatus, Job, Meter, Shift } from "@/lib/api";
+import type { DayStatus, Job, Shift } from "@/lib/api";
 import { arcLength, arcPath, hourOf, polar, shiftSpans, WEEK_HOURS } from "@/lib/dial";
 import { useFormat } from "@/lib/format";
 
 /*
  * This week as a clock face (SPEC §9.2): the next 7 days around a dial,
  * today starting at the top, every shift an arc at its real time in its
- * job's colour, a dot at the current time, and in the middle the 7 days'
- * total against the limit as the rules engine reported it. The drawing is
+ * job's colour, a dot at the current time, and in the middle the hours
+ * booked in those 7 days (from the rules engine) and how many shifts that
+ * is. It never says "to spare": room depends on windows that reach back into
+ * past days, which "Room today" on the board covers. The drawing is
  * aria-hidden; the day links around it and the list below carry the facts.
  */
 
 const C = 160; // centre of the 320 × 320 drawing
 const R = 100; // the ring of shifts
-const W = 18; // its width
-const M = 70; // the inner meter ring
-const MC = 2 * Math.PI * M;
-
-const TONE = {
-  ok: "var(--accent)",
-  caution: "var(--caution-mark)",
-  over: "var(--over)",
-} as const;
+const W = 20; // its width
 
 function hourNow(timeZone: string): number {
   const t = new Intl.DateTimeFormat("en-GB", {
@@ -42,15 +36,15 @@ export function WeekDial({
   days,
   shifts,
   jobs,
-  meter,
+  booked,
   timeZone,
   animate,
 }: {
   days: DayStatus[];
   shifts?: Shift[];
   jobs: Job[];
-  /** The 7-day window starting today, from the API. */
-  meter: Meter | null;
+  /** Minutes booked in the 7 days starting today, from the API (`outlook[6].window`). */
+  booked: number | null;
   timeZone: string;
   animate: boolean;
 }) {
@@ -63,16 +57,6 @@ export function WeekDial({
 
   const spans = shiftSpans(shifts ?? [], from);
   const color = (id: string) => jobs.find((j) => j.id === id)?.color ?? "var(--muted)";
-  const used = meter ? Math.min(1, Math.max(0, meter.usedMinutes / meter.capMinutes)) : 0;
-  const buffer = meter ? meter.remainingMinutes - meter.bufferLeftMinutes : 0;
-  const bufferAt = meter && meter.capMinutes > 0 ? 1 - buffer / meter.capMinutes : null;
-  const note = !meter
-    ? ""
-    : meter.status === "over"
-      ? t("lineOver", { time: f.duration(-meter.remainingMinutes) })
-      : meter.status === "caution"
-        ? t("dialCaution", { time: f.duration(meter.remainingMinutes) })
-        : t("lineSpare", { time: f.duration(meter.remainingMinutes) });
   const draw = animate ? "animate-[dial-draw_900ms_cubic-bezier(0.23,1,0.32,1)_both]" : "";
 
   return (
@@ -80,6 +64,7 @@ export function WeekDial({
       <svg viewBox="0 0 320 320" className="absolute inset-0 size-full" aria-hidden="true">
         {/* Track, and the part of today that has passed. */}
         <circle cx={C} cy={C} r={R} fill="none" stroke="var(--surface)" strokeWidth={W} />
+        <circle cx={C} cy={C} r={R - W / 2 - 14} fill="var(--surface)" opacity="0.45" />
         <path d={arcPath(C, C, R, 0, now)} fill="none" stroke="var(--rule)" strokeWidth={W} />
 
         {/* Shifts at their real times. */}
@@ -99,7 +84,6 @@ export function WeekDial({
                   strokeDasharray: len,
                   ["--len" as string]: `${len}`,
                   animationDelay: `${200 + (s.start / WEEK_HOURS) * 700}ms`,
-                  filter: `drop-shadow(0 0 5px color-mix(in srgb, ${c} 45%, transparent))`,
                 }}
               />
             );
@@ -138,39 +122,6 @@ export function WeekDial({
           }),
         )}
 
-        {/* The 7 days against the limit. */}
-        <circle cx={C} cy={C} r={M} fill="none" stroke="var(--surface)" strokeWidth="9" />
-        {meter && used > 0 ? (
-          <circle
-            cx={C}
-            cy={C}
-            r={M}
-            fill="none"
-            stroke={TONE[meter.status]}
-            strokeWidth="9"
-            strokeLinecap="round"
-            transform={`rotate(-90 ${C} ${C})`}
-            className={draw}
-            style={{
-              strokeDasharray: `${MC * used} ${MC}`,
-              ["--len" as string]: `${MC * used}`,
-              animationDelay: "350ms",
-            }}
-          />
-        ) : null}
-        {bufferAt !== null && bufferAt > 0 && bufferAt < 1 ? (
-          <line
-            x1={C}
-            y1={C - M - 8}
-            x2={C}
-            y2={C - M + 8}
-            stroke="var(--caution-mark)"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            transform={`rotate(${bufferAt * 360} ${C} ${C})`}
-          />
-        ) : null}
-
         {/* Now. */}
         <g
           className={
@@ -192,27 +143,19 @@ export function WeekDial({
         </g>
       </svg>
 
-      {/* The total in the middle. */}
-      {meter ? (
+      {/* What the week holds, in the middle. */}
+      {booked !== null ? (
         <div className="absolute inset-0 grid place-items-center">
-          <p className="max-w-[38%] text-center leading-tight">
-            <span className="block text-[26px] font-extrabold tracking-tight tabular-nums">
-              {f.duration(meter.usedMinutes)}
+          <p className="max-w-[40%] text-center leading-tight">
+            <span className="block text-[30px] font-extrabold tracking-tight tabular-nums">
+              {f.duration(booked)}
             </span>
-            <span className="block text-xs text-muted">
-              {t("dialOf", { cap: f.duration(meter.capMinutes) })}
-            </span>
-            <span
-              className={`mt-1 block text-xs font-semibold ${
-                meter.status === "over"
-                  ? "text-over"
-                  : meter.status === "caution"
-                    ? "text-caution"
-                    : "text-accent-strong"
-              }`}
-            >
-              {note}
-            </span>
+            <span className="mt-0.5 block text-xs text-muted">{t("dialBooked")}</span>
+            {shifts ? (
+              <span className="mt-1.5 block text-xs font-semibold text-foreground">
+                {t("dialShifts", { count: spans.length })}
+              </span>
+            ) : null}
           </p>
         </div>
       ) : null}
@@ -225,7 +168,7 @@ export function WeekDial({
             <li
               key={d.date}
               className="absolute -translate-x-1/2 -translate-y-1/2"
-              style={{ left: `${50 + 41.5 * Math.cos(a)}%`, top: `${50 + 41.5 * Math.sin(a)}%` }}
+              style={{ left: `${50 + 43 * Math.cos(a)}%`, top: `${50 + 43 * Math.sin(a)}%` }}
             >
               <Link
                 href={{ pathname: "/calendar", query: { date: d.date, view: "week" } }}

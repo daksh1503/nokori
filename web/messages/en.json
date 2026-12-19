@@ -155,7 +155,7 @@
     "answerOver": "{count, plural, one {1 week goes over the limit.} other {# weeks go over the limit.}}",
     "answerSubFix": "{range} is {time} over. Move or drop a shift that week, then tell your manager.",
     "answerCaution": "{count, plural, one {1 week is close to the limit.} other {# weeks are close to the limit.}}",
-    "answerSubCaution": "Still legal, but a shift that runs late could push it over.",
+    "answerSubCaution": "{where} has {time} left before the {cap} limit. A shift that runs late could push it over.",
     "answerEmpty": "No shifts planned in the next 4 weeks.",
     "answerSubEmpty": "Add your shifts to see whether the coming weeks fit under the limit.",
     "dayUsed": "{used} of {cap}",
@@ -168,24 +168,29 @@
     "weekOvernight": "From the night shift before",
     "boardLabel": "Next 4 weeks",
     "lineTitle": "Your 4 weeks",
-    "lineHint": "Each signal is the tightest 7 days of that week; the limit is {cap}. Select one to open it.",
+    "lineHint": "Each signal is the tightest 7 days in that week. Select one to open it in the calendar.",
     "lineOver": "{time} over",
     "lineAtLimit": "Exactly at the limit, inside your buffer",
     "lineSpare": "{time} to spare",
     "fixButton": "Fix {range}",
     "routeTitle": "This week's route",
     "routeFree": "–",
-    "nowChip": "Right now: {time} left",
-    "nowChipOver": "Right now: {time} over",
+    "nowChip": "Room today: {time}. {rule}. {where}.",
+    "nowChipOver": "Over the limit today by {time}. {rule}. {where}.",
     "routeDayDetail": "{date}, {status}",
     "signalOk": "Clear",
     "signalCaution": "Tight",
     "signalOver": "Over",
-    "nowFlap": "Right now <flap>{time}</flap> left",
-    "nowFlapOver": "Right now <flap>{time}</flap> over",
     "routeHint": "Today starts at the top. Each arc is a shift at its real time.",
-    "dialOf": "of {cap}, next 7 days",
-    "dialCaution": "{time} left, inside your buffer"
+    "answerSubAtLimit": "{where} is exactly at the {cap} limit. One more minute would put it over.",
+    "nowLabel": "Room today",
+    "nowLabelOver": "Over the limit today",
+    "flapTime": "{h}h {m}m",
+    "nowWindow": "Tightest 7 days: {range}",
+    "nowDay": "On {date}",
+    "trackToday": "Today",
+    "dialBooked": "booked, next 7 days",
+    "dialShifts": "{count, plural, =0 {No shifts} one {# shift} other {# shifts}}"
   },
   "Calendar": {
     "title": "Calendar",
@@ -275,6 +280,8 @@
   "Settings": {
     "title": "Settings",
     "profileTitle": "Profile",
+    "appearanceTitle": "Appearance",
+    "themeHint": "Match device follows your phone or computer. Saved on this device only.",
     "displayName": "Display name",
     "email": "Email",
     "demoAccount": "Demo account",
@@ -364,5 +371,11 @@
   "Scene": {
     "pause": "Pause background animation",
     "play": "Play background animation"
+  },
+  "Theme": {
+    "label": "Theme",
+    "system": "Match device",
+    "light": "Light",
+    "dark": "Dark"
   }
 }

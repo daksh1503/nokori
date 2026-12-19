@@ -14,6 +14,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 
 import { Logo } from "@/components/logo";
 import { SheetsProvider, useSheets } from "@/components/sheets";
+import { ThemeSwitch } from "@/components/theme-switch";
 import { Button } from "@/components/ui/button";
 import { ErrorState, Loading, Skeleton } from "@/components/ui/states";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
@@ -122,7 +123,7 @@ function Sidebar() {
   const sheets = useSheets();
   const user = useUser();
   return (
-    <aside className="sticky top-0 flex h-dvh w-72 flex-col gap-6 px-4 py-6">
+    <aside className="sticky top-0 flex h-dvh w-72 flex-col gap-6 overflow-y-auto px-4 py-6">
       <Link href="/home" className="rounded-lg px-2 text-accent-strong">
         <Logo />
       </Link>
@@ -156,6 +157,9 @@ function Sidebar() {
         ))}
       </nav>
       <div className="mt-auto grid gap-1 border-t border-border pt-4">
+        <div className="mb-2">
+          <ThemeSwitch compact />
+        </div>
         <p className="truncate px-3 text-sm font-medium">{user.displayName}</p>
         <SignOutButton className="justify-start text-muted" />
       </div>
@@ -252,12 +256,14 @@ function ShellInner({ children }: { children: ReactNode }) {
       >
         {t("skipToContent")}
       </a>
-      {user.isDemo ? <DemoBanner /> : null}
       <div className="flex min-h-dvh flex-1">
         <div className="hidden shrink-0 border-r border-border lg:block">
           <Sidebar />
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
+          {/* Inside the content column, so the full-height sidebar is never
+              pushed below the bottom of the screen. */}
+          {user.isDemo ? <DemoBanner /> : null}
           <MobileHeader />
           <main
             id="main"
