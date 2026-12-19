@@ -196,6 +196,7 @@
     "nextPeriod": "Next",
     "today": "Today",
     "legendVacation": "Vacation day",
+    "legendOk": "Week with room to spare",
     "legendOver": "Week over the limit",
     "legendCaution": "Week inside the buffer",
     "dayLabel": "{date}, {time} worked, {status}",

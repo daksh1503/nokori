@@ -82,6 +82,8 @@ test.describe("signed in with the demo", () => {
     await page.goto("/en/calendar/");
     await expect(page.getByRole("heading", { name: "Calendar" })).toBeVisible();
     await expect(page.getByRole("button", { name: /5h worked/ }).first()).toBeVisible();
+    // Weeks under the limit carry a teal line too, so a fixed week doesn't go blank.
+    await expect(page.getByText("Week with room to spare")).toBeVisible();
     await noHorizontalScroll(page);
     await page.getByText("Week", { exact: true }).click();
     await page

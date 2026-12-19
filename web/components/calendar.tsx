@@ -20,13 +20,16 @@ import { shiftsKey } from "@/lib/shifts";
 
 type View = "month" | "week";
 
+const strip = "relative border-border before:absolute before:inset-x-0 before:top-0";
+
 const dayRing: Record<DayStatus["status"], string> = {
-  // A line-colour strip along the top of the day, like a train line's colour.
-  // Inside the buffer is a dashed strip, over the limit a solid one: two shapes, not just two colours.
-  ok: "border-border",
-  caution:
-    "relative border-border before:absolute before:inset-x-0 before:top-0 before:h-1 before:bg-[repeating-linear-gradient(90deg,var(--caution-mark)_0_8px,transparent_8px_12px)]",
-  over: "relative border-border before:absolute before:inset-x-0 before:top-0 before:h-[5px] before:bg-over",
+  // A line-colour strip along the top of every day, like a train line's colour (SPEC §11),
+  // so a week that is fixed turns teal instead of going blank.
+  // Three shapes, not just three colours: thin solid while there is room,
+  // dashed inside the buffer, thick solid over the limit.
+  ok: `${strip} before:h-[3px] before:bg-accent`,
+  caution: `${strip} before:h-1 before:bg-[repeating-linear-gradient(90deg,var(--caution-mark)_0_8px,transparent_8px_12px)]`,
+  over: `${strip} before:h-[5px] before:bg-over`,
 };
 
 /** Outline for the days of the week being fixed. */
@@ -326,7 +329,7 @@ function WeekView({
           return (
             <li
               key={d}
-              className={`flex min-h-32 flex-col gap-2 rounded-2xl border p-3 ${dayRing[day?.status ?? "ok"]} ${fixing(d) ? fixRing : ""} ${
+              className={`flex min-h-32 flex-col gap-2 overflow-hidden rounded-2xl border p-3 ${dayRing[day?.status ?? "ok"]} ${fixing(d) ? fixRing : ""} ${
                 day?.kind === "vacation" ? "hatch bg-vacation" : "bg-card"
               }`}
             >
@@ -475,8 +478,8 @@ function Legend({ jobs, fixing }: { jobs: Job[]; fixing: boolean }) {
         {t("legendVacation")}
       </li>
       <li className="flex items-center gap-2">
-        <span className="h-1.5 w-5 rounded-full bg-over" aria-hidden="true" />
-        {t("legendOver")}
+        <span className="h-1 w-5 rounded-full bg-accent" aria-hidden="true" />
+        {t("legendOk")}
       </li>
       <li className="flex items-center gap-2">
         <span
@@ -484,6 +487,10 @@ function Legend({ jobs, fixing }: { jobs: Job[]; fixing: boolean }) {
           aria-hidden="true"
         />
         {t("legendCaution")}
+      </li>
+      <li className="flex items-center gap-2">
+        <span className="h-1.5 w-5 rounded-full bg-over" aria-hidden="true" />
+        {t("legendOver")}
       </li>
       {fixing ? (
         <li className="flex items-center gap-2">
