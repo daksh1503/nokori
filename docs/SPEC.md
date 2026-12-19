@@ -89,6 +89,8 @@ Given a proposed shift (date, start, end, break), return:
 - the **maximum length** of a shift on that date that keeps the full safety buffer (remaining ≥ buffer; a shift of exactly that length shows `caution`), and the absolute legal maximum (binary search over worked minutes using the engine, keeping the proposed start time and break),
 - how the shift changes the busiest window total ("what if" view).
 
+**Saving a shift that goes over is allowed, with a warning.** Students enter their upcoming shifts (often a whole month) to see whether everything stays under the limit. A shift that would push a window over is still saved, after a clear "Not safe" warning, and the dashboard, calendar and alerts then show the problem so the student can change the shift or ask their manager to remove it. Only overlapping shifts are refused (§2.1).
+
 ### 2.4 Pay checks (Japan labour rules)
 
 For each job store hourly wage, and optional transport allowance per shift. When reconciling a payslip for a pay period:
@@ -423,19 +425,22 @@ Middleware: request ID, structured logging (`slog`, JSON), CORS locked to the we
 
 ### 9.1 Design direction
 
-Calm, trustworthy, slightly playful. Clean light theme with a dark mode. One accent colour (deep teal) plus a warm warning orange and a clear red for "over". Rounded cards, generous spacing, large readable numbers. Mobile-first: most users are on phones. Each job gets a colour used consistently everywhere. No emoji in the UI; use lucide icons. WCAG AA contrast, keyboard accessible, touch targets ≥ 44px. Respect `prefers-reduced-motion`.
+Calm, trustworthy, slightly playful. Clean light theme with a dark mode. One accent colour (deep teal) plus a warm warning colour and a clear red for "over". **Tokyo train line** (chosen by the product owner, 2026-12-19, over a "washi notebook" alternative): crisp white (near-black in dark mode), the Figtree typeface (self-hosted, OFL), and status as line colours: teal while there is room, amber inside the safety buffer, red over the limit. Home opens with a dark departure board (the answer and a chip per week to fix), then the 4 weeks as stations on a line, then this week as a route whose stops are shifts in job colours. Calendar days carry a status strip along the top, like a line colour; jobs show as line badges (a coloured circle with the job's initial). Red is a line, a station or text, never a filled alarm box, except the one "Fix" action. Settings uses grouped rows (label left, value right), and the limit mode is two choice cards. Generous spacing, large readable numbers. Mobile-first: most users are on phones. Each job gets a colour used consistently everywhere. No emoji in the UI; use lucide icons. WCAG AA contrast, keyboard accessible, touch targets ≥ 44px. Respect `prefers-reduced-motion`.
+
+**Motion.** Expressive motion is reserved for first moments; nothing on Home moves after its entrance. *Landing:* the rule itself as a picture: each day a small sky from midnight (top) to midnight (bottom), shifts as glowing bands in their job colours, and a 7-day window that rolls forward one day at a time (sample shifts, under "The limit rolls forward every day"); it loops, so it has a 44px pause button whose choice is kept as the allowlisted UI preference `sceneMotion` (SPEC §14). *Home:* a one-time entrance on the first visit of a page load: the signal lamps power on one after another, the train drives in and brakes, the split-flap digits flip into place, and the week dial draws its shifts and sweeps its "now" dot round. Later visits and reduced motion show the finished picture straight away (and the landing ribbon stays still, with no pause button). All of it is drawn with CSS, SVG and React (no images, no animation library), and the pictures are `aria-hidden` with the same facts in words.
 
 ### 9.2 Pages
 
 1. **Landing** (`/`): headline "Know how many hours you have left.", short explanation of the 28-hour rule, a phone mockup of the dashboard, buttons "Try the demo" and "Sign in with Google", the disclaimer, and an install-app hint.
 2. **Onboarding** (first sign-in, 4 steps): permit status → add classes (photo of timetable, import, or skip) → add jobs (name, colour, wage) and their branches (name, colour, optional address) → add university vacation periods (with a link explaining why official dates matter). Skippable, editable later.
-3. **Home / Dashboard**:
-   - Big circular gauge: hours used vs cap for the tightest current 7-day window, with "Xh Ym left" in the centre, status colour, a label naming the binding limit, and a thin marker for the safety buffer. In Standard mode, when the window includes vacation days, show two bars under it: "Class-day hours: 20 / 28h" and "Total: 34 / 40h".
-   - "Busiest week" card: highest 7-day total in the next 4 weeks, its dates, and buffer left.
-   - "Next 7 days" strip showing planned shifts and projected status per day.
+3. **Home / Dashboard**: answers "Is next month OK?" first (product owner, 2026-12-19), then "How much can I work right now?".
+   - **Departure board** (leads the page, dark): a one-sentence answer ("All 4 weeks are under the limit." / "1 week goes over the limit."), one line of evidence (the first week over, or the busiest week when all are fine), "Right now Xh left" for the 7 days up to today on a split-flap display (digits on flaps), and a soft light in the colour of the worst signal.
+   - **Your 4 weeks** (inside the board): four railway signals on one track, one per block of 7 days of `GET /api/status` `outlook` (computed by the rules engine). Each signal is that block's most severe window (then least room left), so no window over the limit or inside the buffer is hidden. It is lit red at the top (over), amber in the middle (inside the buffer) or green at the bottom (clear), with the window's start date, its hours and the word "Over" / "Tight" / "Clear" under it; its link names the dates, "X of 28h" and "Xh to spare" / "inside your buffer" / "Xh over". It shows the 7-day cap unless a vacation day's 8h cap is the problem. A small train stops before the first red signal, or runs to the end of the line when there is none. Selecting a signal opens that window in the calendar. A "Fix <dates>" action follows when a week is over. In Standard mode, when the current window includes vacation days, show two bars below the board: "Class-day hours: 20 / 28h" and "Total: 34 / 40h".
+   - **This week's route**: the next 7 days as a clock face, today starting at the top and going clockwise; every shift is an arc at its real time in its job's colour (a night shift crosses the midnight line), a dot marks the current time, and each day around the dial links to it with its hours. In the middle: the 7 days starting today against the limit, as the rules engine reported them (`outlook[6].window`), with a ring, a buffer tick and "Xh to spare" / "inside your buffer" / "Xh over". Then "Next 7 days" as rows with shift times.
+   - **Fixing a week**: the calendar opens in month view with that window's 7 days outlined and a banner that follows its total as shifts change, then confirms "Fixed" (and reminds you to tell your manager) once it is back under the limit.
    - Quick actions: "Import shifts", "Add shift", "Can I take this shift?", "Got a shift offer?".
    - Pending check-ins card ("How did yesterday's shift go?").
-   - Alerts card for upcoming windows at caution/over.
+   - (Alerts appear as "Weeks to fix", above.)
 4. **Calendar** (`/calendar`): month and week views; shifts coloured by the user's colour key (toggle: colour by branch / job / status / custom) with a visible legend; each day shows total hours; days inside any over-limit window get a red outline; vacation periods shaded. Tap a day to add/edit shifts.
 5. **Rolling timeline** (`/timeline`): a bar chart with one bar per start date showing that 7-day window's total, a cap line (28h, stepping to 40h only for windows fully inside a vacation in Safe mode), and a dashed buffer line. Bars coloured by status. Crossover windows get a distinct pattern and a "crossover week" label, since that's where most violations happen. Tap a bar to see the 7 days and shifts that make it up.
 6. **Can I take this shift?** (sheet/modal from anywhere): date + time inputs, instant result card ("Safe" / "Over by 2h in the window Dec 20–26"), and "max safe length on this day: 3h 30m".
@@ -445,7 +450,7 @@ Calm, trustworthy, slightly playful. Clean light theme with a dark mode. One acc
 10. **Payslips** (`/payslips`): list per job and month; detail page shows extracted vs expected side by side and findings with friendly explanations and a "Help me ask about this" button that opens the pay issue message helper.
 11. **Earnings** (`/earnings`): month picker; bar chart of hours per week stacked by job; earnings per job; expected vs paid.
 12. **Weekly template** (`/template`): enter your usual weekly pattern per job; Nokori validates it instantly and can fill the calendar from it for a date range.
-13. **Settings**: profile, language, time zone (searchable list of IANA zones, default Asia/Tokyo), jobs, **Colours** (colour key editor with legend preview), **Calendar feeds** (create feeds, setup sheet with link + QR + per-app instructions, regenerate/delete), limits (Safe / Standard mode with a plain-English explanation of each and a "confirm with your university" note when switching to Standard, cap values, safety buffer), vacation periods, notifications (enable push, quiet hours), export data, delete account.
+13. **Settings**: profile, language, time zone (searchable list of IANA zones, default Asia/Tokyo), jobs, **Colours** (colour key editor with legend preview), **Calendar feeds** (create feeds, setup sheet with link + QR + per-app instructions, regenerate/delete), limits (Safe / Standard mode with a plain-English explanation of each and a "confirm with your university" note when switching to Standard, the legal caps shown **read-only** (28h, 40h, 8h: users cannot edit them in the UI), safety buffer), vacation periods, notifications (enable push, quiet hours), export data, delete account.
 
 ### 9.3 States
 
@@ -503,7 +508,7 @@ Every page needs loading skeletons, empty states with a helpful next action, and
 1. **Scaffold**: monorepo, docker-compose Postgres, Go server with `/healthz`, Next.js app with Tailwind and i18n, CI pipeline.
 2. **Rules engine**: `internal/rules` with all tests and the fuzz test. Nothing else depends on it yet.
 3. **Data + auth**: migrations, sqlc, Google sign-in, sessions, demo session, jobs/shifts/settings/vacations CRUD with authorization tests.
-4. **Core UI**: onboarding, dashboard gauge, calendar, add/edit shift, "Can I take this shift?" wired to the API.
+4. **Core UI**: onboarding, dashboard, calendar, add/edit shift, "Can I take this shift?" wired to the API.
 5. **AI shift import**: extractor interface, Gemini implementation, validation + retry, review UI, FakeExtractor, demo samples.
 6. **Payslips**: extraction, reconciliation logic with tests, payslip pages.
 7. **Earnings dashboard**: charts and summaries.

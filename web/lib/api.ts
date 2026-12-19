@@ -127,6 +127,126 @@ export type VacationInput = {
   endDate: DateString;
 };
 
+/** Severity of a limit, from the rules engine. */
+export type Status = "ok" | "caution" | "over";
+export type DayKind = "class" | "vacation";
+/** The limit a meter measures (stable API strings from internal/rules). */
+export type Rule =
+  | "class_window_cap"
+  | "vacation_window_cap"
+  | "standard_class_day_cap"
+  | "standard_total_cap"
+  | "vacation_daily_cap";
+
+/** One limit and how much of it is used. Negative remaining means over. */
+export type Meter = {
+  rule: Rule;
+  /** Only for vacation_daily_cap: the day it applies to. */
+  date?: DateString;
+  capMinutes: number;
+  usedMinutes: number;
+  remainingMinutes: number;
+  /** remaining − safety buffer; negative inside the buffer. */
+  bufferLeftMinutes: number;
+  status: Status;
+};
+
+export type Day = { date: DateString; kind: DayKind; minutes: number };
+/** A day with the worst status of any 7-day window containing it. */
+export type DayStatus = Day & { status: Status };
+
+export type Window = {
+  start: DateString;
+  end: DateString;
+  classMinutes: number;
+  totalMinutes: number;
+  isCrossover: boolean;
+  status: Status;
+  binding: Meter;
+  caps: Meter[];
+  days: Day[];
+};
+
+export type HoursLeft = {
+  date: DateString;
+  windowStart: DateString;
+  windowEnd: DateString;
+  binding: Meter;
+};
+
+/** A run of consecutive 7-day windows at caution or over, spanning from..to. */
+export type Alert = {
+  from: DateString;
+  to: DateString;
+  status: Exclude<Status, "ok">;
+  worst: Meter;
+  worstWindowStart: DateString;
+};
+
+/** One day of the 4-week outlook: the 7-day window ending on it, as the rules engine checked it. */
+export type OutlookDay = {
+  date: DateString;
+  kind: DayKind;
+  minutes: number;
+  windowStart: DateString;
+  /** The tightest 7-day cap (28h, 40h, or Standard mode's caps). */
+  window: Meter;
+  /** The tightest meter of all; can be a vacation day's 8h cap. */
+  binding: Meter;
+};
+
+export type DashboardStatus = {
+  date: DateString;
+  mode: LimitMode;
+  safetyBufferMinutes: number;
+  today: HoursLeft;
+  upcoming: HoursLeft;
+  currentWindow: Window;
+  busiest: Window;
+  next7: DayStatus[];
+  alerts: Alert[];
+  outlook: OutlookDay[];
+};
+
+export type ShiftIssue = {
+  rule: Rule;
+  windowStart?: DateString;
+  windowEnd?: DateString;
+  date?: DateString;
+  capMinutes: number;
+  usedMinutes: number;
+  remainingMinutes: number;
+  status: Exclude<Status, "ok">;
+  overByMinutes: number;
+  intoBufferMinutes: number;
+  /** The limit was already at this status before the shift. */
+  preExisting: boolean;
+};
+
+export type ShiftCheckInput = {
+  date: DateString;
+  start: TimeString;
+  end: TimeString;
+  breakMinutes?: number;
+  /** Leave one saved shift out, to check an edit of it. */
+  excludeShiftId?: string;
+};
+
+export type ShiftCheck = {
+  safe: boolean;
+  proposedMinutes: number;
+  /** Longest shift (same start and break) that keeps the full buffer. Recommend this. */
+  maxSafeMinutes: number;
+  /** Longest legal shift: no margin, shown as risky. */
+  legalMaxMinutes: number;
+  safetyBufferMinutes: number;
+  issues: ShiftIssue[];
+  busiestBefore: Window;
+  busiestAfter: Window;
+  /** Existing shifts at the same time: a shift like this can't be saved. */
+  overlaps: ShiftConflict[];
+};
+
 /** An existing shift that a new or edited shift would overlap. */
 export type ShiftConflict = {
   id: string;
@@ -269,6 +389,20 @@ export function createApiClient(opts: ApiClientOptions = {}) {
         (r) => r.vacation,
       ),
     deleteVacation: (id: string) => del(`/api/vacations/${enc(id)}`),
+
+    /** Dashboard status for a day (default: today in the user's time zone). */
+    status: (date?: DateString) =>
+      request<{ status: DashboardStatus }>(
+        date ? `/api/status?date=${enc(date)}` : "/api/status",
+      ).then((r) => r.status),
+    /** Per-day totals and window status, at most 62 days. */
+    calendar: (from: DateString, to: DateString) =>
+      request<{ days: DayStatus[] }>(`/api/calendar?from=${enc(from)}&to=${enc(to)}`).then(
+        (r) => r.days,
+      ),
+    /** "Can I take this shift?" Nothing is saved. */
+    checkShift: (input: ShiftCheckInput) =>
+      send<{ check: ShiftCheck }>("POST", "/api/check-shift", input).then((r) => r.check),
   };
 }
 

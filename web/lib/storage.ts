@@ -13,6 +13,8 @@ export const PREFERENCES = {
   calendarColourBy: ["branch", "job", "status", "custom"],
   /** The user dismissed the "Install app" prompt (SPEC §13). */
   installPromptDismissed: ["true"],
+  /** The user paused the decorative background animations. */
+  sceneMotion: ["paused"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type PreferenceKey = keyof typeof PREFERENCES;

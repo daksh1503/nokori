@@ -1,0 +1,138 @@
+"use client";
+
+import { Trash2 } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { TextField } from "@/components/ui/field";
+import { Sheet } from "@/components/ui/sheet";
+import { useToast } from "@/components/ui/toast";
+import { ApiError, type VacationPeriod } from "@/lib/api";
+import { useApi, useCache } from "@/lib/query";
+
+export function VacationSheet({
+  vacation,
+  open,
+  onClose,
+}: {
+  vacation?: VacationPeriod;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const t = useTranslations("Settings");
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={(o) => !o && onClose()}
+      title={vacation ? t("editVacation") : t("addVacation")}
+    >
+      {open ? (
+        <VacationForm key={vacation?.id ?? "new"} vacation={vacation} onDone={onClose} />
+      ) : null}
+    </Sheet>
+  );
+}
+
+/** Add or edit one vacation period. Saving refreshes everything that depends on day kinds. */
+export function VacationForm({
+  vacation,
+  onDone,
+}: {
+  vacation?: VacationPeriod;
+  onDone: () => void;
+}) {
+  const t = useTranslations("Settings");
+  const tc = useTranslations("Common");
+  const te = useTranslations("Errors");
+  const api = useApi();
+  const cache = useCache();
+  const toast = useToast();
+  const [label, setLabel] = useState(vacation?.label ?? "");
+  const [start, setStart] = useState(vacation?.startDate ?? "");
+  const [end, setEnd] = useState(vacation?.endDate ?? "");
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const endBeforeStart = !!start && !!end && end < start;
+
+  const refresh = () => cache.invalidate("vacations", "status", "calendar");
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (endBeforeStart) return;
+    setBusy(true);
+    try {
+      const input = { label: label.trim(), startDate: start, endDate: end };
+      if (vacation) await api.updateVacation(vacation.id, input);
+      else await api.createVacation(input);
+      refresh();
+      toast({ kind: "success", message: t("vacationSaved") });
+      onDone();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : te("generic"));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = async () => {
+    if (!vacation) return;
+    try {
+      await api.deleteVacation(vacation.id);
+      refresh();
+      toast({ kind: "success", message: t("vacationDeleted") });
+      onDone();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : te("generic"));
+    }
+  };
+
+  return (
+    <form onSubmit={save} className="grid gap-4">
+      <TextField
+        id="vacation-label"
+        label={t("vacationLabel")}
+        placeholder={t("vacationLabelPlaceholder")}
+        value={label}
+        maxLength={100}
+        onChange={(e) => setLabel(e.target.value)}
+      />
+      <div className="grid grid-cols-2 gap-4">
+        <TextField
+          id="vacation-start"
+          type="date"
+          label={t("vacationStart")}
+          value={start}
+          required
+          onChange={(e) => setStart(e.target.value)}
+        />
+        <TextField
+          id="vacation-end"
+          type="date"
+          label={t("vacationEnd")}
+          value={end}
+          min={start || undefined}
+          required
+          error={endBeforeStart ? t("vacationEndBeforeStart") : undefined}
+          onChange={(e) => setEnd(e.target.value)}
+        />
+      </div>
+      {error ? (
+        <p role="alert" className="rounded-xl bg-over-soft p-3 text-sm text-over">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap justify-end gap-2">
+        {vacation ? (
+          <Button variant="danger" onClick={remove}>
+            <Trash2 className="size-4" aria-hidden="true" />
+            {tc("delete")}
+          </Button>
+        ) : null}
+        <span className="flex-1" />
+        <Button type="submit" disabled={busy || !start || !end || endBeforeStart}>
+          {busy ? tc("saving") : tc("save")}
+        </Button>
+      </div>
+    </form>
+  );
+}

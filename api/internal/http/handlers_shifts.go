@@ -38,11 +38,8 @@ type shiftDTO struct {
 	EndAt         time.Time `json:"endAt"`
 	Source        string    `json:"source"`
 	Note          string    `json:"note"`
-	// OverlapsWith lists the user's other shifts whose times overlap this one
-	// (any job). The UI warns about them; both still count towards the limits.
-	OverlapsWith []string  `json:"overlapsWith"`
-	CreatedAt    time.Time `json:"createdAt"`
-	UpdatedAt    time.Time `json:"updatedAt"`
+	CreatedAt     time.Time `json:"createdAt"`
+	UpdatedAt     time.Time `json:"updatedAt"`
 }
 
 func toShiftDTO(s store.Shift, loc *time.Location) shiftDTO {

@@ -110,6 +110,10 @@ func (a *api) routes(r chi.Router) {
 		r.Patch("/shifts/{shiftID}", a.patchShift)
 		r.Delete("/shifts/{shiftID}", a.deleteShift)
 
+		r.Get("/status", a.getStatus)
+		r.Get("/calendar", a.getCalendar)
+		r.Post("/check-shift", a.checkShift)
+
 		r.Get("/settings/limits", a.getLimits)
 		r.Put("/settings/limits", a.putLimits)
 
