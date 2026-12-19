@@ -4,21 +4,18 @@ import { Pause, Play } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
-import type { OutlookDay } from "@/lib/api";
-import { useFormat } from "@/lib/format";
-import { dayFillPercent, tightestWindow } from "@/lib/line";
 import { getPreference, removePreference, setPreference } from "@/lib/storage";
 
 /*
  * The rolling window, drawn (SPEC §9.1). Every day is a small sky from
  * midnight (top) to midnight (bottom); shifts glow across it in their job
  * colours; a 7-day window rolls forward one day at a time, because the law
- * counts any 7 days in a row. The landing page shows sample shifts; Home shows
- * the real next 4 weeks with the statuses the rules engine sent.
+ * counts any 7 days in a row. Shown on the landing page with sample shifts.
  *
- * Both are decoration (aria-hidden): every fact they show is also on the page
- * in words. They move only without prefers-reduced-motion, and the pause
- * button is remembered as the allowlisted `sceneMotion` preference.
+ * It is decoration (aria-hidden): the words beside it say the same thing. It
+ * moves only without prefers-reduced-motion, and the pause button is
+ * remembered as the allowlisted `sceneMotion` preference. This file also has
+ * the motion helpers Home's one-time entrance uses (useIntro).
  */
 
 const MOTION_EVENT = "nokori:scene-motion";
@@ -63,6 +60,23 @@ export function useReducedMotion(): boolean {
     () => typeof window.matchMedia === "function" && window.matchMedia(REDUCE).matches,
     () => false,
   );
+}
+
+let introPlayed = false; // once per page load; never stored
+
+/**
+ * Whether to play a screen's one-time entrance (lamps, train, flaps, dial):
+ * only the first time it mounts in this page load, and never when less
+ * motion is requested. Home is opened many times a day, so it stays still
+ * after the first visit.
+ */
+export function useIntro(): boolean {
+  const reduced = useReducedMotion();
+  const [first] = useState(() => !introPlayed);
+  useEffect(() => {
+    introPlayed = true;
+  }, []);
+  return first && !reduced;
 }
 
 /** Counts up once per `ms` while `active` and the tab is visible. */
@@ -252,82 +266,6 @@ export function RollingWindow({ paused }: { paused: boolean }) {
           {t("windowTag")}
         </span>
       </div>
-    </div>
-  );
-}
-
-const lensTone = {
-  ok: { border: "var(--board-ink)", tag: "bg-board-ink text-board" },
-  caution: { border: "var(--board-caution)", tag: "bg-board-caution text-board" },
-  over: { border: "var(--board-over)", tag: "bg-board-over text-board" },
-} as const;
-
-/**
- * Home's ribbon: the real next 4 weeks (hours per day from the API) with the
- * 7-day window walking across them, coloured by the status the rules engine
- * gave that window. Still, it rests on the tightest window.
- */
-export function WindowWalk({ days, paused }: { days: OutlookDay[]; paused: boolean }) {
-  const t = useTranslations("Dashboard");
-  const f = useFormat();
-  const reduced = useReducedMotion();
-  const still = paused || reduced;
-  const shown = days.slice(0, 28);
-  const positions = shown.length - 6; // windows that fit inside the ribbon
-  const tick = useTicker(!still && positions > 1, 2400);
-  const rest = tightestWindow(shown);
-  if (positions < 1 || rest === null) return null;
-
-  const k = still ? rest : tick % positions;
-  const lap = Math.floor(tick / positions);
-  const end = shown[k + 6]!;
-  const tone = lensTone[end.window.status];
-  const most = Math.max(480, ...shown.map((d) => d.minutes));
-  const n = shown.length;
-
-  return (
-    <div aria-hidden="true" className="mt-7 pt-8 [--gap:3px] sm:[--gap:4px]">
-      <div className="relative">
-        <div
-          className="grid gap-(--gap)"
-          style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}
-        >
-          {shown.map((d) => (
-            <div
-              key={d.date}
-              className="relative h-14 overflow-hidden rounded-full bg-board-chip sm:h-16"
-            >
-              {d.minutes > 0 ? (
-                <span
-                  className="absolute inset-x-0 bottom-0 rounded-full bg-board-fill"
-                  style={{ height: `${dayFillPercent(d.minutes, most)}%` }}
-                />
-              ) : null}
-            </div>
-          ))}
-        </div>
-        <div
-          key={lap}
-          data-window={end.windowStart}
-          className="absolute -top-[5px] -bottom-[5px] rounded-[14px] border-2 motion-safe:animate-[lens-in_500ms_ease-out]"
-          style={{
-            left: `calc((100% + var(--gap)) * ${k} / ${n} - 5px)`,
-            width: `calc((100% + var(--gap)) * 7 / ${n} - var(--gap) + 10px)`,
-            borderColor: tone.border,
-            transition: still ? "none" : `left 800ms ${EASE_OUT}, border-color 500ms ease`,
-          }}
-        >
-          <span
-            className={`absolute -top-[22px] left-1/2 -translate-x-1/2 rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap tabular-nums transition-colors duration-500 ${tone.tag}`}
-          >
-            {f.range(end.windowStart, end.date)}
-          </span>
-        </div>
-      </div>
-      <p className="mt-2.5 flex justify-between text-[11px] text-board-muted">
-        <span>{t("walkToday")}</span>
-        <span>{t("walkEnd")}</span>
-      </p>
     </div>
   );
 }

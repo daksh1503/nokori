@@ -168,7 +168,7 @@
     "weekOvernight": "From the night shift before",
     "boardLabel": "Next 4 weeks",
     "lineTitle": "Your 4 weeks",
-    "lineHint": "Each stop is the tightest 7 days of that week; the limit is {cap}. Select one to open it.",
+    "lineHint": "Each signal is the tightest 7 days of that week; the limit is {cap}. Select one to open it.",
     "lineOver": "{time} over",
     "lineAtLimit": "Exactly at the limit, inside your buffer",
     "lineSpare": "{time} to spare",
@@ -177,11 +177,15 @@
     "routeFree": "–",
     "nowChip": "Right now: {time} left",
     "nowChipOver": "Right now: {time} over",
-    "chipLabel": "{range} · {used}",
-    "chipLabelFull": "{range} · {used}, {status}",
     "routeDayDetail": "{date}, {status}",
-    "walkToday": "Today",
-    "walkEnd": "In 4 weeks"
+    "signalOk": "Clear",
+    "signalCaution": "Tight",
+    "signalOver": "Over",
+    "nowFlap": "Right now <flap>{time}</flap> left",
+    "nowFlapOver": "Right now <flap>{time}</flap> over",
+    "routeHint": "Today starts at the top. Each arc is a shift at its real time.",
+    "dialOf": "of {cap}, next 7 days",
+    "dialCaution": "{time} left, inside your buffer"
   },
   "Calendar": {
     "title": "Calendar",

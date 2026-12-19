@@ -231,10 +231,60 @@ input[type="time"] {
   );
 }
 
-/* Home's 7-day window fading in at the start of each lap (components/scene.tsx). */
-@keyframes lens-in {
+/* Home's one-time entrance (components/signals.tsx, flap.tsx, week-dial.tsx). */
+@keyframes lamp-on {
+  0% {
+    opacity: 0;
+  }
+  14% {
+    opacity: 1;
+  }
+  22% {
+    opacity: 0.3;
+  }
+  34% {
+    opacity: 1;
+  }
+  42% {
+    opacity: 0.6;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes train-in {
+  from {
+    left: -90px;
+  }
+}
+
+@keyframes flap {
+  from {
+    transform: rotateX(80deg);
+    opacity: 0.4;
+  }
+}
+
+@keyframes glow-in {
   from {
     opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes dial-draw {
+  from {
+    stroke-dashoffset: var(--len);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes dial-now {
+  from {
+    transform: rotate(0deg);
   }
 }
 

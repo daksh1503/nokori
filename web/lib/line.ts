@@ -51,34 +51,3 @@ export function fillPercent(m: Meter): number {
   if (m.capMinutes <= 0) return 0;
   return Math.min(100, Math.max(0, (m.usedMinutes / m.capMinutes) * 100));
 }
-
-/**
- * Where Home's 7-day window rests when it is not moving: the index k of the
- * first day of the most severe window that fits in `days` (the window ending
- * on day k + 6), then the one with the least room left, earliest on ties.
- * Statuses and totals come from the rules engine; this only selects.
- * Null when fewer than 7 days are given.
- */
-export function tightestWindow(days: OutlookDay[]): number | null {
-  if (days.length < 7) return null;
-  let best = 0;
-  for (let k = 1; k + 6 < days.length; k++) {
-    const a = days[k + 6]!.window;
-    const b = days[best + 6]!.window;
-    if (
-      severity[a.status] > severity[b.status] ||
-      (severity[a.status] === severity[b.status] && a.remainingMinutes < b.remainingMinutes)
-    )
-      best = k;
-  }
-  return best;
-}
-
-/**
- * How tall a day's worked time is drawn, 0–100, against the busiest day
- * shown (`most`). Any work at all stays visible (at least 12%).
- */
-export function dayFillPercent(minutes: number, most: number): number {
-  if (minutes <= 0 || most <= 0) return 0;
-  return Math.min(100, Math.max(12, (minutes / most) * 100));
-}

@@ -1,16 +1,18 @@
 "use client";
 
-import { AlertOctagon, AlertTriangle, ArrowRight, Briefcase, Plus } from "lucide-react";
+import { AlertTriangle, ArrowRight, Briefcase, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { useToday, useUser } from "@/components/app-shell";
-import { Route, WeekLine } from "@/components/line";
-import { SceneMotionToggle, WindowWalk, useSceneMotion } from "@/components/scene";
+import { Flap } from "@/components/flap";
+import { useIntro } from "@/components/scene";
+import { SignalBox } from "@/components/signals";
 import { statusBg } from "@/components/status-pill";
 import { buttonClass } from "@/components/ui/button";
 import { EmptyState, ErrorState, Loading, Skeleton } from "@/components/ui/states";
+import { WeekDial } from "@/components/week-dial";
 import { Link } from "@/i18n/navigation";
-import type { DashboardStatus, Job, Shift, Window } from "@/lib/api";
+import type { DashboardStatus, Job, OutlookDay, Shift, Window } from "@/lib/api";
 import { addDays, weekday } from "@/lib/dates";
 import { useFormat } from "@/lib/format";
 import { stationMeter, stations as pickStations } from "@/lib/line";
@@ -35,6 +37,7 @@ export function Dashboard() {
   const shifts = useQuery(shiftsKey(today, addDays(today, 6)), (api) =>
     api.listShifts(today, addDays(today, 6)),
   );
+  const intro = useIntro();
 
   const dateLine = <p className="mb-4 text-sm text-muted">{f.date(today, "long")}</p>;
 
@@ -81,7 +84,7 @@ export function Dashboard() {
       {dateLine}
       <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1.5fr)_minmax(300px,1fr)]">
         <div className="grid gap-8">
-          <Board status={s} />
+          <Board status={s} line={line} firstOver={firstOver} intro={intro} />
           {user.permitStatus === "none" ? (
             <p
               role="alert"
@@ -104,43 +107,25 @@ export function Dashboard() {
               }
             />
           ) : null}
-          <section aria-labelledby="line">
-            <h2 id="line" className="text-lg font-bold">
-              {t("lineTitle")}
-            </h2>
-            <p className="mb-3 text-sm text-muted">
-              {t("lineHint", { cap: f.duration(s.today.binding.capMinutes) })}
-            </p>
-            <WeekLine stations={line} />
-            {firstOver ? (
-              <Link
-                href={{
-                  pathname: "/calendar",
-                  query: {
-                    date: firstOver.binding.date ?? firstOver.windowStart,
-                    fix: firstOver.date,
-                  },
-                }}
-                className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-foreground px-5 font-bold text-background transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] sm:w-auto"
-              >
-                {t("fixButton", { range: f.range(firstOver.windowStart, firstOver.date) })}
-                <ArrowRight className="size-4" aria-hidden="true" />
-              </Link>
-            ) : null}
-            {s.mode === "standard" && hasVacation ? (
-              <StandardBars window={s.currentWindow} />
-            ) : null}
-          </section>
+          {s.mode === "standard" && hasVacation ? <StandardBars window={s.currentWindow} /> : null}
         </div>
         <div className="grid gap-8">
           <section
             aria-labelledby="route"
-            className="rounded-3xl border border-border bg-card px-2 py-4 sm:p-5"
+            className="rounded-3xl border border-border bg-card px-3 py-5 sm:p-6"
           >
-            <h2 id="route" className="mb-4 px-1 text-lg font-bold">
+            <h2 id="route" className="px-1 text-lg font-bold">
               {t("routeTitle")}
             </h2>
-            <Route days={s.next7} shifts={shifts.data} jobs={jobs.data} />
+            <p className="mb-2 px-1 text-sm text-muted">{t("routeHint")}</p>
+            <WeekDial
+              days={s.next7}
+              shifts={shifts.data}
+              jobs={jobs.data}
+              meter={s.outlook[6]?.window ?? null}
+              timeZone={user.timezone}
+              animate={intro}
+            />
           </section>
           <ThisWeek status={s} shifts={shifts.data} jobs={jobs.data} />
         </div>
@@ -151,18 +136,27 @@ export function Dashboard() {
 
 /**
  * The departure board: the page's headline (is the next month OK?), one line
- * of evidence, then a chip per week to fix and how much room there is today.
- * Counts and totals come from the API's alerts and meters.
+ * of evidence, how much room there is right now on a split-flap display, then
+ * the 4 weeks as railway signals with a train that stops at the first red
+ * one. Counts, totals and statuses come from the API (the rules engine).
  */
-function Board({ status }: { status: DashboardStatus }) {
+function Board({
+  status,
+  line,
+  firstOver,
+  intro,
+}: {
+  status: DashboardStatus;
+  line: OutlookDay[];
+  firstOver: OutlookDay | undefined;
+  intro: boolean;
+}) {
   const t = useTranslations("Dashboard");
-  const ts = useTranslations("Status");
   const f = useFormat();
   const over = status.alerts.filter((a) => a.status === "over").length;
   const tight = status.alerts.length - over;
   const busy = status.busiest;
   const now = status.today.binding;
-  const [paused, toggleMotion] = useSceneMotion();
 
   let title: string;
   let sub: string;
@@ -187,66 +181,90 @@ function Board({ status }: { status: DashboardStatus }) {
     });
   }
 
+  const statuses = line.map((d) => stationMeter(d).status);
+  const glow = statuses.includes("over")
+    ? "var(--board-over)"
+    : statuses.includes("caution")
+      ? "var(--board-caution)"
+      : "var(--board-fill)";
+  const nowOver = now.remainingMinutes < 0;
+  const nowTime = f.duration(Math.abs(now.remainingMinutes));
+
   return (
-    <header className="relative rounded-3xl bg-board p-6 text-board-ink sm:p-8">
-      <SceneMotionToggle
-        paused={paused}
-        onToggle={toggleMotion}
-        className="absolute top-3 right-3 text-board-muted hover:bg-board-chip hover:text-board-ink sm:top-5 sm:right-5"
+    <section
+      aria-labelledby="board-title"
+      className="relative isolate overflow-hidden rounded-3xl bg-board p-6 text-board-ink sm:p-8"
+    >
+      {/* The light of the signals on the night sky. */}
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute -top-40 -right-32 -z-10 size-[420px] rounded-full ${
+          intro ? "animate-[glow-in_1800ms_ease-out_both]" : ""
+        }`}
+        style={{
+          background: `radial-gradient(closest-side, color-mix(in srgb, ${glow} 24%, transparent), transparent)`,
+        }}
       />
-      <p className="pr-10 text-sm text-board-muted">
+      <p className="text-sm text-board-muted">
         {t("boardLabel")}
         {" · "}
         <Link href="/settings#limits" className="underline-offset-4 hover:underline">
           {status.mode === "standard" ? t("modeStandard") : t("modeSafe")}
         </Link>
       </p>
-      <h1 className="mt-2 text-[1.9rem] leading-[1.08] font-extrabold tracking-[-0.025em] text-balance sm:text-[2.6rem]">
+      <h1
+        id="board-title"
+        className="mt-2 text-[1.9rem] leading-[1.08] font-extrabold tracking-[-0.025em] text-balance sm:text-[2.6rem]"
+      >
         {title}
       </h1>
       <p className="mt-3 max-w-2xl text-board-muted">{sub}</p>
-      <ul className="mt-5 flex flex-wrap gap-2">
-        <li className="rounded-lg bg-board-chip px-3 py-1.5 text-sm font-bold tabular-nums">
-          {now.remainingMinutes < 0
-            ? t("nowChipOver", { time: f.duration(-now.remainingMinutes) })
-            : t("nowChip", { time: f.duration(now.remainingMinutes) })}
-        </li>
-        {status.alerts.map((a) => {
-          const end = addDays(a.worstWindowStart, 6);
-          return (
-            <li key={a.from}>
-              <Link
-                href={{
-                  pathname: "/calendar",
-                  query: { date: a.worstWindowStart, fix: end },
-                }}
-                aria-label={t("chipLabelFull", {
-                  range: f.range(a.worstWindowStart, end),
-                  used: f.duration(a.worst.usedMinutes),
-                  status: ts(a.status),
-                })}
-                className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-bold tabular-nums ${
-                  a.status === "over"
-                    ? "bg-board-over text-board"
-                    : "bg-board-chip text-board-caution ring-1 ring-board-caution/40"
-                }`}
-              >
-                {a.status === "over" ? (
-                  <AlertOctagon className="size-4 shrink-0" aria-hidden="true" />
-                ) : (
-                  <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
-                )}
-                {t("chipLabel", {
-                  range: f.range(a.worstWindowStart, end),
-                  used: f.duration(a.worst.usedMinutes),
-                })}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-      <WindowWalk days={status.outlook} paused={paused} />
-    </header>
+
+      <p className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm font-semibold text-board-muted">
+        <span aria-hidden="true" className="contents">
+          {t.rich(nowOver ? "nowFlapOver" : "nowFlap", {
+            time: nowTime,
+            flap: () => (
+              <Flap
+                text={nowTime}
+                animate={intro}
+                tone={nowOver ? "text-board-over" : "text-board-ink"}
+              />
+            ),
+          })}
+        </span>
+        <span className="sr-only">
+          {nowOver ? t("nowChipOver", { time: nowTime }) : t("nowChip", { time: nowTime })}
+        </span>
+      </p>
+
+      <div className="mt-8 border-t border-white/[0.08] pt-6">
+        <h2 id="line" className="font-bold">
+          {t("lineTitle")}
+        </h2>
+        <p className="mt-0.5 text-sm text-board-muted">
+          {t("lineHint", { cap: f.duration(now.capMinutes) })}
+        </p>
+        <div className="-mx-3 mt-3 sm:mx-0">
+          <SignalBox stations={line} animate={intro} />
+        </div>
+        {firstOver ? (
+          <Link
+            href={{
+              pathname: "/calendar",
+              query: {
+                date: firstOver.binding.date ?? firstOver.windowStart,
+                fix: firstOver.date,
+              },
+            }}
+            className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-board-ink px-5 font-bold text-board transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] sm:w-auto"
+          >
+            {t("fixButton", { range: f.range(firstOver.windowStart, firstOver.date) })}
+            <ArrowRight className="size-4" aria-hidden="true" />
+          </Link>
+        ) : null}
+      </div>
+    </section>
   );
 }
 
