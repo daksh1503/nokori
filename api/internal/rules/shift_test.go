@@ -47,7 +47,7 @@ func TestSplitByDay(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := SplitByDay(tt.shift)
+			got := SplitByDay(tt.shift, nil)
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("SplitByDay = %v, want %v", got, tt.want)
 			}

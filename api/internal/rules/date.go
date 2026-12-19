@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// Tokyo returns the Asia/Tokyo time zone.
+// Tokyo returns the Asia/Tokyo time zone, the default for every user.
 //
 // Japan has not used daylight saving time since 1951, so a fixed UTC+9 zone is
 // exact for every date the app handles and does not depend on the host's tzdata.
@@ -13,7 +13,22 @@ func Tokyo() *time.Location {
 	return time.FixedZone("JST", 9*60*60)
 }
 
-// Date is a calendar date (in Asia/Tokyo) with no time of day. The zero value
+// LoadLocation returns the IANA time zone called name (for example
+// "Asia/Tokyo" or "Europe/London"). It refuses "" and "Local", which would
+// silently mean the server's own zone. Binaries should import time/tzdata so
+// this works without the host's zone files.
+func LoadLocation(name string) (*time.Location, error) {
+	if name == "" || name == "Local" {
+		return nil, fmt.Errorf("load time zone %q: not an IANA zone name", name)
+	}
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		return nil, fmt.Errorf("load time zone %q: %w", name, err)
+	}
+	return loc, nil
+}
+
+// Date is a calendar date (in the user's time zone) with no time of day. The zero value
 // means "no date". Dates are comparable and can be used as map keys.
 type Date struct {
 	Year  int
@@ -29,8 +44,14 @@ func NewDate(year int, month time.Month, day int) Date {
 
 // DateOf returns the Asia/Tokyo calendar date of the instant t, whatever
 // location t carries. 2026-12-17T15:30Z is 2026-12-18 in Tokyo.
-func DateOf(t time.Time) Date {
-	y, m, d := t.In(Tokyo()).Date()
+func DateOf(t time.Time) Date { return DateIn(t, Tokyo()) }
+
+// DateIn returns the calendar date of the instant t in loc (Tokyo if nil).
+func DateIn(t time.Time, loc *time.Location) Date {
+	if loc == nil {
+		loc = Tokyo()
+	}
+	y, m, d := t.In(loc).Date()
 	return Date{Year: y, Month: m, Day: d}
 }
 
@@ -54,9 +75,16 @@ func (d Date) utc() time.Time {
 	return time.Date(d.Year, d.Month, d.Day, 0, 0, 0, 0, time.UTC)
 }
 
-// Midnight returns 00:00 on d in loc.
+// Midnight returns the start of d in loc: 00:00, or the first instant of the
+// day in the rare zones where a daylight-saving change skips midnight.
 func (d Date) Midnight(loc *time.Location) time.Time {
-	return time.Date(d.Year, d.Month, d.Day, 0, 0, 0, 0, loc)
+	return d.At(loc, 0, 0)
+}
+
+// At returns the wall-clock time hour:minute on d in loc. On a daylight-saving
+// day this is the real clock time, not midnight plus a fixed duration.
+func (d Date) At(loc *time.Location, hour, minute int) time.Time {
+	return time.Date(d.Year, d.Month, d.Day, hour, minute, 0, 0, loc)
 }
 
 // AddDays returns the date n days after d (n may be negative).

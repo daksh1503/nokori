@@ -30,7 +30,7 @@ Nokori (残り) is a PWA for international students in Japan that tracks part-ti
 ## Conventions
 
 - **Go:** Go 1.23+, `gofmt`/`goimports`, `golangci-lint` clean, wrap errors with context (`fmt.Errorf("load shifts: %w", err)`), `slog` for logs, small packages under `internal/`, no globals, inject time ("now") into anything date-based.
-- **Times:** all user-facing dates and times are `Asia/Tokyo`. Be careful with shifts crossing midnight.
+- **Times:** all user-facing dates and times are in the user's time zone (`users.timezone`, IANA name, default `Asia/Tokyo`). Shifts are stored as instants. Be careful with shifts crossing midnight and daylight-saving changes. The rules are always Japan's.
 - **Frontend:** TypeScript strict, Next.js static export, Tailwind, components in `web/components`, typed API client in `web/lib/api.ts`, accessible by default (labels, focus states, 44px touch targets, AA contrast).
 - **Database:** migrations in `api/migrations`, queries via `sqlc`. Every query is scoped to the current user.
 
@@ -42,10 +42,12 @@ docker compose up -d db
 
 # backend (Go 1.27+, golangci-lint v2)
 cd api && make run        # start API on :8080 (reads api/.env if present)
-cd api && go test ./...   # tests
+cd api && go test ./...   # tests (DB tests start Postgres in Docker via testcontainers)
 cd api && make lint       # golangci-lint (includes gosec security rules)
 cd api && make sec        # govulncheck: known vulnerabilities in deps + stdlib
 cd api && make build      # binary in api/bin/server
+cd api && make migrate    # apply DB migrations (make migrate-down rolls back one)
+cd api && make sqlc       # regenerate internal/store from queries (needs Docker)
 
 # frontend (Node 22+)
 cd web && npm run dev         # http://localhost:3000 (/ redirects to /en/)

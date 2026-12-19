@@ -42,7 +42,8 @@ type TemplateCheck struct {
 
 // templateAnchor is a Sunday used to lay a template out on real dates so the
 // shared midnight-splitting logic can be reused. Index i is anchor + i days, so
-// the weekday of index i is time.Weekday(i).
+// the weekday of index i is time.Weekday(i). A template is an abstract
+// wall-clock pattern, so it is laid out in UTC (no daylight-saving days).
 func templateAnchor() Date { return NewDate(2026, time.January, 4) }
 
 // ValidateTemplate checks a weekly pattern. A pattern that repeats every week
@@ -66,8 +67,8 @@ func ValidateTemplate(template []TemplateShift, s Settings) (TemplateCheck, erro
 		if err != nil {
 			return TemplateCheck{}, fmt.Errorf("validate template: shift %d: %w", i, err)
 		}
-		start := anchor.AddDays(int(ts.Weekday)).Midnight(Tokyo()).Add(time.Duration(ts.StartMinute) * time.Minute)
-		for _, p := range splitWorked(start, gross, ts.BreakMinutes) {
+		start := anchor.AddDays(int(ts.Weekday)).Midnight(time.UTC).Add(time.Duration(ts.StartMinute) * time.Minute)
+		for _, p := range splitWorked(start, gross, ts.BreakMinutes, time.UTC) {
 			res.DayMinutes[p.Date.Weekday()] += p.Minutes
 			res.WeeklyMinutes += p.Minutes
 		}

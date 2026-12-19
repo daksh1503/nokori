@@ -1,4 +1,4 @@
-.PHONY: run test lint sec fmt build migrate eval
+.PHONY: run test lint sec fmt build migrate migrate-down sqlc eval
 
 # Load .env if present (never committed).
 ifneq (,$(wildcard .env))
@@ -26,9 +26,18 @@ fmt:
 build:
 	CGO_ENABLED=0 go build -o bin/server ./cmd/server
 
-# Added in Milestone 3 (golang-migrate).
+# Apply pending migrations to DATABASE_URL (default: the docker-compose database).
 migrate:
-	@echo "migrations arrive in Milestone 3" && exit 1
+	go run ./cmd/migrate up
+
+# Roll back the most recent migration.
+migrate-down:
+	go run ./cmd/migrate down
+
+# Regenerate internal/store from internal/store/queries/*.sql. sqlc's module
+# can't be run with `go run`, so this uses the official image (needs Docker).
+sqlc:
+	docker run --rm -v "$(CURDIR)":/src -w /src sqlc/sqlc:1.31.0 generate
 
 # Added in Milestone 12.
 eval:

@@ -10,12 +10,29 @@ import (
 // CanTakeShift depends on: adding a shift never lowers any window total, any
 // class-day total or any meter, and adds exactly its worked minutes to the days.
 func FuzzAddShiftNeverDecreases(f *testing.F) {
-	f.Add(int64(1), false, uint32(0), uint16(300), uint16(0))
-	f.Add(int64(2), true, uint32(22*60), uint16(480), uint16(60)) // crosses midnight
-	f.Add(int64(3), false, uint32(9*24*60+23*60+59), uint16(1440), uint16(45))
+	f.Add(int64(1), false, false, uint32(0), uint16(300), uint16(0))
+	f.Add(int64(2), true, false, uint32(22*60), uint16(480), uint16(60)) // crosses midnight
+	f.Add(int64(3), false, false, uint32(9*24*60+23*60+59), uint16(1440), uint16(45))
+	f.Add(int64(4), false, true, uint32(0), uint16(600), uint16(30)) // daylight-saving zone
 
-	f.Fuzz(func(t *testing.T, seed int64, standard bool, startMinute uint32, gross, breakMinutes uint16) {
-		base := dec(1).Midnight(Tokyo())
+	london, err := LoadLocation("Europe/London")
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Fuzz(func(t *testing.T, seed int64, standard, inLondon bool, startMinute uint32, gross, breakMinutes uint16) {
+		s := DefaultSettings()
+		if standard {
+			s.Mode = ModeStandard
+		}
+		if inLondon {
+			// The range below spans the March 2027 clock change.
+			s.Location = london
+		}
+		day0 := dec(1)
+		if inLondon {
+			day0 = NewDate(2027, time.March, 1)
+		}
+		base := day0.Midnight(s.location())
 		rng := rand.New(rand.NewSource(seed))
 
 		var existing []Shift
@@ -26,7 +43,7 @@ func FuzzAddShiftNeverDecreases(f *testing.F) {
 		}
 		var vacations []VacationPeriod
 		for range rng.Intn(3) {
-			start := dec(1).AddDays(rng.Intn(40))
+			start := day0.AddDays(rng.Intn(40))
 			vacations = append(vacations, vac(start, start.AddDays(rng.Intn(15))))
 		}
 
@@ -36,11 +53,7 @@ func FuzzAddShiftNeverDecreases(f *testing.F) {
 			t.Skip()
 		}
 
-		s := DefaultSettings()
-		if standard {
-			s.Mode = ModeStandard
-		}
-		in := Input{Shifts: existing, Vacations: vacations, Settings: s, From: dec(1), To: dec(1).AddDays(45), Today: dec(10)}
+		in := Input{Shifts: existing, Vacations: vacations, Settings: s, From: day0, To: day0.AddDays(45), Today: day0.AddDays(9)}
 		before := mustEvaluate(t, in)
 		in.Shifts = append(append([]Shift(nil), existing...), proposed)
 		after := mustEvaluate(t, in)
@@ -61,7 +74,7 @@ func FuzzAddShiftNeverDecreases(f *testing.F) {
 		for i := range before.Days {
 			added += after.Days[i].Minutes - before.Days[i].Minutes
 		}
-		if first := DateOf(proposed.Start); !first.Before(dec(1)) && !DateOf(proposed.End).After(dec(1).AddDays(45)) && added != proposed.WorkedMinutes() {
+		if first := DateIn(proposed.Start, s.location()); !first.Before(day0) && !DateIn(proposed.End, s.location()).After(day0.AddDays(45)) && added != proposed.WorkedMinutes() {
 			t.Fatalf("days grew by %d, shift worked %d", added, proposed.WorkedMinutes())
 		}
 	})

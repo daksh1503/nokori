@@ -1,0 +1,2 @@
+ALTER TABLE shifts DROP CONSTRAINT IF EXISTS shifts_no_overlap;
+DROP EXTENSION IF EXISTS btree_gist;

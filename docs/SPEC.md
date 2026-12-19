@@ -63,6 +63,7 @@ All caps (28h, 40h, 8h) and the mode are per-user settings with these defaults.
 **Safety buffer:** shifts often run late and actual hours count, not scheduled ones. Each user chooses their own safety buffer (default **1h 30m**, **minimum 30m**, so nobody can plan right up to a legal cap: with the 28h cap the planning limit is at most 27h 30m). The same buffer applies to every cap (28h, 40h and the 8h vacation day). Nokori warns when a window comes within the buffer of its cap (e.g. at 26h 30m against 28h), and "Can I take this shift?" reports both the maximum length that keeps the full buffer (the recommended figure) and the absolute legal maximum (shown smaller and labelled as risky, not recommended).
 
 - **Worked hours** = shift end − shift start − unpaid break minutes. Shifts can cross midnight; split their minutes onto the calendar days they occur on (this matters when a shift crosses from a class day into a vacation day). The break time is not recorded, so it is shared between the days in proportion to the time worked on each.
+- **Overlapping shifts are not allowed.** A user cannot have two shifts (across all jobs) whose times overlap. Creating or editing a shift that would overlap is rejected with `409 overlapping_shift`, and the error lists the existing shift(s) in the way (id, job, date, start, end) so the UI can show it as a warning: "You already have a shift at this time (17:00–22:00, Konbini)." The database enforces the same rule. Shifts that only touch (one ends 22:00, the next starts 22:00) do not overlap.
 - Users can mark the permit as "none" and the app should then warn that any paid work needs a permit.
 
 ### 2.2 Status levels
@@ -161,9 +162,11 @@ nokori/
 
 ## 5. Data model (Postgres)
 
-Use UUID primary keys, `created_at`/`updated_at` timestamps, and store times in `Asia/Tokyo` local date + minutes-from-midnight, or as `timestamptz` with explicit Tokyo conversion. Pick one, document it, and test midnight-crossing shifts.
+Use UUID primary keys and `created_at`/`updated_at` timestamps. Shift times are stored as `timestamptz` instants and converted to the user's time zone (`users.timezone`, default `Asia/Tokyo`) by the API and the rules engine; test midnight-crossing shifts and daylight-saving transitions.
 
-- `users`: id, google_sub, email, display_name, locale, timezone (default `Asia/Tokyo`), permit_status (`comprehensive` | `none`), is_demo
+**Time zones:** each user has an IANA time zone (default `Asia/Tokyo`), chosen in Settings. Calendar days, the 7-day windows, vacation dates and the times shown in the UI all use that zone. Changing it keeps every saved shift at the same real moment and shows it in the new zone. The work-hour rules are always Japan's (section 2); time zones do not change them. Rules for other countries are out of scope (see section 18).
+
+- `users`: id, google_sub, email, display_name, locale, timezone (IANA name, default `Asia/Tokyo`, editable in Settings), permit_status (`comprehensive` | `none`), is_demo
 - `limit_settings`: user_id, mode (`safe` | `standard`, default `safe`), class_window_cap_minutes (1680), vacation_window_cap_minutes (2400), vacation_daily_cap_minutes (480), safety_buffer_minutes (90)
 - `calendar_feeds`: id, user_id, name, token_hash, group_by (`job` | `status` | `custom`), filter_json (which jobs/categories this feed includes), show_status_marker (bool), show_hours_in_title (bool), last_fetched_at, revoked_at
 - `colour_keys`: id, user_id, kind (`job` | `branch` | `status` | `custom`), ref_id (job id, branch id or status name, nullable for custom), label (user-written meaning, e.g. "Konbini", "Near limit", "Exam week"), colour_hex, emoji_marker (optional, e.g. ⚠️), sort_order
@@ -340,7 +343,7 @@ Calendar apps mostly colour a whole subscribed calendar, not individual events f
 ### 9.3 Implementation
 
 - `GET /cal/{token}.ics`: public endpoint, no cookie auth; the 256-bit random token is the secret (store only its hash). Return `text/calendar`, `Cache-Control` of 15 min, ETag. Include shifts from 60 days ago to 180 days ahead. Rate-limit per token.
-- Generate valid iCalendar (RFC 5545) with stable `UID`s per shift, `DTSTAMP`, `SEQUENCE` bumped on edits, times in `Asia/Tokyo` with a `VTIMEZONE`, and correct handling of shifts crossing midnight. Write golden-file tests and validate output against an iCalendar parser.
+- Generate valid iCalendar (RFC 5545) with stable `UID`s per shift, `DTSTAMP`, `SEQUENCE` bumped on edits, times in the user's time zone with a `VTIMEZONE`, and correct handling of shifts crossing midnight. Write golden-file tests and validate output against an iCalendar parser.
 - Users can rename, edit filters, regenerate (new token, old link stops working) or delete feeds.
 - "Add to calendar" button on each shift downloads a single-event `.ics` file.
 - Note in the UI that subscribed calendars refresh on the calendar app's schedule (often every few hours), not instantly.
@@ -383,13 +386,13 @@ A fast form: date, start, end, break, job, branch. Smart defaults from the last 
 
 ## 11. API
 
-All JSON, versionless under `/api`. Errors as `{ "error": { "code": "...", "message": "..." } }`. Validate every input.
+All JSON, versionless under `/api`. Errors as `{ "error": { "code": "...", "message": "..." } }`; some errors add details next to `code` (for example `conflicts` for `overlapping_shift`). Validate every input.
 
 - `POST /api/auth/google` · `POST /api/auth/logout` · `GET /api/me` · `PATCH /api/me`
 - `POST /api/demo/session`: creates an ephemeral demo user with seeded data, expires after 24h
 - `GET/POST/PATCH/DELETE /api/jobs` · `GET/POST/PATCH/DELETE /api/jobs/{id}/branches`
 - `GET/POST/PATCH/DELETE /api/shifts?from=&to=`
-- `GET/PUT /api/settings/limits` · `GET/POST/DELETE /api/vacations`
+- `GET/PUT /api/settings/limits` · `GET/POST/PATCH/DELETE /api/vacations` (users can edit a period's label and dates)
 - `GET /api/status?date=`: hours left, current windows, status
 - `GET /api/calendar?from=&to=`: per-day totals and window statuses for the calendar heat view
 - `POST /api/check-shift`: "Can I take this shift?" (includes what-if busiest-window change)
@@ -442,7 +445,7 @@ Calm, trustworthy, slightly playful. Clean light theme with a dark mode. One acc
 10. **Payslips** (`/payslips`): list per job and month; detail page shows extracted vs expected side by side and findings with friendly explanations and a "Help me ask about this" button that opens the pay issue message helper.
 11. **Earnings** (`/earnings`): month picker; bar chart of hours per week stacked by job; earnings per job; expected vs paid.
 12. **Weekly template** (`/template`): enter your usual weekly pattern per job; Nokori validates it instantly and can fill the calendar from it for a date range.
-13. **Settings**: profile, language, jobs, **Colours** (colour key editor with legend preview), **Calendar feeds** (create feeds, setup sheet with link + QR + per-app instructions, regenerate/delete), limits (Safe / Standard mode with a plain-English explanation of each and a "confirm with your university" note when switching to Standard, cap values, safety buffer), vacation periods, notifications (enable push, quiet hours), export data, delete account.
+13. **Settings**: profile, language, time zone (searchable list of IANA zones, default Asia/Tokyo), jobs, **Colours** (colour key editor with legend preview), **Calendar feeds** (create feeds, setup sheet with link + QR + per-app instructions, regenerate/delete), limits (Safe / Standard mode with a plain-English explanation of each and a "confirm with your university" note when switching to Standard, cap values, safety buffer), vacation periods, notifications (enable push, quiet hours), export data, delete account.
 
 ### 9.3 States
 
@@ -475,7 +478,7 @@ Every page needs loading skeletons, empty states with a helpful next action, and
 
 ## 14. Security, privacy, cost
 
-- Verify Google ID tokens server-side (audience = client ID). Session tokens random 256-bit, stored hashed.
+- Verify Google ID tokens server-side (audience = client ID). Session tokens random 256-bit, stored hashed. Expired sessions are deleted whenever someone signs in (Google or demo).
 - Authorization on every query: users only access their own rows (test this).
 - Uploaded images live in memory only and are never written to disk or the database.
 - Per-user AI limit (default 20 calls/day) and a global daily AI cap (env var). When exceeded, return a friendly error and suggest manual entry.
@@ -525,7 +528,7 @@ Every page needs loading skeletons, empty states with a helpful next action, and
 
 ## 18. Not in this build (Phase 2, do not implement)
 
-Keep the code ready for these, but don't build them now: monthly shift planner (income goal + exams → plan), automatic travel-time estimates from a routing API, university vacation date finder (web search with source links), "ask your data" chat, schedule-change detection between shift tables, yearly hours summary PDF for visa renewal, two-way Google Calendar sync (read classes, write shifts), more languages, native apps via Capacitor and Tauri.
+Keep the code ready for these, but don't build them now: monthly shift planner (income goal + exams → plan), automatic travel-time estimates from a routing API, university vacation date finder (web search with source links), "ask your data" chat, schedule-change detection between shift tables, yearly hours summary PDF for visa renewal, two-way Google Calendar sync (read classes, write shifts), more languages, work-hour rules for countries other than Japan, native apps via Capacitor and Tauri.
 
 ## 19. How to work
 
