@@ -1,26 +1,35 @@
 "use client";
 
 import { Pause, Play } from "lucide-react";
-import { useTranslations } from "next-intl";
-import { useCallback, useSyncExternalStore } from "react";
+import { useFormatter, useTranslations } from "next-intl";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
+import type { OutlookDay } from "@/lib/api";
+import { useFormat } from "@/lib/format";
+import { dayFillPercent, tightestWindow } from "@/lib/line";
 import { getPreference, removePreference, setPreference } from "@/lib/storage";
 
 /*
- * Decorative Tokyo scenes drawn in SVG: a day scene for the landing page and
- * a night strip for the Home departure board. All motion is CSS, defined in
- * globals.css under prefers-reduced-motion: no-preference, so people who ask
- * for less motion get a still picture. Anything that keeps moving has a
- * pause button (WCAG 2.2.2), remembered as an allowlisted UI preference.
+ * The rolling window, drawn (SPEC §9.1). Every day is a small sky from
+ * midnight (top) to midnight (bottom); shifts glow across it in their job
+ * colours; a 7-day window rolls forward one day at a time, because the law
+ * counts any 7 days in a row. The landing page shows sample shifts; Home shows
+ * the real next 4 weeks with the statuses the rules engine sent.
+ *
+ * Both are decoration (aria-hidden): every fact they show is also on the page
+ * in words. They move only without prefers-reduced-motion, and the pause
+ * button is remembered as the allowlisted `sceneMotion` preference.
  */
 
-const EVENT = "nokori:scene-motion";
+const MOTION_EVENT = "nokori:scene-motion";
+const REDUCE = "(prefers-reduced-motion: reduce)";
+const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
 
-function subscribe(onChange: () => void) {
-  window.addEventListener(EVENT, onChange);
+function subscribeMotion(onChange: () => void) {
+  window.addEventListener(MOTION_EVENT, onChange);
   window.addEventListener("storage", onChange);
   return () => {
-    window.removeEventListener(EVENT, onChange);
+    window.removeEventListener(MOTION_EVENT, onChange);
     window.removeEventListener("storage", onChange);
   };
 }
@@ -28,16 +37,45 @@ function subscribe(onChange: () => void) {
 /** Whether the scenes are paused, shared by every scene on the page. */
 export function useSceneMotion(): [paused: boolean, toggle: () => void] {
   const paused = useSyncExternalStore(
-    subscribe,
+    subscribeMotion,
     () => getPreference("sceneMotion") === "paused",
     () => false,
   );
   const toggle = useCallback(() => {
     if (paused) removePreference("sceneMotion");
     else setPreference("sceneMotion", "paused");
-    window.dispatchEvent(new Event(EVENT));
+    window.dispatchEvent(new Event(MOTION_EVENT));
   }, [paused]);
   return [paused, toggle];
+}
+
+function subscribeReduced(onChange: () => void) {
+  if (typeof window.matchMedia !== "function") return () => {};
+  const mq = window.matchMedia(REDUCE);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+}
+
+/** The operating-system request for less motion. */
+export function useReducedMotion(): boolean {
+  return useSyncExternalStore(
+    subscribeReduced,
+    () => typeof window.matchMedia === "function" && window.matchMedia(REDUCE).matches,
+    () => false,
+  );
+}
+
+/** Counts up once per `ms` while `active` and the tab is visible. */
+function useTicker(active: boolean, ms: number): number {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (!active) return;
+    const id = window.setInterval(() => {
+      if (!document.hidden) setN((x) => x + 1);
+    }, ms);
+    return () => window.clearInterval(id);
+  }, [active, ms]);
+  return n;
 }
 
 export function SceneMotionToggle({
@@ -50,6 +88,8 @@ export function SceneMotionToggle({
   className?: string;
 }) {
   const t = useTranslations("Scene");
+  const reduced = useReducedMotion();
+  if (reduced) return null; // nothing moves, so there is nothing to pause
   return (
     <button
       type="button"
@@ -67,271 +107,227 @@ export function SceneMotionToggle({
   );
 }
 
-/** Small deterministic random numbers, so the skyline is the same on every render. */
-function seeded(seed: number) {
-  let s = seed;
-  return () => {
-    s = (s * 1664525 + 1013904223) % 4294967296;
-    return s / 4294967296;
-  };
-}
+/** A day's sky from midnight to midnight: night, dawn, day, dusk, night. */
+const SKY =
+  "linear-gradient(to bottom, var(--sky-night) 0%, var(--sky-night) 20%, var(--sky-dawn) 27%, var(--sky-day) 38%, var(--sky-day) 66%, var(--sky-dusk) 77%, var(--sky-night) 86%, var(--sky-night) 100%)";
 
-type Block = { x: number; w: number; h: number; windows: boolean };
+const JOBS = ["var(--job-a)", "var(--job-b)", "var(--job-c)"] as const;
 
-function skyline(seed: number, from: number, to: number, minH: number, maxH: number): Block[] {
-  const rand = seeded(seed);
-  const out: Block[] = [];
-  let x = from;
-  while (x < to) {
-    const w = 26 + Math.round(rand() * 46);
-    out.push({ x, w, h: minH + Math.round(rand() * (maxH - minH)), windows: rand() > 0.35 });
-    x += w + Math.round(rand() * 6);
-  }
-  return out;
-}
+type Piece = { s: number; e: number; j: 0 | 1 | 2 };
 
-const far = skyline(7, -20, 1460, 50, 140);
-const near = skyline(19, -20, 1460, 30, 100);
+/**
+ * Sample shifts for the landing page: 4 weeks from a Monday, three jobs,
+ * hours as decimals. A shift past midnight is two pieces, the second on the
+ * next day.
+ */
+const SAMPLE: Piece[][] = [
+  [{ s: 17, e: 22, j: 0 }],
+  [],
+  [{ s: 18, e: 22, j: 1 }],
+  [
+    { s: 9, e: 13, j: 0 },
+    { s: 18, e: 22, j: 1 },
+  ],
+  [],
+  [{ s: 20, e: 24, j: 1 }],
+  [
+    { s: 0, e: 1.5, j: 1 },
+    { s: 10, e: 15, j: 0 },
+  ],
+  [{ s: 16, e: 18, j: 2 }],
+  [{ s: 17, e: 22, j: 0 }],
+  [],
+  [{ s: 18, e: 23, j: 1 }],
+  [{ s: 6, e: 10, j: 0 }],
+  [{ s: 10, e: 16, j: 0 }],
+  [],
+  [],
+  [{ s: 18, e: 22, j: 1 }],
+  [{ s: 16, e: 18, j: 2 }],
+  [{ s: 17, e: 22, j: 0 }],
+  [{ s: 21, e: 24, j: 1 }],
+  [
+    { s: 0, e: 2, j: 1 },
+    { s: 12, e: 16, j: 2 },
+  ],
+  [{ s: 9, e: 14, j: 0 }],
+  [{ s: 17, e: 21, j: 0 }],
+  [],
+  [{ s: 18, e: 22, j: 1 }],
+  [{ s: 15, e: 17, j: 2 }],
+  [{ s: 17, e: 22, j: 0 }],
+  [{ s: 11, e: 17, j: 1 }],
+  [],
+];
+const DAYS = SAMPLE.length;
+const FIRST_MONDAY = Date.UTC(2026, 11, 14, 3); // noon in Tokyo
+const SPAN = "(7 * var(--step) - var(--gap))"; // width of 7 days
 
-/** One carriage: body, line-colour stripe and windows. `nose` rounds the front. */
-function Carriage({ x, nose = false }: { x: number; nose?: boolean }) {
-  return (
-    <g transform={`translate(${x} 0)`}>
-      <path
-        d={
-          nose
-            ? "M0 8 Q0 0 8 0 H196 Q226 0 230 30 V44 H0 Z"
-            : "M0 8 Q0 0 8 0 H222 Q230 0 230 8 V44 H0 Z"
-        }
-        fill="var(--scene-train)"
-      />
-      <rect y="26" width="230" height="7" fill="var(--accent)" />
-      {Array.from({ length: 6 }, (_, i) => (
-        <rect
-          key={i}
-          x={14 + i * 31}
-          y="8"
-          width="22"
-          height="13"
-          rx="3"
-          fill="var(--scene-train-window)"
-        />
-      ))}
-      {nose ? (
-        <path d="M200 8 H214 Q222 10 224 22 H200 Z" fill="var(--scene-train-window)" />
-      ) : null}
-      <circle cx="40" cy="46" r="5" fill="var(--scene-track)" />
-      <circle cx="190" cy="46" r="5" fill="var(--scene-track)" />
-    </g>
+/**
+ * The landing page's ribbon: sample days slide one day at a time under a
+ * fixed 7-day window. Three copies of the 4 weeks sit side by side so both
+ * edges are always filled. After a full lap the ribbon has moved exactly one
+ * copy, so it jumps back by one copy without a transition: it looks the same.
+ */
+export function RollingWindow({ paused }: { paused: boolean }) {
+  const t = useTranslations("Landing");
+  const format = useFormatter();
+  const reduced = useReducedMotion();
+  const still = paused || reduced;
+  const tick = useTicker(!still, 2200);
+  const [snappedAt, setSnappedAt] = useState(-1);
+
+  const lap = tick % DAYS;
+  const atSeam = tick > 0 && lap === 0;
+  const snapped = snappedAt === tick;
+  const pos = atSeam && !snapped ? 2 * DAYS : DAYS + lap;
+
+  const weekdays = useMemo(
+    () =>
+      Array.from({ length: 7 }, (_, i) =>
+        format.dateTime(new Date(FIRST_MONDAY + i * 86_400_000), { weekday: "narrow" }),
+      ),
+    [format],
   );
-}
 
-function Bird({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
-  return (
-    <g transform={`translate(${x} ${y}) scale(${s})`}>
-      <path
-        className="scene-bird"
-        d="M0 0 Q6 -7 12 0 Q18 -7 24 0"
-        fill="none"
-        stroke="var(--scene-bird)"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-      />
-    </g>
-  );
-}
-
-/** The landing page's day scene: Mt Fuji, a tower, the city and a train on an elevated line. */
-export function TokyoScene({ paused, className = "" }: { paused: boolean; className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 1440 520"
-      preserveAspectRatio="xMidYMax slice"
-      aria-hidden="true"
-      focusable="false"
-      className={`${paused ? "scene-paused" : ""} ${className}`}
-    >
-      <defs>
-        <linearGradient id="scene-haze" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="var(--scene-haze)" stopOpacity="0" />
-          <stop offset="1" stopColor="var(--scene-haze)" stopOpacity="1" />
-        </linearGradient>
-      </defs>
-      <rect x="-20" y="180" width="1480" height="270" fill="url(#scene-haze)" />
-      <g className="scene-cloud">
-        <ellipse cx="300" cy="300" rx="90" ry="12" fill="var(--scene-cloud)" />
-        <ellipse cx="360" cy="288" rx="56" ry="10" fill="var(--scene-cloud)" />
-        <ellipse cx="880" cy="96" rx="110" ry="14" fill="var(--scene-cloud)" />
-      </g>
-      <circle cx="1060" cy="230" r="140" fill="var(--scene-sun)" />
-      <g className="scene-cloud scene-cloud-slow">
-        <ellipse cx="1010" cy="250" rx="160" ry="10" fill="var(--scene-cloud)" />
-        <ellipse cx="1150" cy="280" rx="90" ry="8" fill="var(--scene-cloud)" />
-      </g>
-      <g className="scene-flock">
-        <Bird x={520} y={120} />
-        <Bird x={556} y={104} s={0.8} />
-        <Bird x={590} y={128} s={0.7} />
-      </g>
-      {/* Mt Fuji */}
-      <path d="M470 420 L760 228 L1050 420 Z" fill="var(--scene-mtn)" />
-      <path
-        d="M712 260 L760 228 L808 260 L792 272 L776 262 L760 276 L744 262 L728 272 Z"
-        fill="var(--scene-snow)"
-      />
-      {/* A tall broadcast tower */}
-      <path d="M1176 430 L1186 92 L1190 92 L1200 430 Z" fill="var(--scene-near)" />
-      <rect x="1170" y="214" width="36" height="14" rx="4" fill="var(--scene-near)" />
-      <rect x="1176" y="160" width="24" height="9" rx="3" fill="var(--scene-near)" />
-      <rect x="1187" y="56" width="2" height="38" fill="var(--scene-near)" />
-      {/* City: a lighter far row, then a nearer row with windows */}
-      {far.map((b) => (
-        <rect
-          key={`f${b.x}`}
-          x={b.x}
-          y={430 - b.h}
-          width={b.w}
-          height={b.h}
-          fill="var(--scene-far)"
-        />
-      ))}
-      {near.map((b, i) => (
-        <g key={`n${b.x}`}>
-          <rect
-            x={b.x}
-            y={448 - b.h}
-            width={b.w}
-            height={b.h}
-            fill={`var(--scene-near${["", "-2", "-3", "", "-2"][i % 5]})`}
-          />
-          {i % 4 === 1 ? (
-            <rect
-              x={b.x + b.w / 2 - 1}
-              y={448 - b.h - 14}
-              width="2"
-              height="14"
-              fill="var(--scene-near)"
-            />
-          ) : null}
-          {b.windows
-            ? Array.from({ length: Math.floor((b.h - 14) / 16) }, (_, r) =>
-                Array.from({ length: Math.floor((b.w - 8) / 12) }, (_, c) => (
-                  <rect
-                    key={`${r}-${c}`}
-                    x={b.x + 6 + c * 12}
-                    y={448 - b.h + 8 + r * 16}
-                    width="6"
-                    height="7"
-                    fill="var(--scene-window)"
-                  />
-                )),
-              )
-            : null}
-        </g>
-      ))}
-      {/* Overhead wires */}
-      <g stroke="var(--scene-track)" strokeWidth="2">
-        <line x1="150" y1="300" x2="150" y2="520" />
-        <line x1="1330" y1="290" x2="1330" y2="520" />
-        <line x1="136" y1="312" x2="164" y2="312" />
-        <line x1="1316" y1="302" x2="1344" y2="302" />
-      </g>
-      <path
-        d="M-20 330 Q140 352 150 312 Q740 372 1330 302 Q1400 320 1460 310"
-        fill="none"
-        stroke="var(--scene-track)"
-        strokeWidth="1.2"
-        opacity="0.7"
-      />
-      {/* Elevated track and the train */}
-      <g className="scene-train">
-        <g transform="translate(620 404)">
-          <Carriage x={0} />
-          <Carriage x={238} />
-          <Carriage x={476} nose />
-        </g>
-      </g>
-      <rect x="-20" y="452" width="1480" height="12" fill="var(--scene-track)" />
-      {Array.from({ length: 12 }, (_, i) => (
-        <rect
-          key={i}
-          x={40 + i * 130}
-          y="464"
-          width="14"
-          height="60"
-          fill="var(--scene-track)"
-          opacity="0.85"
-        />
-      ))}
-      {/* Trees along the bottom */}
-      {Array.from({ length: 16 }, (_, i) => (
-        <ellipse
-          key={i}
-          cx={i * 96 + (i % 2 ? 30 : 0)}
-          cy={500 + (i % 3) * 8}
-          rx={70 + (i % 4) * 10}
-          ry={34}
-          fill={i % 2 ? "var(--scene-tree)" : "var(--scene-tree-2)"}
-        />
-      ))}
-    </svg>
-  );
-}
-
-/** The night strip along the bottom of the Home departure board. */
-export function NightLine({ paused, className = "" }: { paused: boolean; className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 900 110"
-      preserveAspectRatio="xMidYMax slice"
-      aria-hidden="true"
-      focusable="false"
-      className={`${paused ? "scene-paused" : ""} ${className}`}
-    >
-      {skyline(31, -10, 910, 18, 64).map((b) => (
-        <g key={b.x}>
-          <rect x={b.x} y={84 - b.h} width={b.w} height={b.h} fill="var(--board-chip)" />
-          {b.windows
-            ? Array.from({ length: Math.floor((b.h - 8) / 12) }, (_, r) =>
-                Array.from({ length: Math.floor((b.w - 6) / 10) }, (_, c) =>
-                  (r * 7 + c * 3 + b.x) % 5 === 0 ? (
-                    <rect
-                      key={`${r}-${c}`}
-                      x={b.x + 5 + c * 10}
-                      y={84 - b.h + 6 + r * 12}
-                      width="4"
-                      height="5"
-                      fill="var(--board-caution)"
-                      opacity="0.55"
-                    />
-                  ) : null,
-                ),
-              )
-            : null}
-        </g>
-      ))}
-      <g className="scene-night-train">
-        <g transform="translate(560 72)">
-          {[0, 1, 2].map((i) => (
-            <g key={i} transform={`translate(${i * 104} 0)`}>
-              <rect width="100" height="18" rx={i === 2 ? 9 : 4} fill="var(--board-muted)" />
-              <rect y="11" width="100" height="3" fill="var(--accent)" />
-              {[0, 1, 2, 3, 4].map((w) => (
-                <rect
-                  key={w}
-                  x={8 + w * 18}
-                  y="3"
-                  width="11"
-                  height="6"
-                  rx="1.5"
-                  fill="var(--board-caution)"
+  const columns = useMemo(
+    () =>
+      Array.from({ length: DAYS * 3 }, (_, i) => {
+        const d = i % DAYS;
+        return (
+          <div key={i} className="flex w-(--col) shrink-0 flex-col items-center gap-2.5">
+            <div
+              className="relative h-(--sky-h) w-full overflow-hidden rounded-full shadow-[inset_0_0_0_1px_var(--sky-edge)]"
+              style={{ background: SKY }}
+            >
+              {SAMPLE[d]!.map((p) => (
+                <span
+                  key={p.s}
+                  className="absolute inset-x-[20%] rounded-full"
+                  style={{
+                    top: `${(p.s / 24) * 100}%`,
+                    height: `${((p.e - p.s) / 24) * 100}%`,
+                    background: JOBS[p.j],
+                    boxShadow: `0 0 16px color-mix(in srgb, ${JOBS[p.j]} 60%, transparent)`,
+                  }}
                 />
               ))}
-            </g>
+            </div>
+            <span className="text-xs font-semibold text-muted">{weekdays[d % 7]}</span>
+          </div>
+        );
+      }),
+    [weekdays],
+  );
+
+  const dim = { width: `calc(50% - ${SPAN} / 2 - 12px)` };
+
+  return (
+    <div
+      aria-hidden="true"
+      className="relative overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_3%,black_97%,transparent)] pt-8 pb-5 [--col:30px] [--gap:10px] [--sky-h:184px] [--step:calc(var(--col)+var(--gap))] sm:[mask-image:linear-gradient(to_right,transparent,black_10%,black_90%,transparent)] sm:[--col:40px] sm:[--gap:12px] sm:[--sky-h:232px] lg:[--col:44px] lg:[--gap:14px] lg:[--sky-h:256px]"
+    >
+      <div
+        data-pos={pos}
+        className="flex gap-(--gap) will-change-transform"
+        style={{
+          marginLeft: `calc(50% - ${SPAN} / 2)`,
+          transform: `translateX(calc(var(--step) * ${-pos}))`,
+          transition: still || snapped ? "none" : `transform 900ms ${EASE_OUT}`,
+        }}
+        onTransitionEnd={() => {
+          if (atSeam) setSnappedAt(tick);
+        }}
+      >
+        {columns}
+      </div>
+      {/* Everything outside the window fades back. */}
+      <div className="absolute inset-y-0 left-0 bg-card/60" style={dim} />
+      <div className="absolute inset-y-0 right-0 bg-card/60" style={dim} />
+      <div
+        className="absolute top-4 bottom-1.5 left-1/2 -translate-x-1/2 rounded-[30px] border-[2.5px] border-foreground shadow-[0_28px_60px_-30px_rgb(16_18_20/0.45)]"
+        style={{ width: `calc(${SPAN} + 24px)` }}
+      >
+        <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-foreground px-3 py-1 text-xs font-bold whitespace-nowrap text-background">
+          {t("windowTag")}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+const lensTone = {
+  ok: { border: "var(--board-ink)", tag: "bg-board-ink text-board" },
+  caution: { border: "var(--board-caution)", tag: "bg-board-caution text-board" },
+  over: { border: "var(--board-over)", tag: "bg-board-over text-board" },
+} as const;
+
+/**
+ * Home's ribbon: the real next 4 weeks (hours per day from the API) with the
+ * 7-day window walking across them, coloured by the status the rules engine
+ * gave that window. Still, it rests on the tightest window.
+ */
+export function WindowWalk({ days, paused }: { days: OutlookDay[]; paused: boolean }) {
+  const t = useTranslations("Dashboard");
+  const f = useFormat();
+  const reduced = useReducedMotion();
+  const still = paused || reduced;
+  const shown = days.slice(0, 28);
+  const positions = shown.length - 6; // windows that fit inside the ribbon
+  const tick = useTicker(!still && positions > 1, 2400);
+  const rest = tightestWindow(shown);
+  if (positions < 1 || rest === null) return null;
+
+  const k = still ? rest : tick % positions;
+  const lap = Math.floor(tick / positions);
+  const end = shown[k + 6]!;
+  const tone = lensTone[end.window.status];
+  const most = Math.max(480, ...shown.map((d) => d.minutes));
+  const n = shown.length;
+
+  return (
+    <div aria-hidden="true" className="mt-7 pt-8 [--gap:3px] sm:[--gap:4px]">
+      <div className="relative">
+        <div
+          className="grid gap-(--gap)"
+          style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}
+        >
+          {shown.map((d) => (
+            <div
+              key={d.date}
+              className="relative h-14 overflow-hidden rounded-full bg-board-chip sm:h-16"
+            >
+              {d.minutes > 0 ? (
+                <span
+                  className="absolute inset-x-0 bottom-0 rounded-full bg-board-fill"
+                  style={{ height: `${dayFillPercent(d.minutes, most)}%` }}
+                />
+              ) : null}
+            </div>
           ))}
-        </g>
-      </g>
-      <rect x="-10" y="90" width="920" height="4" fill="var(--board-chip)" />
-    </svg>
+        </div>
+        <div
+          key={lap}
+          data-window={end.windowStart}
+          className="absolute -top-[5px] -bottom-[5px] rounded-[14px] border-2 motion-safe:animate-[lens-in_500ms_ease-out]"
+          style={{
+            left: `calc((100% + var(--gap)) * ${k} / ${n} - 5px)`,
+            width: `calc((100% + var(--gap)) * 7 / ${n} - var(--gap) + 10px)`,
+            borderColor: tone.border,
+            transition: still ? "none" : `left 800ms ${EASE_OUT}, border-color 500ms ease`,
+          }}
+        >
+          <span
+            className={`absolute -top-[22px] left-1/2 -translate-x-1/2 rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap tabular-nums transition-colors duration-500 ${tone.tag}`}
+          >
+            {f.range(end.windowStart, end.date)}
+          </span>
+        </div>
+      </div>
+      <p className="mt-2.5 flex justify-between text-[11px] text-board-muted">
+        <span>{t("walkToday")}</span>
+        <span>{t("walkEnd")}</span>
+      </p>
+    </div>
   );
 }

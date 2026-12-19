@@ -14,7 +14,7 @@ import { useEffect, useState } from "react";
 
 import { GoogleSignIn } from "@/components/google-sign-in";
 import { Logo } from "@/components/logo";
-import { SceneMotionToggle, TokyoScene, useSceneMotion } from "@/components/scene";
+import { RollingWindow, SceneMotionToggle, useSceneMotion } from "@/components/scene";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "@/i18n/navigation";
 import { ApiError, type User } from "@/lib/api";
@@ -110,7 +110,7 @@ export function Landing() {
         <header className="relative mx-auto flex w-full max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
           <Logo />
         </header>
-        <div className="relative z-10 mx-auto grid w-full max-w-6xl items-center gap-10 px-5 pt-4 pb-8 sm:px-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:pt-8 lg:pb-0">
+        <div className="relative mx-auto grid w-full max-w-6xl items-center gap-10 px-5 pt-4 pb-12 sm:px-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:pt-8 lg:pb-16">
           <div className="min-w-0">
             <h1 className="text-4xl leading-[1.05] font-extrabold tracking-[-0.03em] text-balance sm:text-5xl lg:text-6xl">
               {t("headline")}
@@ -122,8 +122,8 @@ export function Landing() {
           </div>
           <PhoneMockup />
         </div>
-        <HeroScene />
       </section>
+      <HeroScene />
 
       <main id="main" className="flex-1">
         <section aria-labelledby="rules" className="mx-auto w-full max-w-6xl px-5 py-14 sm:px-8">
@@ -196,18 +196,31 @@ export function Landing() {
   );
 }
 
-/** The train-line scene under the hero, with its pause button. */
+/** The rolling-window ribbon under the hero, with its words and pause button. */
 function HeroScene() {
+  const t = useTranslations("Landing");
   const [paused, toggle] = useSceneMotion();
   return (
-    <div className="pointer-events-none relative -mt-10 h-[220px] sm:h-[300px] lg:-mt-24 lg:h-[380px]">
-      <TokyoScene paused={paused} className="absolute inset-0 size-full" />
-      <SceneMotionToggle
-        paused={paused}
-        onToggle={toggle}
-        className="pointer-events-auto absolute right-4 bottom-4 bg-card text-foreground shadow-card hover:bg-surface"
-      />
-    </div>
+    <section aria-labelledby="window" className="border-y border-border bg-card">
+      <div className="mx-auto w-full max-w-6xl px-5 pt-12 sm:px-8">
+        <div className="flex items-start justify-between gap-4">
+          <div className="max-w-2xl">
+            <h2 id="window" className="text-3xl font-semibold tracking-tight text-balance">
+              {t("windowTitle")}
+            </h2>
+            <p className="mt-3 text-lg leading-relaxed text-muted">{t("windowBody")}</p>
+          </div>
+          <SceneMotionToggle
+            paused={paused}
+            onToggle={toggle}
+            className="shrink-0 border border-border text-foreground hover:bg-surface"
+          />
+        </div>
+      </div>
+      <div className="mx-auto max-w-[1600px] pb-8">
+        <RollingWindow paused={paused} />
+      </div>
+    </section>
   );
 }
 

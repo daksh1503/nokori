@@ -111,7 +111,10 @@
     "mockupS3Range": "Dec 29 – Jan 4",
     "mockupS3Note": "10h to spare",
     "mockupS4Range": "Jan 5 – 11",
-    "mockupS4Note": "16h to spare"
+    "mockupS4Note": "16h to spare",
+    "windowTag": "Any 7 days in a row",
+    "windowTitle": "The limit rolls forward every day",
+    "windowBody": "Each day is drawn from midnight to midnight, and every shift is a glowing band. Immigration can count any 7 days in a row, so Nokori moves the window one day at a time and checks every one."
   },
   "Onboarding": {
     "title": "Set up Nokori",
@@ -176,7 +179,9 @@
     "nowChipOver": "Right now: {time} over",
     "chipLabel": "{range} · {used}",
     "chipLabelFull": "{range} · {used}, {status}",
-    "routeDayDetail": "{date}, {status}"
+    "routeDayDetail": "{date}, {status}",
+    "walkToday": "Today",
+    "walkEnd": "In 4 weeks"
   },
   "Calendar": {
     "title": "Calendar",

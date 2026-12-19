@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import type { Meter, OutlookDay, Status } from "@/lib/api";
-import { dotHours, fillPercent, stationMeter, stations } from "@/lib/line";
+import {
+  dayFillPercent,
+  dotHours,
+  fillPercent,
+  stationMeter,
+  stations,
+  tightestWindow,
+} from "@/lib/line";
 
 const cap = 1680;
 const meter = (used: number, buffer = 90): Meter => {
@@ -132,5 +139,69 @@ describe("fillPercent", () => {
 
   it("is empty with no cap", () => {
     expect(fillPercent({ ...meter(10), capMinutes: 0 })).toBe(0);
+  });
+});
+
+describe("tightestWindow", () => {
+  const from = (used: number[]) => used.map((u, i) => day(i, u));
+  const quiet = () => Array.from({ length: 28 }, () => 600);
+
+  it.each([
+    // [label, index of the window's last day, used minutes there, expected k]
+    ["ok but one minute above the buffer", 12, 1589, 6],
+    ["exactly at the buffer (caution)", 12, 1590, 6],
+    ["exactly at the limit (caution)", 20, 1680, 14],
+    ["one minute over the limit", 27, 1681, 21],
+  ])("rests on the window that is %s", (_, last, used, k) => {
+    const u = quiet();
+    u[last] = used;
+    expect(tightestWindow(from(u))).toBe(k);
+  });
+
+  it("prefers an over window to a caution window with less room shown", () => {
+    const u = quiet();
+    u[8] = 1680; // caution, 0 left
+    u[25] = 1681; // over by 1
+    expect(tightestWindow(from(u))).toBe(19);
+  });
+
+  it("prefers the least room among windows of the same status", () => {
+    const u = quiet();
+    u[9] = 1600;
+    u[15] = 1650;
+    expect(tightestWindow(from(u))).toBe(9);
+  });
+
+  it("takes the earliest window on ties", () => {
+    const u = quiet();
+    u[10] = 1681;
+    u[20] = 1681;
+    expect(tightestWindow(from(u))).toBe(4);
+  });
+
+  it("only considers windows that fit in the days given", () => {
+    const u = quiet();
+    u[2] = 1700; // ends before a full window fits: ignored
+    expect(tightestWindow(from(u))).toBe(0);
+  });
+
+  it("returns 0 for exactly 7 days and null for fewer", () => {
+    expect(tightestWindow(from(quiet().slice(0, 7)))).toBe(0);
+    expect(tightestWindow(from(quiet().slice(0, 6)))).toBeNull();
+  });
+});
+
+describe("dayFillPercent", () => {
+  it.each([
+    [0, 480, 0],
+    [-30, 480, 0],
+    [1, 480, 12],
+    [30, 480, 12],
+    [240, 480, 50],
+    [480, 480, 100],
+    [481, 480, 100],
+    [60, 0, 0],
+  ])("%i of %i minutes is drawn at %f%%", (minutes, most, want) => {
+    expect(dayFillPercent(minutes, most)).toBe(want);
   });
 });

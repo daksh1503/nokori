@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 
 import { useToday, useUser } from "@/components/app-shell";
 import { Route, WeekLine } from "@/components/line";
-import { NightLine, SceneMotionToggle, useSceneMotion } from "@/components/scene";
+import { SceneMotionToggle, WindowWalk, useSceneMotion } from "@/components/scene";
 import { statusBg } from "@/components/status-pill";
 import { buttonClass } from "@/components/ui/button";
 import { EmptyState, ErrorState, Loading, Skeleton } from "@/components/ui/states";
@@ -188,28 +188,24 @@ function Board({ status }: { status: DashboardStatus }) {
   }
 
   return (
-    <header className="relative overflow-hidden rounded-3xl bg-board p-6 pb-28 text-board-ink sm:p-8 sm:pb-32">
-      <NightLine
-        paused={paused}
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-24 w-full sm:h-28"
-      />
+    <header className="relative rounded-3xl bg-board p-6 text-board-ink sm:p-8">
       <SceneMotionToggle
         paused={paused}
         onToggle={toggleMotion}
-        className="absolute right-3 bottom-3 text-board-muted hover:bg-board-chip hover:text-board-ink"
+        className="absolute top-3 right-3 text-board-muted hover:bg-board-chip hover:text-board-ink sm:top-5 sm:right-5"
       />
-      <p className="relative pr-10 text-sm text-board-muted">
+      <p className="pr-10 text-sm text-board-muted">
         {t("boardLabel")}
         {" · "}
         <Link href="/settings#limits" className="underline-offset-4 hover:underline">
           {status.mode === "standard" ? t("modeStandard") : t("modeSafe")}
         </Link>
       </p>
-      <h1 className="relative mt-2 text-[1.9rem] leading-[1.08] font-extrabold tracking-[-0.025em] text-balance sm:text-[2.6rem]">
+      <h1 className="mt-2 text-[1.9rem] leading-[1.08] font-extrabold tracking-[-0.025em] text-balance sm:text-[2.6rem]">
         {title}
       </h1>
-      <p className="relative mt-3 max-w-2xl text-board-muted">{sub}</p>
-      <ul className="relative mt-5 flex flex-wrap gap-2">
+      <p className="mt-3 max-w-2xl text-board-muted">{sub}</p>
+      <ul className="mt-5 flex flex-wrap gap-2">
         <li className="rounded-lg bg-board-chip px-3 py-1.5 text-sm font-bold tabular-nums">
           {now.remainingMinutes < 0
             ? t("nowChipOver", { time: f.duration(-now.remainingMinutes) })
@@ -249,6 +245,7 @@ function Board({ status }: { status: DashboardStatus }) {
           );
         })}
       </ul>
+      <WindowWalk days={status.outlook} paused={paused} />
     </header>
   );
 }
