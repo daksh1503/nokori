@@ -202,7 +202,7 @@ function Board({
           intro ? "animate-[glow-in_1800ms_ease-out_both]" : ""
         }`}
         style={{
-          background: `radial-gradient(closest-side, color-mix(in srgb, ${glow} 24%, transparent), transparent)`,
+          background: `radial-gradient(closest-side, color-mix(in srgb, ${glow} 12%, transparent), transparent)`,
         }}
       />
       <p className="text-sm text-board-muted">

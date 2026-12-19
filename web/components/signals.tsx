@@ -58,16 +58,18 @@ function Lamp({
       <span className="absolute -inset-[3px] rounded-full border-[3px] border-transparent border-t-[#262b31]" />
       {lit ? (
         <span
-          className={`absolute inset-0 rounded-full transition-[box-shadow] duration-300 group-hover:shadow-[0_0_14px_3px_var(--glow),0_0_48px_14px_var(--glow-soft)] ${
-            animate ? "animate-[lamp-on_1200ms_ease-out_both]" : ""
+          className={`absolute inset-0 rounded-full transition-[box-shadow] duration-300 group-hover:shadow-[0_0_8px_1px_var(--glow),0_0_22px_4px_var(--glow-soft)] ${
+            animate ? "animate-[lamp-on_700ms_ease-out_both]" : ""
           }`}
           style={
             {
-              "--glow": `color-mix(in srgb, ${color} 85%, transparent)`,
-              "--glow-soft": `color-mix(in srgb, ${color} 35%, transparent)`,
+              "--glow": `color-mix(in srgb, ${color} 40%, transparent)`,
+              "--glow-soft": `color-mix(in srgb, ${color} 14%, transparent)`,
               animationDelay: `${delay}ms`,
-              background: `radial-gradient(circle at 36% 30%, #fff 0 8%, color-mix(in srgb, ${color} 50%, #fff) 18%, ${color} 46%, color-mix(in srgb, ${color} 68%, #000) 100%)`,
-              boxShadow: `0 0 10px 1px var(--glow), 0 0 34px 8px var(--glow-soft)`,
+              // Soft and matte: no white hot spot, colour toned towards the
+              // board, and a small halo, so the lamps read clearly without glare.
+              background: `radial-gradient(circle at 38% 34%, color-mix(in srgb, ${color} 70%, #fff) 0%, color-mix(in srgb, ${color} 82%, #1a1d20) 55%, color-mix(in srgb, ${color} 55%, #000) 100%)`,
+              boxShadow: `0 0 6px var(--glow), 0 0 16px 2px var(--glow-soft)`,
             } as CSSProperties
           }
         />
