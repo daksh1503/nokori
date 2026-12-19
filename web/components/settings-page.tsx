@@ -6,6 +6,7 @@ import { useState, type ReactNode } from "react";
 
 import { SignOutButton, useUser } from "@/components/app-shell";
 import { JobSheet } from "@/components/settings/job-editor";
+import { ThemeSwitch } from "@/components/theme-switch";
 import { TimezonePicker, zoneOffset } from "@/components/settings/timezone-picker";
 import { VacationSheet } from "@/components/settings/vacation-editor";
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,15 @@ import { daysBetween } from "@/lib/dates";
 import { useFormat } from "@/lib/format";
 import { useApi, useCache, useQuery } from "@/lib/query";
 
-const SECTIONS = ["profile", "timezone", "limits", "jobs", "vacations", "account"] as const;
+const SECTIONS = [
+  "profile",
+  "appearance",
+  "timezone",
+  "limits",
+  "jobs",
+  "vacations",
+  "account",
+] as const;
 
 /**
  * Settings as grouped rows: a heading outside each group, label on the left,
@@ -35,6 +44,7 @@ export function SettingsPage() {
   const t = useTranslations("Settings");
   const titles: Record<(typeof SECTIONS)[number], string> = {
     profile: t("profileTitle"),
+    appearance: t("appearanceTitle"),
     timezone: t("timezoneTitle"),
     limits: t("limitsTitle"),
     jobs: t("jobsTitle"),
@@ -62,6 +72,7 @@ export function SettingsPage() {
       </nav>
       <div className="grid gap-12">
         <ProfileSection title={titles.profile} />
+        <AppearanceSection title={titles.appearance} />
         <TimezoneSection title={titles.timezone} />
         <LimitsSection title={titles.limits} />
         <JobsSection title={titles.jobs} />
@@ -242,6 +253,21 @@ function ProfileSection({ title }: { title: string }) {
               ]}
             />
           </div>
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+/** Light, dark or match the device (SPEC §9.1); saved on this device only. */
+function AppearanceSection({ title }: { title: string }) {
+  const t = useTranslations("Settings");
+  return (
+    <Section id="appearance" title={title}>
+      <div className={group}>
+        <div className="px-5 py-4">
+          <ThemeSwitch labelled />
+          <p className="mt-2 text-sm text-muted">{t("themeHint")}</p>
         </div>
       </div>
     </Section>

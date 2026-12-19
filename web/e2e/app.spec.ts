@@ -23,8 +23,11 @@ test.describe("signed in with the demo", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "All 4 weeks are under the limit." }),
     ).toBeVisible();
-    // The board shows how much room there is today: 23h 30m used of 28h.
-    await expect(page.getByText("Right now: 4h 30m left")).toBeVisible();
+    // The board shows how much room there is today (23h 30m used of 28h),
+    // naming the limit and the dates it comes from.
+    await expect(
+      page.getByText(/^Room today: 4h 30m\. 28h limit for any 7 days\. Tightest 7 days: /),
+    ).toBeAttached();
     // Four stations, one per week, each the tightest 7 days of its week.
     const line = page
       .getByRole("list")

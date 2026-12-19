@@ -15,6 +15,8 @@ export const PREFERENCES = {
   installPromptDismissed: ["true"],
   /** The user paused the decorative background animations. */
   sceneMotion: ["paused"],
+  /** Light or dark theme pinned in Settings; absent means "match device" (SPEC §9.1). */
+  theme: ["light", "dark"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type PreferenceKey = keyof typeof PREFERENCES;
@@ -77,3 +79,11 @@ export function clearPreferences(): void {
     // ignore
   }
 }
+
+/**
+ * Runs inline in <head> before the first paint (app/[locale]/layout.tsx), so
+ * a page never flashes the wrong theme. It is the one read outside the
+ * functions above, and it stays inside the rules: it reads only the
+ * allowlisted `theme` key and ignores any value but "light" or "dark".
+ */
+export const THEME_BOOT_SCRIPT = `(function(){var v=null;try{v=localStorage.getItem(${JSON.stringify(PREFIX + "theme")})}catch(e){}var d=v==="dark"||(v!=="light"&&window.matchMedia("(prefers-color-scheme: dark)").matches);var r=document.documentElement;r.dataset.theme=d?"dark":"light";r.style.colorScheme=d?"dark":"light"})()`;

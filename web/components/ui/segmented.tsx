@@ -12,12 +12,15 @@ export function Segmented<T extends string>({
   options,
   onChange,
   hideLabel = false,
+  iconOnly = false,
 }: {
   label: ReactNode;
   value: T;
   options: { value: T; label: ReactNode; icon?: ReactNode }[];
   onChange: (v: T) => void;
   hideLabel?: boolean;
+  /** Show only each option's icon; its label stays for screen readers. */
+  iconOnly?: boolean;
 }) {
   const name = useId();
   return (
@@ -27,7 +30,7 @@ export function Segmented<T extends string>({
         {options.map((o) => (
           <label
             key={o.value}
-            className="relative flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-muted transition-colors has-checked:bg-card has-checked:text-foreground has-checked:shadow-sm has-focus-visible:outline-3 has-focus-visible:outline-accent"
+            className={`relative flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg ${iconOnly ? "min-w-11 px-0" : "px-3"} text-sm font-semibold text-muted transition-colors has-checked:bg-card has-checked:text-foreground has-checked:shadow-sm has-focus-visible:outline-3 has-focus-visible:outline-accent`}
           >
             <input
               type="radio"
@@ -38,7 +41,7 @@ export function Segmented<T extends string>({
               className="sr-only"
             />
             {o.icon}
-            {o.label}
+            {iconOnly ? <span className="sr-only">{o.label}</span> : o.label}
           </label>
         ))}
       </div>
