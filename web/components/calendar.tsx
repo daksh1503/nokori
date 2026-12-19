@@ -22,9 +22,11 @@ type View = "month" | "week";
 
 const dayRing: Record<DayStatus["status"], string> = {
   // A line-colour strip along the top of the day, like a train line's colour.
+  // Inside the buffer is a dashed strip, over the limit a solid one: two shapes, not just two colours.
   ok: "border-border",
-  caution: "border-border shadow-[inset_0_4px_0_var(--caution-mark)]",
-  over: "border-border shadow-[inset_0_5px_0_var(--over)]",
+  caution:
+    "relative border-border before:absolute before:inset-x-0 before:top-0 before:h-1 before:bg-[repeating-linear-gradient(90deg,var(--caution-mark)_0_8px,transparent_8px_12px)]",
+  over: "relative border-border before:absolute before:inset-x-0 before:top-0 before:h-[5px] before:bg-over",
 };
 
 /** Outline for the days of the week being fixed. */
@@ -201,6 +203,7 @@ function MonthGrid({
   jobs: Job[];
   fixing: (d: string) => boolean;
 }) {
+  const ts = useTranslations("Status");
   const t = useTranslations("Calendar");
   const f = useFormat();
   const names = weekdayNames(f.locale);
@@ -228,8 +231,15 @@ function MonthGrid({
                 aria-current={d === today ? "date" : undefined}
                 aria-label={
                   minutes
-                    ? t("dayLabel", { date: f.date(d, "long"), time: f.duration(minutes) })
-                    : t("dayLabelEmpty", { date: f.date(d, "long") })
+                    ? t("dayLabel", {
+                        date: f.date(d, "long"),
+                        time: f.duration(minutes),
+                        status: ts(day?.status ?? "ok"),
+                      })
+                    : t("dayLabelEmpty", {
+                        date: f.date(d, "long"),
+                        status: ts(day?.status ?? "ok"),
+                      })
                 }
                 className={`flex h-20 w-full flex-col items-stretch gap-0.5 overflow-hidden rounded-xl border p-1 text-left transition-colors sm:h-28 sm:p-1.5 ${
                   dayRing[day?.status ?? "ok"]
@@ -469,7 +479,10 @@ function Legend({ jobs, fixing }: { jobs: Job[]; fixing: boolean }) {
         {t("legendOver")}
       </li>
       <li className="flex items-center gap-2">
-        <span className="h-1.5 w-5 rounded-full bg-caution-mark" aria-hidden="true" />
+        <span
+          className="h-1.5 w-5 bg-[repeating-linear-gradient(90deg,var(--caution-mark)_0_6px,transparent_6px_9px)]"
+          aria-hidden="true"
+        />
         {t("legendCaution")}
       </li>
       {fixing ? (

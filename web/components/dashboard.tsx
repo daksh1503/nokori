@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowRight, Briefcase, Plus } from "lucide-react";
+import { AlertOctagon, AlertTriangle, ArrowRight, Briefcase, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { useToday, useUser } from "@/components/app-shell";
@@ -120,7 +120,7 @@ export function Dashboard() {
                     fix: firstOver.date,
                   },
                 }}
-                className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-over px-5 font-bold text-over-foreground transition-transform duration-150 ease-out hover:brightness-95 active:scale-[0.97] sm:w-auto"
+                className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-foreground px-5 font-bold text-background transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] sm:w-auto"
               >
                 {t("fixButton", { range: f.range(firstOver.windowStart, firstOver.date) })}
                 <ArrowRight className="size-4" aria-hidden="true" />
@@ -134,7 +134,7 @@ export function Dashboard() {
         <div className="grid gap-8">
           <section
             aria-labelledby="route"
-            className="rounded-3xl border border-border bg-card p-4 sm:p-5"
+            className="rounded-3xl border border-border bg-card px-2 py-4 sm:p-5"
           >
             <h2 id="route" className="mb-4 px-1 text-lg font-bold">
               {t("routeTitle")}
@@ -155,6 +155,7 @@ export function Dashboard() {
  */
 function Board({ status }: { status: DashboardStatus }) {
   const t = useTranslations("Dashboard");
+  const ts = useTranslations("Status");
   const f = useFormat();
   const over = status.alerts.filter((a) => a.status === "over").length;
   const tight = status.alerts.length - over;
@@ -212,12 +213,22 @@ function Board({ status }: { status: DashboardStatus }) {
                   pathname: "/calendar",
                   query: { date: a.worstWindowStart, fix: end },
                 }}
-                className={`inline-flex min-h-9 items-center rounded-lg px-3 py-1.5 text-sm font-bold tabular-nums ${
+                aria-label={t("chipLabelFull", {
+                  range: f.range(a.worstWindowStart, end),
+                  used: f.duration(a.worst.usedMinutes),
+                  status: ts(a.status),
+                })}
+                className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-bold tabular-nums ${
                   a.status === "over"
                     ? "bg-board-over text-board"
                     : "bg-board-chip text-board-caution ring-1 ring-board-caution/40"
                 }`}
               >
+                {a.status === "over" ? (
+                  <AlertOctagon className="size-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+                )}
                 {t("chipLabel", {
                   range: f.range(a.worstWindowStart, end),
                   used: f.duration(a.worst.usedMinutes),

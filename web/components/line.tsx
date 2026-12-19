@@ -130,7 +130,7 @@ export function Route({
     <ol className="relative flex justify-between">
       <span
         aria-hidden="true"
-        className="absolute top-[13px] right-5 left-5 h-1 rounded-full bg-border"
+        className="absolute top-[11px] right-4 left-4 h-1 rounded-full bg-border"
       />
       {days.map((d, i) => {
         const jobIds = [
@@ -139,19 +139,14 @@ export function Route({
         const first = jobIds[0];
         const second = jobIds[1];
         return (
-          <li key={d.date} className="relative z-10 w-11 text-center">
+          <li key={d.date} className="relative z-10 min-w-0 flex-1 text-center">
             <Link
               href={{ pathname: "/calendar", query: { date: d.date, view: "week" } }}
-              aria-label={t("next7DayLabel", {
-                date: f.date(d.date, "long"),
-                time: f.duration(d.minutes),
-                status: ts(d.status),
-              })}
               className="flex min-h-11 flex-col items-center rounded-xl pb-1 hover:bg-surface"
             >
               <span
                 aria-hidden="true"
-                className="size-[30px] rounded-full border-[5px]"
+                className="size-[26px] shrink-0 rounded-full border-[5px]"
                 style={{
                   borderColor:
                     i === 0 ? "var(--foreground)" : first ? color(first) : "var(--border)",
@@ -162,8 +157,11 @@ export function Route({
               <span className="mt-1.5 text-xs text-muted">
                 {i === 0 ? t("weekToday") : f.date(d.date, "weekdayShort")}
               </span>
-              <span className="text-xs font-bold tabular-nums">
+              <span className="text-xs leading-tight font-bold tabular-nums">
                 {d.minutes ? f.duration(d.minutes) : t("routeFree")}
+              </span>
+              <span className="sr-only">
+                {t("routeDayDetail", { date: f.date(d.date, "long"), status: ts(d.status) })}
               </span>
             </Link>
           </li>

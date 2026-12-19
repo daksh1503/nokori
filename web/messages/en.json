@@ -162,7 +162,7 @@
     "weekOvernight": "From the night shift before",
     "boardLabel": "Next 4 weeks",
     "lineTitle": "Your 4 weeks",
-    "lineHint": "Each stop is the tightest 7 days of that week; the limit is {cap}. Tap one to open it.",
+    "lineHint": "Each stop is the tightest 7 days of that week; the limit is {cap}. Select one to open it.",
     "lineOver": "{time} over",
     "lineAtLimit": "Exactly at the limit, inside your buffer",
     "lineSpare": "{time} to spare",
@@ -171,7 +171,9 @@
     "routeFree": "–",
     "nowChip": "Right now: {time} left",
     "nowChipOver": "Right now: {time} over",
-    "chipLabel": "{range} · {used}"
+    "chipLabel": "{range} · {used}",
+    "chipLabelFull": "{range} · {used}, {status}",
+    "routeDayDetail": "{date}, {status}"
   },
   "Calendar": {
     "title": "Calendar",
@@ -184,8 +186,8 @@
     "legendVacation": "Vacation day",
     "legendOver": "Week over the limit",
     "legendCaution": "Week inside the buffer",
-    "dayLabel": "{date}, {time} worked",
-    "dayLabelEmpty": "{date}, no shifts",
+    "dayLabel": "{date}, {time} worked, {status}",
+    "dayLabelEmpty": "{date}, no shifts, {status}",
     "moreShifts": "+{count}",
     "noShiftsDay": "No shifts on this day.",
     "addOnDay": "Add a shift",
