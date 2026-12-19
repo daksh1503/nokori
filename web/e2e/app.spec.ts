@@ -117,13 +117,13 @@ test.describe("signed in with the demo", () => {
     });
   });
 
-  test("fixing a week keeps it outlined and confirms when it is safe", async ({ page }) => {
+  test("a fixed week confirms it is safe and drops the fixing outline", async ({ page }) => {
     await fakeApi(page);
     await startDemo(page);
     await page.goto(`/en/calendar/?date=${today()}&fix=${today()}`);
     // The fake outlook is under the limit everywhere, so the banner confirms the fix.
     await expect(page.getByRole("status").filter({ hasText: /Fixed: .* is safe\./ })).toBeVisible();
-    await expect(page.getByText("Week you're fixing")).toBeVisible();
+    await expect(page.getByText("Week you're fixing")).toHaveCount(0);
   });
 
   test("settings lists jobs and the time zone", async ({ page }) => {

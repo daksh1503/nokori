@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Segmented } from "@/components/ui/segmented";
 import { ErrorState, Loading, Skeleton } from "@/components/ui/states";
-import type { DayStatus, Job, Shift } from "@/lib/api";
+import type { DayStatus, Job, OutlookDay, Shift } from "@/lib/api";
 import { addDays, addMonths, monthGrid, sameMonth, startOfWeek } from "@/lib/dates";
 import { useFormat } from "@/lib/format";
 import { useQuery } from "@/lib/query";
@@ -76,9 +76,14 @@ export function CalendarPage() {
   const byDate = new Map((cal.data ?? []).map((d) => [d.date, d]));
   const shiftsOn = (d: string) => (shifts.data ?? []).filter((s) => s.date === d);
   const error = cal.error ?? shifts.error ?? jobs.error;
-  // Opened from "Fix this week": keep that 7-day window outlined while fixing it,
-  // even after it is back under the limit and its status strip has gone.
-  const fixEnd = /^\d{4}-\d{2}-\d{2}$/.test(params.get("fix") ?? "") ? params.get("fix")! : null;
+  // Opened from "Fix this week": keep that 7-day window outlined while it is
+  // still over or in the buffer. Once the rules engine says it is back under the
+  // limit (or the banner is closed) the outline goes and the banner confirms the fix.
+  const fixParam = /^\d{4}-\d{2}-\d{2}$/.test(params.get("fix") ?? "") ? params.get("fix")! : null;
+  const status = useQuery(fixParam ? "status" : null, (api) => api.status());
+  const [fixClosed, setFixClosed] = useState(false);
+  const fixDay = fixClosed ? undefined : status.data?.outlook.find((d) => d.date === fixParam);
+  const fixEnd = fixDay && fixDay.binding.status !== "ok" ? fixDay.date : null;
   const fixStart = fixEnd ? addDays(fixEnd, -6) : null;
   const fixing = (d: string) => !!fixStart && !!fixEnd && d >= fixStart && d <= fixEnd;
 
@@ -99,7 +104,7 @@ export function CalendarPage() {
           />
         }
       />
-      <FixBanner />
+      {fixDay ? <FixBanner day={fixDay} onClose={() => setFixClosed(true)} /> : null}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <h2 className="mr-auto text-xl font-bold" aria-live="polite">
           {title}
@@ -507,15 +512,9 @@ function Legend({ jobs, fixing }: { jobs: Job[]; fixing: boolean }) {
  * 7-day window as shifts change (numbers come from the status endpoint, i.e.
  * the rules engine) and confirms once it is back under the limit.
  */
-function FixBanner() {
+function FixBanner({ day, onClose }: { day: OutlookDay; onClose: () => void }) {
   const t = useTranslations("Calendar");
   const f = useFormat();
-  const params = useSearchParams();
-  const fix = params.get("fix");
-  const status = useQuery("status", (api) => api.status());
-  const [closed, setClosed] = useState(false);
-  const day = status.data?.outlook.find((d) => d.date === fix);
-  if (closed || !day) return null;
   // The binding meter is the tightest rule for that window.
   const m = day.binding;
   const range = f.range(day.windowStart, day.date);
@@ -557,7 +556,7 @@ function FixBanner() {
       <Button
         variant="ghost"
         size="icon"
-        onClick={() => setClosed(true)}
+        onClick={onClose}
         aria-label={t("fixClose")}
         className="text-muted"
       >
