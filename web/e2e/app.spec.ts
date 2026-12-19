@@ -6,7 +6,7 @@ async function startDemo(page: Page) {
   await page.goto("/en/");
   await page.getByRole("button", { name: "Try the demo" }).first().click();
   await expect(page).toHaveURL(/\/en\/home\/$/);
-  await expect(page.getByRole("heading", { name: "Next 4 weeks" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your 4 weeks" })).toBeVisible();
 }
 
 async function noHorizontalScroll(page: Page) {
@@ -23,17 +23,19 @@ test.describe("signed in with the demo", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "All 4 weeks are under the limit." }),
     ).toBeVisible();
-    // The outlook opens on the tightest day (today here) and reads out each day by keyboard.
-    const chart = page.getByRole("group", { name: /7-day totals for the next 4 weeks/ });
-    await expect(page.getByText("23h 30m of 28h", { exact: true })).toBeVisible();
-    await chart.focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(page.getByText("22h 45m of 28h", { exact: true })).toBeVisible();
-    await expect(page.getByText("3h 45m left before your buffer")).toBeVisible();
-    // 23h 30m used of 28h → 4h 30m left.
-    await expect(
-      page.getByRole("img", { name: /left: 4h 30m\. 28h limit for any 7 days/ }),
-    ).toBeVisible();
+    // The board shows how much room there is today: 23h 30m used of 28h.
+    await expect(page.getByText("Right now: 4h 30m left")).toBeVisible();
+    // Four stations, one per week, each the tightest 7 days of its week.
+    const line = page
+      .getByRole("list")
+      .filter({ has: page.getByRole("link", { name: /to spare/ }) });
+    await expect(line.getByRole("link")).toHaveCount(4);
+    await expect(line.getByRole("link").first()).toHaveAccessibleName(
+      /23h 30m of 28h\. 4h 30m to spare/,
+    );
+    // The route has a stop for each of the next 7 days.
+    const route = page.getByRole("region", { name: "This week's route" });
+    await expect(route.getByRole("link")).toHaveCount(7);
     await expect(page.getByText("Demo mode: data resets in 24 hours.")).toBeVisible();
     await noHorizontalScroll(page);
   });
@@ -111,6 +113,15 @@ test.describe("signed in with the demo", () => {
     expect(api.requests.find((r) => r.path === "/api/check-shift" && r.body)?.body).toMatchObject({
       excludeShiftId: "s1",
     });
+  });
+
+  test("fixing a week keeps it outlined and confirms when it is safe", async ({ page }) => {
+    await fakeApi(page);
+    await startDemo(page);
+    await page.goto(`/en/calendar/?date=${today()}&fix=${today()}`);
+    // The fake outlook is under the limit everywhere, so the banner confirms the fix.
+    await expect(page.getByRole("status").filter({ hasText: /Fixed: .* is safe\./ })).toBeVisible();
+    await expect(page.getByText("Week you're fixing")).toBeVisible();
   });
 
   test("settings lists jobs and the time zone", async ({ page }) => {

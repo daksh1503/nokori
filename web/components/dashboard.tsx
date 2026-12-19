@@ -1,30 +1,28 @@
 "use client";
 
-import { AlertTriangle, Briefcase, ChevronRight, CircleAlert, Plus } from "lucide-react";
+import { AlertTriangle, ArrowRight, Briefcase, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { useToday, useUser } from "@/components/app-shell";
-import { Gauge } from "@/components/gauge";
-import { Outlook, OutlookKey } from "@/components/outlook";
-import { statusBg, statusText } from "@/components/status-pill";
+import { Route, WeekLine } from "@/components/line";
+import { statusBg } from "@/components/status-pill";
 import { buttonClass } from "@/components/ui/button";
 import { EmptyState, ErrorState, Loading, Skeleton } from "@/components/ui/states";
 import { Link } from "@/i18n/navigation";
-import type { Alert, DashboardStatus, Job, Shift, Window } from "@/lib/api";
+import type { DashboardStatus, Job, Shift, Window } from "@/lib/api";
 import { addDays, weekday } from "@/lib/dates";
 import { useFormat } from "@/lib/format";
+import { stationMeter, stations as pickStations } from "@/lib/line";
 import { useQuery } from "@/lib/query";
 import { shiftsKey } from "@/lib/shifts";
 
-/** The one raised panel on Home: the decision and its evidence. */
-const spotlight = "rounded-3xl bg-card shadow-card";
-/** Quiet sections around it: a heading and hairline rows, no box. */
+/** A plain section below the board: heading, then content, no box. */
 const quiet = "border-t border-border pt-5";
 
 /**
- * Home answers "Is next month OK?" first (SPEC §12.3): a one-sentence answer,
- * the 4-week outlook and the weeks to fix; then "Right now" (the gauge) and
- * the next 7 days.
+ * Home answers "Is next month OK?" first (SPEC §12.3), in the train-line
+ * style (SPEC §9.1): a departure board with the answer and the weeks to fix,
+ * the 4 weeks as stations, then this week's route and the next 7 days.
  */
 export function Dashboard() {
   const t = useTranslations("Dashboard");
@@ -37,19 +35,7 @@ export function Dashboard() {
     api.listShifts(today, addDays(today, 6)),
   );
 
-  const dateLine = (
-    <div className="mb-2 flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
-      <span>{f.date(today, "long")}</span>
-      {status.data ? (
-        <Link
-          href="/settings#limits"
-          className="inline-flex min-h-9 items-center rounded-full border border-border px-3 font-medium hover:bg-card hover:text-foreground"
-        >
-          {status.data.mode === "standard" ? t("modeStandard") : t("modeSafe")}
-        </Link>
-      ) : null}
-    </div>
-  );
+  const dateLine = <p className="mb-4 text-sm text-muted">{f.date(today, "long")}</p>;
 
   if (status.error || jobs.error) {
     return (
@@ -86,50 +72,75 @@ export function Dashboard() {
 
   const s = status.data;
   const activeJobs = jobs.data.filter((j) => !j.archived);
+  const line = pickStations(s.outlook);
+  const firstOver = line.find((d) => stationMeter(d).status === "over");
+  const hasVacation = s.currentWindow.days.some((d) => d.kind === "vacation");
   return (
     <>
       {dateLine}
-      <Answer status={s} />
-      {user.permitStatus === "none" ? (
-        <p
-          role="alert"
-          className="mb-5 flex gap-3 rounded-2xl border border-caution/30 bg-caution-soft p-4 text-sm"
-        >
-          <AlertTriangle className="size-5 shrink-0 text-caution" aria-hidden="true" />
-          {t("noPermit")}
-        </p>
-      ) : null}
-      {activeJobs.length === 0 ? (
-        <div className="mb-5">
-          <EmptyState
-            icon={<Briefcase className="size-6" />}
-            title={t("noJobsTitle")}
-            body={t("noJobsBody")}
-            action={
-              <Link href="/settings#jobs" className={buttonClass()}>
-                <Plus className="size-4" aria-hidden="true" />
-                {t("noJobsAction")}
+      <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1.5fr)_minmax(300px,1fr)]">
+        <div className="grid gap-8">
+          <Board status={s} />
+          {user.permitStatus === "none" ? (
+            <p
+              role="alert"
+              className="flex gap-3 rounded-2xl border border-caution/30 bg-caution-soft p-4 text-sm"
+            >
+              <AlertTriangle className="size-5 shrink-0 text-caution" aria-hidden="true" />
+              {t("noPermit")}
+            </p>
+          ) : null}
+          {activeJobs.length === 0 ? (
+            <EmptyState
+              icon={<Briefcase className="size-6" />}
+              title={t("noJobsTitle")}
+              body={t("noJobsBody")}
+              action={
+                <Link href="/settings#jobs" className={buttonClass()}>
+                  <Plus className="size-4" aria-hidden="true" />
+                  {t("noJobsAction")}
+                </Link>
+              }
+            />
+          ) : null}
+          <section aria-labelledby="line">
+            <h2 id="line" className="text-lg font-bold">
+              {t("lineTitle")}
+            </h2>
+            <p className="mb-3 text-sm text-muted">
+              {t("lineHint", { cap: f.duration(s.today.binding.capMinutes) })}
+            </p>
+            <WeekLine stations={line} />
+            {firstOver ? (
+              <Link
+                href={{
+                  pathname: "/calendar",
+                  query: {
+                    date: firstOver.binding.date ?? firstOver.windowStart,
+                    fix: firstOver.date,
+                  },
+                }}
+                className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-over px-5 font-bold text-over-foreground transition-transform duration-150 ease-out hover:brightness-95 active:scale-[0.97] sm:w-auto"
+              >
+                {t("fixButton", { range: f.range(firstOver.windowStart, firstOver.date) })}
+                <ArrowRight className="size-4" aria-hidden="true" />
               </Link>
-            }
-          />
-        </div>
-      ) : null}
-      <div className="grid items-start gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1.75fr)_minmax(280px,1fr)]">
-        <div className="grid gap-10">
-          <section aria-labelledby="outlook" className={`${spotlight} p-5 sm:p-8`}>
-            <div className="mb-6 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-              <h2 id="outlook" className="text-lg font-semibold">
-                {t("outlookTitle")}
-              </h2>
-              <OutlookKey capMinutes={s.today.binding.capMinutes} />
-            </div>
-            <Outlook days={s.outlook} bufferMinutes={s.safetyBufferMinutes} />
-            <p className="mt-6 text-sm text-muted">{t("outlookHint")}</p>
+            ) : null}
+            {s.mode === "standard" && hasVacation ? (
+              <StandardBars window={s.currentWindow} />
+            ) : null}
           </section>
-          <WeeksToFix alerts={s.alerts} />
         </div>
-        <div className="grid gap-10">
-          <RightNow status={s} />
+        <div className="grid gap-8">
+          <section
+            aria-labelledby="route"
+            className="rounded-3xl border border-border bg-card p-4 sm:p-5"
+          >
+            <h2 id="route" className="mb-4 px-1 text-lg font-bold">
+              {t("routeTitle")}
+            </h2>
+            <Route days={s.next7} shifts={shifts.data} jobs={jobs.data} />
+          </section>
           <ThisWeek status={s} shifts={shifts.data} jobs={jobs.data} />
         </div>
       </div>
@@ -137,13 +148,18 @@ export function Dashboard() {
   );
 }
 
-/** The page's headline: is the next month OK? Counts come from the API's alerts. */
-function Answer({ status }: { status: DashboardStatus }) {
+/**
+ * The departure board: the page's headline (is the next month OK?), one line
+ * of evidence, then a chip per week to fix and how much room there is today.
+ * Counts and totals come from the API's alerts and meters.
+ */
+function Board({ status }: { status: DashboardStatus }) {
   const t = useTranslations("Dashboard");
   const f = useFormat();
   const over = status.alerts.filter((a) => a.status === "over").length;
   const tight = status.alerts.length - over;
   const busy = status.busiest;
+  const now = status.today.binding;
 
   let title: string;
   let sub: string;
@@ -169,127 +185,49 @@ function Answer({ status }: { status: DashboardStatus }) {
   }
 
   return (
-    <header className="mb-8 max-w-3xl sm:mb-10">
-      <h1 className="text-[2rem] leading-[1.1] font-semibold tracking-[-0.025em] text-balance sm:text-5xl">
+    <header className="rounded-3xl bg-board p-6 text-board-ink sm:p-8">
+      <p className="text-sm text-board-muted">
+        {t("boardLabel")}
+        {" · "}
+        <Link href="/settings#limits" className="underline-offset-4 hover:underline">
+          {status.mode === "standard" ? t("modeStandard") : t("modeSafe")}
+        </Link>
+      </p>
+      <h1 className="mt-2 text-[1.9rem] leading-[1.08] font-extrabold tracking-[-0.025em] text-balance sm:text-[2.6rem]">
         {title}
       </h1>
-      <p className="mt-3 flex items-start gap-2 text-base text-muted sm:text-lg">
-        <span
-          className={`mt-[0.55em] size-2 shrink-0 rounded-full ${
-            over > 0 ? "bg-over" : tight > 0 ? "bg-caution-mark" : "bg-accent"
-          }`}
-          aria-hidden="true"
-        />
-        {sub}
-      </p>
-    </header>
-  );
-}
-
-/** Upcoming runs of windows at caution or over, each linking to its tightest week. */
-function WeeksToFix({ alerts }: { alerts: Alert[] }) {
-  const t = useTranslations("Dashboard");
-  const f = useFormat();
-  if (alerts.length === 0) return null;
-  return (
-    <section aria-labelledby="fix" className={quiet}>
-      <h2 id="fix" className="text-lg font-semibold">
-        {t("fixTitle")}
-      </h2>
-      <ul className="mt-1 divide-y divide-border">
-        {alerts.map((a) => (
-          <li key={a.from}>
-            <Link
-              href={{ pathname: "/calendar", query: { date: a.worstWindowStart, view: "week" } }}
-              className="group -mx-2 flex min-h-16 items-center gap-3 rounded-xl px-2 py-3 hover:bg-surface"
-            >
-              <CircleAlert
-                className={`size-5 shrink-0 ${a.status === "over" ? "text-over" : "text-caution-mark"}`}
-                aria-hidden="true"
-              />
-              <span className="min-w-0 flex-1">
-                <span className="block font-semibold">
-                  {f.range(a.worstWindowStart, addDays(a.worstWindowStart, 6))}
-                </span>
-                <span className={`block text-sm ${statusText[a.status]}`}>
-                  {a.status === "over"
-                    ? t("fixOver", { time: f.duration(a.worst.remainingMinutes) })
-                    : a.worst.remainingMinutes === 0
-                      ? t("atLimit")
-                      : t("fixCaution", { time: f.duration(a.worst.remainingMinutes) })}
-                </span>
-              </span>
-              <span className="hidden text-sm text-muted tabular-nums sm:block">
-                {t("dayUsed", {
+      <p className="mt-3 max-w-2xl text-board-muted">{sub}</p>
+      <ul className="mt-5 flex flex-wrap gap-2">
+        <li className="rounded-lg bg-board-chip px-3 py-1.5 text-sm font-bold tabular-nums">
+          {now.remainingMinutes < 0
+            ? t("nowChipOver", { time: f.duration(-now.remainingMinutes) })
+            : t("nowChip", { time: f.duration(now.remainingMinutes) })}
+        </li>
+        {status.alerts.map((a) => {
+          const end = addDays(a.worstWindowStart, 6);
+          return (
+            <li key={a.from}>
+              <Link
+                href={{
+                  pathname: "/calendar",
+                  query: { date: a.worstWindowStart, fix: end },
+                }}
+                className={`inline-flex min-h-9 items-center rounded-lg px-3 py-1.5 text-sm font-bold tabular-nums ${
+                  a.status === "over"
+                    ? "bg-board-over text-board"
+                    : "bg-board-chip text-board-caution ring-1 ring-board-caution/40"
+                }`}
+              >
+                {t("chipLabel", {
+                  range: f.range(a.worstWindowStart, end),
                   used: f.duration(a.worst.usedMinutes),
-                  cap: f.duration(a.worst.capMinutes),
                 })}
-              </span>
-              <ChevronRight
-                className="size-5 shrink-0 text-muted group-hover:text-foreground"
-                aria-hidden="true"
-              />
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-/** "How much can I work right now?": the gauge for the 7 days up to today. */
-function RightNow({ status }: { status: DashboardStatus }) {
-  const t = useTranslations("Dashboard");
-  const f = useFormat();
-  const m = status.today.binding;
-  const w = status.currentWindow;
-  const over = m.remainingMinutes < 0;
-  const hasVacation = w.days.some((d) => d.kind === "vacation");
-  const label = `${over ? t("over") : t("left")}: ${f.duration(m.remainingMinutes)}. ${f.meterRule(m)}. ${t(
-    "used",
-    { used: f.duration(m.usedMinutes), cap: f.duration(m.capMinutes) },
-  )}`;
-
-  return (
-    <section aria-labelledby="now" className={quiet}>
-      <h2 id="now" className="text-lg font-semibold">
-        {t("nowTitle")}
-      </h2>
-      <div className="mt-4 flex items-center gap-5">
-        <div className="w-32 shrink-0">
-          <Gauge
-            usedMinutes={m.usedMinutes}
-            capMinutes={m.capMinutes}
-            bufferMinutes={status.safetyBufferMinutes}
-            status={m.status}
-            label={label}
-          >
-            <span
-              className={`text-2xl font-semibold tracking-[-0.02em] tabular-nums ${statusText[m.status]}`}
-            >
-              {f.duration(m.remainingMinutes)}
-            </span>
-            <span className="text-xs font-medium text-muted">{over ? t("over") : t("left")}</span>
-          </Gauge>
-        </div>
-        <p className="min-w-0 text-sm text-muted">
-          {m.rule === "vacation_daily_cap" && m.date
-            ? f.date(m.date, "long")
-            : t("nowWindow", {
-                range: f.range(status.today.windowStart, status.today.windowEnd),
-              })}
-        </p>
-      </div>
-      <p className="mt-4 text-sm text-muted">
-        {t("nowDetail", {
-          rule: f.meterRule(m),
-          used: f.duration(m.usedMinutes),
-          cap: f.duration(m.capMinutes),
-          buffer: f.duration(status.safetyBufferMinutes),
+              </Link>
+            </li>
+          );
         })}
-      </p>
-      {status.mode === "standard" && hasVacation ? <StandardBars window={w} /> : null}
-    </section>
+      </ul>
+    </header>
   );
 }
 
@@ -304,7 +242,7 @@ function StandardBars({ window: w }: { window: Window }) {
     totalCap && { label: t("totalBar"), m: totalCap },
   ].filter(Boolean) as { label: string; m: NonNullable<typeof classCap> }[];
   return (
-    <div className="mt-5 grid gap-3 border-t border-rule pt-4">
+    <div className="mt-6 grid gap-3 border-t border-rule pt-4">
       {bars.map(({ label, m }) => (
         <div key={label}>
           <div className="mb-1 flex justify-between text-sm">

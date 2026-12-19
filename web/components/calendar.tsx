@@ -21,10 +21,14 @@ import { shiftsKey } from "@/lib/shifts";
 type View = "month" | "week";
 
 const dayRing: Record<DayStatus["status"], string> = {
+  // A line-colour strip along the top of the day, like a train line's colour.
   ok: "border-border",
-  caution: "border-caution border-dashed",
-  over: "border-over border-2",
+  caution: "border-border shadow-[inset_0_4px_0_var(--caution-mark)]",
+  over: "border-border shadow-[inset_0_5px_0_var(--over)]",
 };
+
+/** Outline for the days of the week being fixed. */
+const fixRing = "outline-2 outline-offset-1 outline-accent";
 
 export function CalendarPage() {
   const t = useTranslations("Calendar");
@@ -67,6 +71,11 @@ export function CalendarPage() {
   const byDate = new Map((cal.data ?? []).map((d) => [d.date, d]));
   const shiftsOn = (d: string) => (shifts.data ?? []).filter((s) => s.date === d);
   const error = cal.error ?? shifts.error ?? jobs.error;
+  // Opened from "Fix this week": keep that 7-day window outlined while fixing it,
+  // even after it is back under the limit and its status strip has gone.
+  const fixEnd = /^\d{4}-\d{2}-\d{2}$/.test(params.get("fix") ?? "") ? params.get("fix")! : null;
+  const fixStart = fixEnd ? addDays(fixEnd, -6) : null;
+  const fixing = (d: string) => !!fixStart && !!fixEnd && d >= fixStart && d <= fixEnd;
 
   return (
     <>
@@ -87,7 +96,7 @@ export function CalendarPage() {
       />
       <FixBanner />
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <h2 className="mr-auto text-xl font-semibold" aria-live="polite">
+        <h2 className="mr-auto text-xl font-bold" aria-live="polite">
           {title}
         </h2>
         <Button variant="secondary" onClick={goToday}>
@@ -120,7 +129,9 @@ export function CalendarPage() {
           <Skeleton className="h-[480px] rounded-3xl" />
         </Loading>
       ) : (
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div
+          className={`grid gap-5 ${view === "month" ? "xl:grid-cols-[minmax(0,1fr)_340px]" : ""}`}
+        >
           <div className="min-w-0">
             {view === "month" ? (
               <MonthGrid
@@ -130,6 +141,7 @@ export function CalendarPage() {
                 selected={selected}
                 onSelect={setSelected}
                 byDate={byDate}
+                fixing={fixing}
                 shiftsOn={shiftsOn}
                 jobs={jobs.data}
               />
@@ -138,11 +150,12 @@ export function CalendarPage() {
                 days={days}
                 today={today}
                 byDate={byDate}
+                fixing={fixing}
                 shiftsOn={shiftsOn}
                 jobs={jobs.data}
               />
             )}
-            <Legend jobs={jobs.data} />
+            <Legend jobs={jobs.data} fixing={!!fixEnd} />
           </div>
           {view === "month" ? (
             <DayPanel
@@ -176,6 +189,7 @@ function MonthGrid({
   byDate,
   shiftsOn,
   jobs,
+  fixing,
 }: {
   days: string[];
   anchor: string;
@@ -185,6 +199,7 @@ function MonthGrid({
   byDate: Map<string, DayStatus>;
   shiftsOn: (d: string) => Shift[];
   jobs: Job[];
+  fixing: (d: string) => boolean;
 }) {
   const t = useTranslations("Calendar");
   const f = useFormat();
@@ -218,12 +233,12 @@ function MonthGrid({
                 }
                 className={`flex h-20 w-full flex-col items-stretch gap-0.5 overflow-hidden rounded-xl border p-1 text-left transition-colors sm:h-28 sm:p-1.5 ${
                   dayRing[day?.status ?? "ok"]
-                } ${day?.kind === "vacation" ? "hatch bg-vacation" : "bg-card"} ${inMonth ? "" : "opacity-45"} hover:bg-surface aria-pressed:ring-3 aria-pressed:ring-accent/50`}
+                } ${day?.kind === "vacation" ? "hatch bg-vacation" : "bg-card"} ${inMonth ? "" : "opacity-45"} ${fixing(d) ? fixRing : ""} hover:bg-surface aria-pressed:ring-3 aria-pressed:ring-accent/50`}
               >
                 <span className="flex items-center justify-between gap-1">
                   <span
                     className={`flex size-6 items-center justify-center rounded-full text-xs font-semibold tabular-nums sm:size-7 sm:text-sm ${
-                      d === today ? "bg-accent text-accent-foreground" : ""
+                      d === today ? "bg-foreground text-background" : ""
                     }`}
                   >
                     {Number(d.slice(8))}
@@ -276,12 +291,14 @@ function WeekView({
   byDate,
   shiftsOn,
   jobs,
+  fixing,
 }: {
   days: string[];
   today: string;
   byDate: Map<string, DayStatus>;
   shiftsOn: (d: string) => Shift[];
   jobs: Job[];
+  fixing: (d: string) => boolean;
 }) {
   const t = useTranslations("Calendar");
   const f = useFormat();
@@ -299,7 +316,7 @@ function WeekView({
           return (
             <li
               key={d}
-              className={`flex min-h-32 flex-col gap-2 rounded-2xl border p-3 ${dayRing[day?.status ?? "ok"]} ${
+              className={`flex min-h-32 flex-col gap-2 rounded-2xl border p-3 ${dayRing[day?.status ?? "ok"]} ${fixing(d) ? fixRing : ""} ${
                 day?.kind === "vacation" ? "hatch bg-vacation" : "bg-card"
               }`}
             >
@@ -427,7 +444,7 @@ function DayPanel({
   );
 }
 
-function Legend({ jobs }: { jobs: Job[] }) {
+function Legend({ jobs, fixing }: { jobs: Job[]; fixing: boolean }) {
   const t = useTranslations("Calendar");
   return (
     <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted">
@@ -448,13 +465,19 @@ function Legend({ jobs }: { jobs: Job[] }) {
         {t("legendVacation")}
       </li>
       <li className="flex items-center gap-2">
-        <span className="size-4 rounded border-2 border-over" aria-hidden="true" />
+        <span className="h-1.5 w-5 rounded-full bg-over" aria-hidden="true" />
         {t("legendOver")}
       </li>
       <li className="flex items-center gap-2">
-        <span className="size-4 rounded border border-dashed border-caution" aria-hidden="true" />
+        <span className="h-1.5 w-5 rounded-full bg-caution-mark" aria-hidden="true" />
         {t("legendCaution")}
       </li>
+      {fixing ? (
+        <li className="flex items-center gap-2">
+          <span className="size-4 rounded outline-2 outline-accent" aria-hidden="true" />
+          {t("legendFixing")}
+        </li>
+      ) : null}
     </ul>
   );
 }

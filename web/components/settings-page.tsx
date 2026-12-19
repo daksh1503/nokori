@@ -365,7 +365,7 @@ function LimitsForm({ limits: l, title }: { limits: LimitSettings; title: string
                 ).map(([value, name, short]) => (
                   <label
                     key={value}
-                    className="relative flex cursor-pointer flex-col gap-1 rounded-xl border border-border p-4 transition-colors hover:bg-surface has-checked:border-accent has-checked:bg-accent-soft has-focus-visible:outline-3 has-focus-visible:outline-accent"
+                    className="relative flex cursor-pointer flex-col gap-1 rounded-xl border border-border p-4 transition-colors hover:bg-surface has-checked:border-accent has-checked:shadow-[inset_0_4px_0_var(--accent)] has-focus-visible:outline-3 has-focus-visible:outline-accent"
                   >
                     <input
                       type="radio"
@@ -386,7 +386,7 @@ function LimitsForm({ limits: l, title }: { limits: LimitSettings; title: string
                       </span>
                       <span className="font-semibold">{name}</span>
                       {value === "safe" ? (
-                        <span className="ml-auto rounded-full bg-card px-2 py-0.5 text-xs font-medium text-accent-strong">
+                        <span className="ml-auto rounded-md bg-accent px-2 py-0.5 text-xs font-bold whitespace-nowrap text-accent-foreground">
                           {t("modeRecommended")}
                         </span>
                       ) : null}
@@ -493,10 +493,12 @@ function JobsSection({ title }: { title: string }) {
               onClick={() => setEditing(j)}
               marker={
                 <span
-                  className="size-3 shrink-0 rounded-full"
+                  className="grid size-7 shrink-0 place-items-center rounded-full text-xs font-extrabold text-white"
                   style={{ background: j.color }}
                   aria-hidden="true"
-                />
+                >
+                  {j.name.trim().charAt(0).toUpperCase()}
+                </span>
               }
               title={j.name}
               detail={
