@@ -122,7 +122,7 @@ Milestone 5: AI shift import (extractor interface, Gemini implementation, valida
 
 ## Known issues / TODO
 
-- Dependabot PR #10 (web dev tools) fails CI: it bumps TypeScript 5.9 → 7.1, jsdom 27 → 31 and @types/node 24 → 26. Don't merge it as is; take the minor bumps separately and treat TypeScript 7 as its own change. (Actions PR #4 merged 2026-12-28.)
+- Dependabot PR #10 (web dev tools) was closed on 2026-12-28 without merging. It failed CI because it mixed safe bumps with major jumps: TypeScript 5.9 → 7.1, jsdom 27 → 31 and @types/node 24 → 26. PR #11 changes `.github/dependabot.yml` so npm groups take only minor and patch updates, majors come as separate PRs, and TypeScript and @types/node majors are ignored. TypeScript 7 is a planned upgrade for later. (Actions PR #4 merged 2026-12-28.)
 
 - `vercel.json` still contains `REPLACE_WITH_CLOUD_RUN_URL`.
 - `GET /healthz` is not proxied by Vercel (only `/api/*` and `/cal/*`). That's fine because Cloud Run health checks hit the service directly.
