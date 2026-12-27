@@ -1,567 +1,342 @@
 "use client";
 
-import { CheckCircle2, ChevronLeft, ChevronRight, Moon, Palmtree, Plus, X } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useMemo, useState } from "react";
+import {
+  addTransitionType,
+  startTransition,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  ViewTransition,
+} from "react";
 
-import { PageHeader, useToday } from "@/components/app-shell";
-import { useSheets } from "@/components/sheets";
-import { StatusPill } from "@/components/status-pill";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { PageBody, PageSky, useToday, useUser } from "@/components/app-shell";
+import { DayDock, DayPanel } from "@/components/calendar/day";
+import { FixBanner } from "@/components/calendar/fix-banner";
+import { Legend } from "@/components/calendar/legend";
+import { MonthGrid } from "@/components/calendar/month";
+import type { CalendarData } from "@/components/calendar/shared";
+import { PhoneDay, WeekGrid, WeekStrip } from "@/components/calendar/week";
+import { buttonClass } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
-import { ErrorState, Loading, Skeleton } from "@/components/ui/states";
-import type { DayStatus, Job, OutlookDay, Shift } from "@/lib/api";
-import { addDays, addMonths, monthGrid, sameMonth, startOfWeek } from "@/lib/dates";
+import { ErrorState, Loading } from "@/components/ui/states";
+import {
+  daysOf,
+  movePlace,
+  rangeOf,
+  segmentsByDay,
+  type Move,
+  type Place,
+  type View,
+} from "@/lib/calendar";
+import { useClock } from "@/lib/clock";
+import type { DashboardStatus, OutlookDay } from "@/lib/api";
+import { addDays, addMonths, sameMonth, startOfWeek, isValidDate } from "@/lib/dates";
+import { land, landOnPage } from "@/lib/focus";
 import { useFormat } from "@/lib/format";
-import { useQuery } from "@/lib/query";
-import { shiftsKey } from "@/lib/shifts";
+import { usePrefetch, useQuery } from "@/lib/query";
+import { shiftsKey, statusKey } from "@/lib/shifts";
 
-type View = "month" | "week";
+type Way = "time-next" | "time-prev" | "view";
 
-const strip = "relative border-border before:absolute before:inset-x-0 before:top-0";
-
-const dayRing: Record<DayStatus["status"], string> = {
-  // A line-colour strip along the top of every day, like a train line's colour (SPEC §11),
-  // so a week that is fixed turns teal instead of going blank.
-  // Three shapes, not just three colours: thin solid while there is room,
-  // dashed inside the buffer, thick solid over the limit.
-  ok: `${strip} before:h-[3px] before:bg-accent`,
-  caution: `${strip} before:h-1 before:bg-[repeating-linear-gradient(90deg,var(--caution-mark)_0_8px,transparent_8px_12px)]`,
-  over: `${strip} before:h-[5px] before:bg-over`,
+/** Moving through time slides the way you go. */
+const slide = {
+  enter: { "time-next": "time-next", "time-prev": "time-prev", default: "none" },
+  exit: { "time-next": "time-next", "time-prev": "time-prev", default: "none" },
+  default: "none",
+};
+/** Month and week trade places like pages do. */
+const swap = {
+  enter: { view: "page", default: "none" },
+  exit: { view: "page", default: "none" },
+  default: "none",
 };
 
-/** Outline for the days of the week being fixed. */
-const fixRing = "outline-2 outline-offset-1 outline-accent";
+/**
+ * Every size in one place: the month (weekday row, six weeks, the day docked
+ * under it on phones) and the week take exactly the same height, so nothing
+ * below them ever moves.
+ */
+const frame =
+  "[--head:1.75rem] [--row:3.5rem] [--gap:0.5rem] [--panel:8.25rem] max-[359px]:[--panel:10.25rem] sm:[--head:2.5rem] sm:[--row:5.5rem] sm:[--gap:1rem] lg:[--head:2.75rem] lg:[--row:clamp(6.125rem,calc((100dvh-19.5rem)/6),7.5rem)] lg:[--gap:0px] lg:[--panel:0px] [--grid:calc(var(--head)+6*var(--row))] [--frame:calc(var(--grid)+var(--gap)+var(--panel))]";
+
+const dateParam = (v: string | null) => (v && isValidDate(v) ? v : null);
+
+/**
+ * The 7 days ending on a date, as the rules engine checked them. Warnings
+ * reach a few days past the 4-week outlook, so those are looked at too.
+ */
+function windowEnding(status: DashboardStatus | undefined, end: string): OutlookDay | undefined {
+  const known = status?.outlook.find((d) => d.date === end);
+  if (known) return known;
+  const alert = status?.alerts.find((a) => addDays(a.worstWindowStart, 6) === end);
+  return (
+    alert && {
+      date: end,
+      kind: "class",
+      minutes: 0,
+      windowStart: alert.worstWindowStart,
+      window: alert.worst,
+      binding: alert.worst,
+    }
+  );
+}
 
 export function CalendarPage() {
   const t = useTranslations("Calendar");
   const f = useFormat();
   const today = useToday();
+  const { minute } = useClock(useUser().timezone);
   const params = useSearchParams();
-  const initialDate = /^\d{4}-\d{2}-\d{2}$/.test(params.get("date") ?? "")
-    ? params.get("date")!
-    : today;
-  const [view, setView] = useState<View>(params.get("view") === "week" ? "week" : "month");
-  const [anchor, setAnchor] = useState(initialDate);
-  const [selected, setSelected] = useState(initialDate);
 
-  const days = useMemo(
-    () =>
-      view === "month"
-        ? monthGrid(anchor)
-        : Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(anchor), i)),
-    [view, anchor],
-  );
-  const from = days[0]!;
-  const to = days[days.length - 1]!;
+  const [place, setPlace] = useState<Place>(() => {
+    const date = dateParam(params.get("date")) ?? today;
+    return { view: params.get("view") === "week" ? "week" : "month", anchor: date, selected: date };
+  });
+  const { view, anchor, selected } = place;
+  // The switch answers at once, a frame before the view behind it is ready.
+  const [tab, setTab] = useState<View>(view);
+  // After an arrow key the focus follows the selection, into a new month too.
+  const body = useRef<HTMLDivElement>(null);
+  const byKey = useRef(false);
+  useEffect(() => {
+    if (!byKey.current) return;
+    byKey.current = false;
+    body.current?.querySelector<HTMLElement>(`[data-date="${selected}"]`)?.focus();
+  }, [selected]);
+  // On a short phone the docked day would hide the day it is about.
+  useEffect(() => {
+    if (view !== "month") return;
+    body.current
+      ?.querySelector(`[data-date="${selected}"]`)
+      ?.scrollIntoView({ block: "nearest", behavior: "instant" });
+  }, [selected, view]);
+
+  const go = (move: Move, way?: Way) => {
+    const next = () => setPlace((p) => movePlace(p, move, today));
+    if (!way) return next();
+    startTransition(() => {
+      addTransitionType(way);
+      next();
+    });
+  };
+  const page = (n: 1 | -1) => go({ type: "by", periods: n }, n > 0 ? "time-next" : "time-prev");
+  const pick = (date: string) =>
+    go(
+      { type: "select", date },
+      date === selected ? undefined : date > selected ? "time-next" : "time-prev",
+    );
+
+  // Both views read the month's grid, so changing view never waits for anything.
+  const { from, to, shiftsFrom } = rangeOf(anchor);
   const cal = useQuery(`calendar:${from}:${to}`, (api) => api.calendar(from, to));
-  const shifts = useQuery(shiftsKey(from, to), (api) => api.listShifts(from, to));
+  const shifts = useQuery(shiftsKey(shiftsFrom, to), (api) => api.listShifts(shiftsFrom, to));
   const jobs = useQuery("jobs", (api) => api.listJobs());
 
-  const move = (n: number) => {
-    const next = view === "month" ? addMonths(anchor, n) : addDays(anchor, 7 * n);
-    setAnchor(next);
-    setSelected(
-      view === "month" ? (sameMonth(today, next) ? today : next) : addDays(selected, 7 * n),
-    );
-  };
-  const goToday = () => {
-    setAnchor(today);
-    setSelected(today);
+  const prefetch = usePrefetch();
+  const month = anchor.slice(0, 7);
+  useEffect(() => {
+    for (const n of [1, -1]) {
+      const r = rangeOf(addMonths(`${month}-01`, n));
+      prefetch(`calendar:${r.from}:${r.to}`, (api) => api.calendar(r.from, r.to));
+      prefetch(shiftsKey(r.shiftsFrom, r.to), (api) => api.listShifts(r.shiftsFrom, r.to));
+    }
+  }, [month, prefetch]);
+
+  // Opened from "Fix this week": that 7-day window stays outlined while it is
+  // still over or in the buffer. Once the rules engine says it is back under
+  // the limit (or the banner is closed) the outline goes and the banner
+  // confirms the fix.
+  const fixParam = dateParam(params.get("fix"));
+  const status = useQuery(fixParam ? statusKey(today) : null, (api) => api.status());
+  const [fixClosed, setFixClosed] = useState(false);
+  const fixDay = fixClosed || !fixParam ? undefined : windowEnding(status.data, fixParam);
+  const fixEnd = fixDay && fixDay.binding.status !== "ok" ? fixDay.date : null;
+  const [wasOff, setWasOff] = useState(false);
+  if (fixEnd && !wasOff) setWasOff(true);
+  const showFix = !!fixParam && !fixClosed && (status.loading || !!fixDay);
+
+  const closeFix = () => {
+    setFixClosed(true);
+    // The button goes with the banner: carry on from the chosen day.
+    const day = body.current?.querySelector('button[data-date][tabindex="0"]');
+    if (!land(day)) landOnPage();
   };
 
-  const title = view === "month" ? f.date(anchor, "monthYear") : f.range(days[0]!, days[6]!);
-  const byDate = new Map((cal.data ?? []).map((d) => [d.date, d]));
-  const shiftsOn = (d: string) => (shifts.data ?? []).filter((s) => s.date === d);
+  const days = useMemo(() => daysOf({ view, anchor }), [view, anchor]);
+  const ready = !!cal.data && !!shifts.data && !!jobs.data;
+  const byDate = useMemo(() => new Map((cal.data ?? []).map((d) => [d.date, d])), [cal.data]);
+  const segments = useMemo(
+    () => segmentsByDay(ready ? (shifts.data ?? []) : [], [...days, selected]),
+    [ready, shifts.data, days, selected],
+  );
+  const data: CalendarData = {
+    byDate: ready ? byDate : undefined,
+    segments,
+    jobs: jobs.data ?? [],
+    today,
+    minute,
+    fixStatus: fixDay?.binding.status,
+    fixing: (d) => !!fixEnd && d <= fixEnd && d >= addDays(fixEnd, -6),
+  };
+
   const error = cal.error ?? shifts.error ?? jobs.error;
-  // Opened from "Fix this week": keep that 7-day window outlined while it is
-  // still over or in the buffer. Once the rules engine says it is back under the
-  // limit (or the banner is closed) the outline goes and the banner confirms the fix.
-  const fixParam = /^\d{4}-\d{2}-\d{2}$/.test(params.get("fix") ?? "") ? params.get("fix")! : null;
-  const status = useQuery(fixParam ? "status" : null, (api) => api.status());
-  const [fixClosed, setFixClosed] = useState(false);
-  const fixDay = fixClosed ? undefined : status.data?.outlook.find((d) => d.date === fixParam);
-  const fixEnd = fixDay && fixDay.binding.status !== "ok" ? fixDay.date : null;
-  const fixStart = fixEnd ? addDays(fixEnd, -6) : null;
-  const fixing = (d: string) => !!fixStart && !!fixEnd && d >= fixStart && d <= fixEnd;
+  const title =
+    view === "month"
+      ? f.date(anchor, "monthYear")
+      : days[6]!.slice(0, 4) === today.slice(0, 4) || days[0]!.slice(0, 4) !== days[6]!.slice(0, 4)
+        ? f.rangeShort(days[0]!, days[6]!)
+        : t("weekTitle", {
+            range: f.rangeShort(days[0]!, days[6]!),
+            year: days[6]!.slice(0, 4),
+          });
+
+  const showsToday = view === "month" ? sameMonth(today, anchor) : days.includes(today);
+  const period = view === "month" ? month : startOfWeek(anchor);
 
   return (
     <>
-      <PageHeader
-        title={t("title")}
-        action={
-          <Segmented
-            label={t("view")}
-            hideLabel
-            value={view}
-            onChange={setView}
-            options={[
-              { value: "month", label: t("month") },
-              { value: "week", label: t("week") },
-            ]}
-          />
-        }
-      />
-      {fixDay ? <FixBanner day={fixDay} onClose={() => setFixClosed(true)} /> : null}
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <h2 className="mr-auto text-xl font-bold" aria-live="polite">
-          {title}
-        </h2>
-        <Button variant="secondary" onClick={goToday}>
-          {t("today")}
-        </Button>
-        <Button variant="secondary" size="icon" onClick={() => move(-1)} aria-label={t("previous")}>
-          <ChevronLeft className="size-5" aria-hidden="true" />
-        </Button>
-        <Button
-          variant="secondary"
-          size="icon"
-          onClick={() => move(1)}
-          aria-label={t("nextPeriod")}
-        >
-          <ChevronRight className="size-5" aria-hidden="true" />
-        </Button>
-      </div>
-
-      {error ? (
-        <ErrorState
-          error={error}
-          onRetry={() => {
-            cal.refetch();
-            shifts.refetch();
-            jobs.refetch();
-          }}
-        />
-      ) : !cal.data || !shifts.data || !jobs.data ? (
-        <Loading>
-          <Skeleton className="h-[480px] rounded-3xl" />
-        </Loading>
-      ) : (
-        <div
-          className={`grid gap-5 ${view === "month" ? "xl:grid-cols-[minmax(0,1fr)_340px]" : ""}`}
-        >
-          <div className="min-w-0">
-            {view === "month" ? (
-              <MonthGrid
-                days={days}
-                anchor={anchor}
-                today={today}
-                selected={selected}
-                onSelect={setSelected}
-                byDate={byDate}
-                fixing={fixing}
-                shiftsOn={shiftsOn}
-                jobs={jobs.data}
-              />
-            ) : (
-              <WeekView
-                days={days}
-                today={today}
-                byDate={byDate}
-                fixing={fixing}
-                shiftsOn={shiftsOn}
-                jobs={jobs.data}
-              />
-            )}
-            <Legend jobs={jobs.data} fixing={!!fixEnd} />
-          </div>
-          {view === "month" ? (
-            <DayPanel
-              date={selected}
-              day={byDate.get(selected)}
-              shifts={shiftsOn(selected)}
-              jobs={jobs.data}
-            />
-          ) : null}
-        </div>
-      )}
-    </>
-  );
-}
-
-function weekdayNames(locale: string) {
-  // 2024-01-01 was a Monday.
-  return Array.from({ length: 7 }, (_, i) =>
-    new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" }).format(
-      new Date(Date.UTC(2024, 0, 1 + i)),
-    ),
-  );
-}
-
-function MonthGrid({
-  days,
-  anchor,
-  today,
-  selected,
-  onSelect,
-  byDate,
-  shiftsOn,
-  jobs,
-  fixing,
-}: {
-  days: string[];
-  anchor: string;
-  today: string;
-  selected: string;
-  onSelect: (d: string) => void;
-  byDate: Map<string, DayStatus>;
-  shiftsOn: (d: string) => Shift[];
-  jobs: Job[];
-  fixing: (d: string) => boolean;
-}) {
-  const ts = useTranslations("Status");
-  const t = useTranslations("Calendar");
-  const f = useFormat();
-  const names = weekdayNames(f.locale);
-  return (
-    <Card className="p-2! sm:p-3!">
-      <div className="grid grid-cols-7 pb-1" aria-hidden="true">
-        {names.map((n) => (
-          <div key={n} className="py-2 text-center text-xs font-semibold text-muted uppercase">
-            {n}
-          </div>
-        ))}
-      </div>
-      <ol className="grid grid-cols-7 gap-1 sm:gap-1.5">
-        {days.map((d) => {
-          const day = byDate.get(d);
-          const list = shiftsOn(d);
-          const inMonth = sameMonth(d, anchor);
-          const minutes = day?.minutes ?? 0;
-          return (
-            <li key={d} className="min-w-0">
-              <button
-                type="button"
-                onClick={() => onSelect(d)}
-                aria-pressed={selected === d}
-                aria-current={d === today ? "date" : undefined}
-                aria-label={
-                  minutes
-                    ? t("dayLabel", {
-                        date: f.date(d, "long"),
-                        time: f.duration(minutes),
-                        status: ts(day?.status ?? "ok"),
-                      })
-                    : t("dayLabelEmpty", {
-                        date: f.date(d, "long"),
-                        status: ts(day?.status ?? "ok"),
-                      })
-                }
-                className={`flex h-20 w-full flex-col items-stretch gap-0.5 overflow-hidden rounded-xl border p-1 text-left transition-colors sm:h-28 sm:p-1.5 ${
-                  dayRing[day?.status ?? "ok"]
-                } ${day?.kind === "vacation" ? "hatch bg-vacation" : "bg-card"} ${inMonth ? "" : "opacity-45"} ${fixing(d) ? fixRing : ""} hover:bg-surface aria-pressed:ring-3 aria-pressed:ring-accent/50`}
-              >
-                <span className="flex items-center justify-between gap-1">
-                  <span
-                    className={`flex size-6 items-center justify-center rounded-full text-xs font-semibold tabular-nums sm:size-7 sm:text-sm ${
-                      d === today ? "bg-foreground text-background" : ""
-                    }`}
-                  >
-                    {Number(d.slice(8))}
-                  </span>
-                </span>
-                <span className="flex min-h-0 flex-1 flex-col gap-0.5">
-                  {list.slice(0, 2).map((s) => (
-                    <ShiftChip key={s.id} shift={s} job={jobs.find((j) => j.id === s.jobId)} />
-                  ))}
-                  {list.length > 2 ? (
-                    <span className="text-[10px] font-medium text-muted">
-                      {t("moreShifts", { count: list.length - 2 })}
-                    </span>
-                  ) : null}
-                </span>
-                {minutes ? (
-                  <span className="text-right text-[10px] font-semibold whitespace-nowrap text-muted tabular-nums sm:text-[11px]">
-                    {f.duration(minutes)}
-                  </span>
-                ) : null}
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-    </Card>
-  );
-}
-
-function ShiftChip({ shift, job }: { shift: Shift; job?: Job }) {
-  return (
-    <span
-      className={`flex min-w-0 items-center gap-1 rounded-md px-1 py-px text-[10px] leading-tight font-medium sm:text-[11px] ${shift.id.startsWith("pending-") ? "opacity-60" : ""}`}
-      style={{ background: `color-mix(in srgb, ${job?.color ?? "#888"} 18%, transparent)` }}
-    >
-      <span
-        className="h-3 w-1 shrink-0 rounded-full"
-        style={{ background: job?.color ?? "#888" }}
-        aria-hidden="true"
-      />
-      <span className="hidden truncate tabular-nums sm:inline">{shift.start}</span>
-      <span className="truncate sm:hidden">{job?.name.slice(0, 3)}</span>
-    </span>
-  );
-}
-
-function WeekView({
-  days,
-  today,
-  byDate,
-  shiftsOn,
-  jobs,
-  fixing,
-}: {
-  days: string[];
-  today: string;
-  byDate: Map<string, DayStatus>;
-  shiftsOn: (d: string) => Shift[];
-  jobs: Job[];
-  fixing: (d: string) => boolean;
-}) {
-  const t = useTranslations("Calendar");
-  const f = useFormat();
-  const sheets = useSheets();
-  const total = days.reduce((sum, d) => sum + (byDate.get(d)?.minutes ?? 0), 0);
-  return (
-    <div>
-      <p className="mb-3 text-sm font-medium text-muted">
-        {t("weekTotal", { time: f.duration(total) })}
-      </p>
-      <ol className="grid gap-2 md:grid-cols-7">
-        {days.map((d) => {
-          const day = byDate.get(d);
-          const list = shiftsOn(d);
-          return (
-            <li
-              key={d}
-              className={`flex min-h-32 flex-col gap-2 overflow-hidden rounded-2xl border p-3 ${dayRing[day?.status ?? "ok"]} ${fixing(d) ? fixRing : ""} ${
-                day?.kind === "vacation" ? "hatch bg-vacation" : "bg-card"
-              }`}
+      <PageSky>
+        {/* Where you are in time is the title; the navigation already says Calendar. */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-4 pt-2 pb-6 lg:pt-4 lg:pb-9">
+          <h1
+            aria-live="polite"
+            className="min-w-0 text-4xl leading-none font-extrabold tracking-[-0.03em] whitespace-nowrap max-lg:w-full max-sm:whitespace-normal sm:text-5xl lg:flex-1"
+          >
+            <span className="sr-only">{t("titleFor")} </span>
+            <ViewTransition key={title} {...slide}>
+              <span className="inline-block">{title}</span>
+            </ViewTransition>
+          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                go(
+                  { type: "today", today },
+                  showsToday ? undefined : today > anchor ? "time-next" : "time-prev",
+                )
+              }
+              className={buttonClass("skyGhost", "md", "max-[359px]:px-2.5")}
             >
-              <div className="flex items-center justify-between gap-2 md:flex-col md:items-start">
-                <h3 className="text-sm font-semibold">
-                  <span
-                    className={
-                      d === today ? "rounded-full bg-accent px-2 py-0.5 text-accent-foreground" : ""
-                    }
-                  >
-                    {f.date(d, "weekday")}
-                  </span>
-                </h3>
-                <span className="text-xs font-semibold text-muted tabular-nums">
-                  {day?.minutes ? t("dayTotal", { time: f.duration(day.minutes) }) : null}
-                </span>
-              </div>
-              {list.map((s) => (
-                <ShiftCard key={s.id} shift={s} job={jobs.find((j) => j.id === s.jobId)} />
-              ))}
-              <button
-                type="button"
-                onClick={() => sheets.openShift({ date: d })}
-                className="mt-auto flex min-h-11 items-center justify-center gap-1 rounded-xl border border-dashed border-border text-sm font-medium text-muted hover:bg-surface hover:text-foreground"
-                aria-label={`${t("addOnDay")}: ${f.date(d, "long")}`}
-              >
-                <Plus className="size-4" aria-hidden="true" />
-                <span className="md:sr-only">{t("addOnDay")}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-    </div>
-  );
-}
-
-/** A shift as a tappable card (opens the editor). */
-function ShiftCard({ shift, job }: { shift: Shift; job?: Job }) {
-  const tc = useTranslations("Common");
-  const ts = useTranslations("Shift");
-  const f = useFormat();
-  const sheets = useSheets();
-  const branches = useQuery(shift.branchId ? `branches:${shift.jobId}` : null, (api) =>
-    api.listBranches(shift.jobId),
-  );
-  const branch = branches.data?.find((b) => b.id === shift.branchId);
-  const pending = shift.id.startsWith("pending-");
-  return (
-    <button
-      type="button"
-      disabled={pending}
-      onClick={() => sheets.openShift({ shift })}
-      className="flex w-full min-w-0 items-stretch gap-2.5 rounded-xl bg-card p-2.5 text-left shadow-sm ring-1 ring-border hover:ring-accent disabled:opacity-60"
-    >
-      <span
-        className="w-1.5 shrink-0 rounded-full"
-        style={{ background: job?.color }}
-        aria-hidden="true"
-      />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-semibold">
-          {job?.name}
-          {branch ? <span className="font-normal text-muted">{` · ${branch.name}`}</span> : null}
-        </span>
-        <span className="flex items-center gap-1 text-xs text-muted tabular-nums">
-          {shift.endsNextDay ? <Moon className="size-3" aria-hidden="true" /> : null}
-          {shift.endsNextDay
-            ? tc("timeRangeNextDay", { start: shift.start, end: shift.end })
-            : tc("timeRange", { start: shift.start, end: shift.end })}
-        </span>
-        {!pending && shift.workedMinutes ? (
-          <span className="text-xs font-medium text-foreground">
-            {ts("worked", { time: f.duration(shift.workedMinutes) })}
-          </span>
-        ) : null}
-      </span>
-    </button>
-  );
-}
-
-function DayPanel({
-  date,
-  day,
-  shifts,
-  jobs,
-}: {
-  date: string;
-  day?: DayStatus;
-  shifts: Shift[];
-  jobs: Job[];
-}) {
-  const t = useTranslations("Calendar");
-  const f = useFormat();
-  const sheets = useSheets();
-  return (
-    <Card aria-labelledby="day-panel" className="xl:sticky xl:top-6 xl:self-start">
-      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h2 id="day-panel" className="text-lg font-semibold">
-            {f.date(date, "long")}
-          </h2>
-          <p className="text-sm text-muted">
-            {day?.minutes ? t("dayTotal", { time: f.duration(day.minutes) }) : t("noShiftsDay")}
-          </p>
-        </div>
-        {day ? <StatusPill status={day.status} /> : null}
-      </div>
-      {day?.kind === "vacation" ? (
-        <p className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-vacation px-2.5 py-1 text-xs font-semibold text-vacation-ink">
-          <Palmtree className="size-3.5" aria-hidden="true" />
-          {t("vacationDay")}
-        </p>
-      ) : null}
-      <div className="grid gap-2">
-        {shifts.map((s) => (
-          <ShiftCard key={s.id} shift={s} job={jobs.find((j) => j.id === s.jobId)} />
-        ))}
-      </div>
-      <Button className="mt-4 w-full justify-center" onClick={() => sheets.openShift({ date })}>
-        <Plus className="size-4" aria-hidden="true" />
-        {t("addOnDay")}
-      </Button>
-    </Card>
-  );
-}
-
-function Legend({ jobs, fixing }: { jobs: Job[]; fixing: boolean }) {
-  const t = useTranslations("Calendar");
-  return (
-    <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted">
-      {jobs
-        .filter((j) => !j.archived)
-        .map((j) => (
-          <li key={j.id} className="flex items-center gap-2">
-            <span
-              className="size-3 rounded-full"
-              style={{ background: j.color }}
-              aria-hidden="true"
+              {t("today")}
+            </button>
+            <button
+              type="button"
+              onClick={() => page(-1)}
+              aria-label={t("previous")}
+              className={buttonClass("skyGhost", "icon", "shrink-0")}
+            >
+              <ChevronLeft className="size-5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => page(1)}
+              aria-label={t("nextPeriod")}
+              className={buttonClass("skyGhost", "icon", "shrink-0")}
+            >
+              <ChevronRight className="size-5" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="max-lg:ml-auto lg:ml-3">
+            <Segmented
+              label={t("view")}
+              hideLabel
+              tone="sky"
+              value={tab}
+              onChange={(v) => {
+                setTab(v);
+                go({ type: "view", view: v }, "view");
+              }}
+              options={[
+                { value: "month", label: t("month") },
+                { value: "week", label: t("week") },
+              ]}
             />
-            {j.name}
-          </li>
-        ))}
-      <li className="flex items-center gap-2">
-        <span className="hatch size-4 rounded bg-vacation" aria-hidden="true" />
-        {t("legendVacation")}
-      </li>
-      <li className="flex items-center gap-2">
-        <span className="h-1 w-5 rounded-full bg-accent" aria-hidden="true" />
-        {t("legendOk")}
-      </li>
-      <li className="flex items-center gap-2">
-        <span
-          className="h-1.5 w-5 bg-[repeating-linear-gradient(90deg,var(--caution-mark)_0_6px,transparent_6px_9px)]"
-          aria-hidden="true"
-        />
-        {t("legendCaution")}
-      </li>
-      <li className="flex items-center gap-2">
-        <span className="h-1.5 w-5 rounded-full bg-over" aria-hidden="true" />
-        {t("legendOver")}
-      </li>
-      {fixing ? (
-        <li className="flex items-center gap-2">
-          <span className="size-4 rounded outline-2 outline-accent" aria-hidden="true" />
-          {t("legendFixing")}
-        </li>
-      ) : null}
-    </ul>
-  );
-}
-
-/**
- * Shown when the calendar was opened from "Fix this week": follows that
- * 7-day window as shifts change (numbers come from the status endpoint, i.e.
- * the rules engine) and confirms once it is back under the limit.
- */
-function FixBanner({ day, onClose }: { day: OutlookDay; onClose: () => void }) {
-  const t = useTranslations("Calendar");
-  const f = useFormat();
-  // The binding meter is the tightest rule for that window.
-  const m = day.binding;
-  const range = f.range(day.windowStart, day.date);
-  const values = {
-    range,
-    used: f.duration(m.usedMinutes),
-    cap: f.duration(m.capMinutes),
-    over: f.duration(-m.remainingMinutes),
-    left: f.duration(m.remainingMinutes),
-  };
-  const tone =
-    m.status === "over"
-      ? "border-over/40 text-over"
-      : m.status === "caution"
-        ? "border-caution-mark/50 text-caution"
-        : "border-accent/40 text-accent-strong";
-  return (
-    <div
-      role="status"
-      className={`mb-5 flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 ${tone}`}
-    >
-      {m.status === "ok" ? <CheckCircle2 className="size-5 shrink-0" aria-hidden="true" /> : null}
-      <p className="min-w-0 flex-1 text-sm">
-        <span className="font-semibold">
-          {m.status === "over"
-            ? t("fixOverTitle", values)
-            : m.status === "caution"
-              ? t("fixCautionTitle", values)
-              : t("fixDoneTitle", values)}
-        </span>{" "}
-        <span className="text-foreground">
-          {m.status === "over"
-            ? t("fixOverBody", values)
-            : m.status === "caution"
-              ? t("fixCautionBody", values)
-              : t("fixDoneBody", values)}
-        </span>
-      </p>
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={onClose}
-        aria-label={t("fixClose")}
-        className="text-muted"
-      >
-        <X className="size-4" aria-hidden="true" />
-      </Button>
-    </div>
+          </div>
+        </div>
+      </PageSky>
+      <PageBody>
+        <div ref={body} className={`max-sm:-mt-3 ${frame}`}>
+          {showFix ? <FixBanner day={fixDay} fixed={wasOff} onClose={closeFix} /> : null}
+          {error ? (
+            <div className="mb-4">
+              <ErrorState
+                error={error}
+                onRetry={() => {
+                  cal.refetch();
+                  shifts.refetch();
+                  jobs.refetch();
+                }}
+              />
+            </div>
+          ) : null}
+          {!ready && !error ? <Loading>{null}</Loading> : null}
+          {error && !ready ? (
+            <div className="h-(--frame)" />
+          ) : (
+            <ViewTransition key={view} {...swap}>
+              <div>
+                {view === "month" ? (
+                  <div className="grid grid-cols-1 gap-(--gap) lg:grid-cols-[minmax(0,1fr)_288px] lg:gap-5 xl:grid-cols-[minmax(0,1fr)_336px] xl:gap-6">
+                    <ViewTransition key={period} {...slide}>
+                      <div className="min-w-0">
+                        <MonthGrid
+                          days={days}
+                          anchor={anchor}
+                          selected={selected}
+                          onSelect={(date) => go({ type: "select", date })}
+                          onStep={(date) => {
+                            byKey.current = true;
+                            go({ type: "select", date });
+                          }}
+                          onFlick={page}
+                          data={data}
+                          label={title}
+                        />
+                      </div>
+                    </ViewTransition>
+                    <DayPanel date={selected} data={data} className="hidden lg:flex" />
+                    <DayDock date={selected} data={data} className="flex lg:hidden" />
+                  </div>
+                ) : (
+                  <ViewTransition key={period} {...slide}>
+                    <div>
+                      <div className="hidden sm:block">
+                        <WeekGrid days={days} data={data} />
+                      </div>
+                      <div className="grid grid-cols-1 gap-2 sm:hidden">
+                        <WeekStrip
+                          days={days}
+                          selected={selected}
+                          onSelect={pick}
+                          onFlick={page}
+                          data={data}
+                        />
+                        <ViewTransition key={selected} {...slide}>
+                          <div>
+                            <PhoneDay
+                              date={selected}
+                              onFlick={(n) => pick(addDays(selected, n))}
+                              data={data}
+                            />
+                          </div>
+                        </ViewTransition>
+                      </div>
+                    </div>
+                  </ViewTransition>
+                )}
+              </div>
+            </ViewTransition>
+          )}
+          {error && !ready ? null : (
+            <Legend jobs={jobs.data ?? []} fixing={fixEnd ? fixDay?.binding.status : undefined} />
+          )}
+        </div>
+      </PageBody>
+    </>
   );
 }

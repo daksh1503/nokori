@@ -89,6 +89,13 @@ export function addMinutesToTime(t: string, minutes: number): string {
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
 
+/** A real calendar date as "YYYY-MM-DD". A date field can also hold "20266-12-28". */
+export function isValidDate(d: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d < "1900") return false;
+  const x = parseDate(d);
+  return !Number.isNaN(x.getTime()) && toDateString(x) === d;
+}
+
 export function isValidTime(t: string): boolean {
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
 }

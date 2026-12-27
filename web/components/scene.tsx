@@ -65,7 +65,7 @@ export function useReducedMotion(): boolean {
 let introPlayed = false; // once per page load; never stored
 
 /**
- * Whether to play a screen's one-time entrance (lamps, train, flaps, dial):
+ * Whether to play a screen's one-time entrance (the digits lighting up, the lens rolling):
  * only the first time it mounts in this page load, and never when less
  * motion is requested. Home is opened many times a day, so it stays still
  * after the first visit.

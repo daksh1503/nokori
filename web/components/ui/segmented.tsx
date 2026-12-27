@@ -4,7 +4,8 @@ import { useId, type ReactNode } from "react";
 
 /**
  * A segmented control built on native radio buttons (keyboard arrows and
- * screen readers work as for any radio group).
+ * screen readers work as for any radio group). The thumb glides to the
+ * chosen option with a transform, so nothing re-lays out.
  */
 export function Segmented<T extends string>({
   label,
@@ -13,6 +14,8 @@ export function Segmented<T extends string>({
   onChange,
   hideLabel = false,
   iconOnly = false,
+  vertical = false,
+  tone = "page",
 }: {
   label: ReactNode;
   value: T;
@@ -21,29 +24,59 @@ export function Segmented<T extends string>({
   hideLabel?: boolean;
   /** Show only each option's icon; its label stays for screen readers. */
   iconOnly?: boolean;
+  vertical?: boolean;
+  /** "sky": on the sky or the rail, in white ink. */
+  tone?: "page" | "sky";
 }) {
   const name = useId();
+  const index = Math.max(
+    0,
+    options.findIndex((o) => o.value === value),
+  );
+  const sky = tone === "sky";
+  const share = `${100 / options.length}%`;
   return (
     <fieldset className="min-w-0">
       <legend className={hideLabel ? "sr-only" : "mb-1.5 text-sm font-medium"}>{label}</legend>
-      <div className="flex rounded-xl bg-surface p-1">
-        {options.map((o) => (
-          <label
-            key={o.value}
-            className={`relative flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg ${iconOnly ? "min-w-11 px-0" : "px-3"} text-sm font-semibold text-muted transition-colors has-checked:bg-card has-checked:text-foreground has-checked:shadow-sm has-focus-visible:outline-3 has-focus-visible:outline-accent`}
-          >
-            <input
-              type="radio"
-              name={name}
-              value={o.value}
-              checked={value === o.value}
-              onChange={() => onChange(o.value)}
-              className="sr-only"
-            />
-            {o.icon}
-            {iconOnly ? <span className="sr-only">{o.label}</span> : o.label}
-          </label>
-        ))}
+      <div
+        className={`rounded-[14px] p-1 forced-color-adjust-none ${sky ? "bg-black/25 ring-1 ring-white/12" : "bg-surface"}`}
+      >
+        <div className={`relative grid ${vertical ? "" : "auto-cols-fr grid-flow-col"}`}>
+          <span
+            aria-hidden="true"
+            className={`absolute top-0 left-0 rounded-[10px] transition-transform duration-200 ease-(--ease-out) ${
+              sky ? "bg-white" : "bg-foreground"
+            }`}
+            style={
+              vertical
+                ? { width: "100%", height: share, transform: `translateY(${index * 100}%)` }
+                : { height: "100%", width: share, transform: `translateX(${index * 100}%)` }
+            }
+          />
+          {options.map((o) => (
+            <label
+              key={o.value}
+              className={`relative flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] text-sm font-semibold transition-colors duration-150 has-focus-visible:outline-3 ${
+                iconOnly ? "min-w-11" : "px-4"
+              } ${
+                sky
+                  ? "text-deck-muted has-checked:text-deck has-focus-visible:outline-offset-2 has-focus-visible:outline-white"
+                  : "text-muted has-checked:text-background has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
+              }`}
+            >
+              <input
+                type="radio"
+                name={name}
+                value={o.value}
+                checked={value === o.value}
+                onChange={() => onChange(o.value)}
+                className="sr-only"
+              />
+              {o.icon}
+              {iconOnly ? <span className="sr-only">{o.label}</span> : o.label}
+            </label>
+          ))}
+        </div>
       </div>
     </fieldset>
   );

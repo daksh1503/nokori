@@ -35,6 +35,8 @@ export function useFormat() {
     };
     const date = (d: DateString, style: DateStyle = "short") =>
       formatDate(locale, d, dateOpts[style]);
+    /** The weekday in Japanese, one character: 月. */
+    const kanji = (d: DateString) => formatDate("ja-JP", d, { weekday: "short" });
     /** "Dec 15 – 21" (Intl collapses the shared month). */
     const range = (from: DateString, to: DateString) => {
       const f = new Intl.DateTimeFormat(locale, { ...dateOpts.short, timeZone: "UTC" });
@@ -68,6 +70,6 @@ export function useFormat() {
     const rule = (r: Rule, capMinutes: number) => tRules(r, { cap: duration(capMinutes) });
     const meterRule = (m: Pick<Meter, "rule" | "capMinutes">) => rule(m.rule, m.capMinutes);
     const yen = (n: number) => new Intl.NumberFormat(locale).format(n);
-    return { duration, date, range, rangeShort, rule, meterRule, yen, locale };
+    return { duration, date, kanji, range, rangeShort, rule, meterRule, yen, locale };
   }, [locale, tDur, tRules, tCommon]);
 }

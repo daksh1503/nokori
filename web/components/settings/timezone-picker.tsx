@@ -1,11 +1,12 @@
 "use client";
 
-import { Check, Globe2, Search } from "lucide-react";
+import { Check, Search } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 
-import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
+import { clockAt, useClock } from "@/lib/clock";
+import { skyGradient } from "@/lib/sky";
 
 /** Every IANA zone the browser knows (no library needed), Asia/Tokyo first. */
 export function allTimeZones(): string[] {
@@ -65,19 +66,31 @@ export function TimezonePicker({
 function ZoneList({ value, onSelect }: { value: string; onSelect: (z: string) => void }) {
   const t = useTranslations("Settings");
   const locale = useLocale();
+  const { now } = useClock(value);
   const [query, setQuery] = useState("");
   const zones = useMemo(
     () => allTimeZones().map((z) => ({ zone: z, offset: zoneOffset(z, locale) })),
     [locale],
   );
-  const shown = zones.filter((z) => matchZone(z.zone, z.offset, query)).slice(0, 80);
+  // The current zone first, so it is there without searching.
+  const shown = zones
+    .filter((z) => matchZone(z.zone, z.offset, query))
+    .sort((a, b) => Number(b.zone === value) - Number(a.zone === value))
+    .slice(0, 80);
 
   return (
     <div className="grid gap-3">
-      <label className="relative block">
+      <p role="status" className="sr-only">
+        {!query.trim()
+          ? ""
+          : shown.length
+            ? t("timezoneCount", { count: shown.length })
+            : t("timezoneNoMatch", { query })}
+      </p>
+      <label className="sticky top-0 z-10 -mx-1 block bg-card px-1 pt-1 pb-2">
         <span className="sr-only">{t("timezoneSearch")}</span>
         <Search
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted"
+          className="pointer-events-none absolute top-[calc(50%-2px)] left-5 size-5 -translate-y-1/2 text-muted"
           aria-hidden="true"
         />
         <input
@@ -86,34 +99,52 @@ function ZoneList({ value, onSelect }: { value: string; onSelect: (z: string) =>
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t("timezoneSearch")}
-          className="min-h-11 w-full rounded-xl border border-border bg-card pr-3 pl-9 text-base focus:border-accent focus:outline-none"
+          className="min-h-12 w-full rounded-xl border border-field bg-card pr-3 pl-12 text-base placeholder:text-muted focus:border-accent"
         />
       </label>
-      {shown.length === 0 ? (
-        <p className="py-6 text-center text-sm text-muted">{t("timezoneNoMatch", { query })}</p>
-      ) : (
-        <ul className="grid gap-1" aria-label={t("timezoneTitle")}>
-          {shown.map(({ zone, offset }) => (
-            <li key={zone}>
-              <Button
-                variant={zone === value ? "secondary" : "ghost"}
-                className="w-full justify-start font-medium"
-                aria-current={zone === value ? "true" : undefined}
-                onClick={() => onSelect(zone)}
-              >
-                <Globe2 className="size-4 shrink-0 text-muted" aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate text-left">
-                  {zone.replaceAll("_", " ")}
-                </span>
-                <span className="text-xs font-normal text-muted tabular-nums">{offset}</span>
-                {zone === value ? (
-                  <Check className="size-4 text-accent" aria-hidden="true" />
-                ) : null}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {/* As tall as a full list, so the sheet keeps its size while searching. */}
+      <div className="min-h-[50dvh]">
+        {shown.length === 0 ? (
+          <p className="py-10 text-center text-muted">{t("timezoneNoMatch", { query })}</p>
+        ) : (
+          <ul className="grid gap-0.5" aria-label={t("timezoneTitle")}>
+            {shown.map(({ zone, offset }) => {
+              const { minute, time } = clockAt(now, zone);
+              return (
+                <li key={zone}>
+                  <button
+                    type="button"
+                    aria-current={zone === value ? "true" : undefined}
+                    onClick={() => onSelect(zone)}
+                    className="flex min-h-14 w-full items-center gap-3 rounded-xl px-3 text-left transition-colors duration-150 hover:bg-surface aria-[current=true]:bg-accent-soft"
+                  >
+                    {/* The sky there now. */}
+                    <span
+                      aria-hidden="true"
+                      className="size-9 shrink-0 rounded-full"
+                      style={{ background: skyGradient(minute) }}
+                    />
+                    <span className="min-w-0 flex-1 truncate font-semibold">
+                      {zone.replaceAll("_", " ")}
+                    </span>
+                    {zone === value ? (
+                      <Check
+                        className="size-5 shrink-0 text-accent-strong"
+                        strokeWidth={3}
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                    <span className="shrink-0 text-right leading-tight tabular-nums">
+                      <span className="block font-semibold">{time}</span>
+                      <span className="block text-xs text-muted">{offset}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }

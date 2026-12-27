@@ -1,15 +1,18 @@
 "use client";
 
+import { clockAfter } from "@/lib/clock";
+import { land } from "@/lib/focus";
 import { Plus, Wand2 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useUser } from "@/components/app-shell";
 import { useState } from "react";
 
-import { CheckResult } from "@/components/check-result";
+import { CheckPending, CheckResult, SpokenVerdict } from "@/components/check-result";
+import { Planner, PlannerHeader, useMarks } from "@/components/sheets/planner";
+import { BreakField } from "@/components/shift-form";
 import { Button } from "@/components/ui/button";
-import { TextField } from "@/components/ui/field";
-import { Sheet } from "@/components/ui/sheet";
-import { ErrorState, Skeleton } from "@/components/ui/states";
-import { addMinutesToTime, isValidTime } from "@/lib/dates";
+import { Sheet, SheetFooter, SheetScroll } from "@/components/ui/sheet";
+import { addMinutesToTime, isValidDate, isValidTime, spanMinutes } from "@/lib/dates";
 import { useQuery } from "@/lib/query";
 import { useLiveCheck } from "@/lib/use-live-check";
 
@@ -27,101 +30,106 @@ export function CheckSheet({
   const t = useTranslations("Check");
   return (
     <Sheet
+      bare
       open={initial !== null}
       onOpenChange={(o) => !o && onClose()}
       title={t("title")}
       description={t("description")}
+      className="h-[94dvh] sm:h-[min(840px,calc(100dvh-32px))]"
     >
-      {initial ? <CheckBody initial={initial} onAdd={onAdd} /> : null}
+      {initial ? <CheckBody initial={initial} onAdd={onAdd} onClose={onClose} /> : null}
     </Sheet>
   );
 }
 
-function CheckBody({ initial, onAdd }: { initial: CheckValues; onAdd: (v: CheckValues) => void }) {
+function CheckBody({
+  initial,
+  onAdd,
+  onClose,
+}: {
+  initial: CheckValues;
+  onAdd: (v: CheckValues) => void;
+  onClose: () => void;
+}) {
   const t = useTranslations("Check");
   const ts = useTranslations("Shift");
+  const tc = useTranslations("Common");
+  const { timezone } = useUser();
   const [v, setV] = useState(initial);
   const jobs = useQuery("jobs", (api) => api.listJobs());
   const breakMinutes = Number(v.breakMinutes) || 0;
-  const valid = !!v.date && isValidTime(v.start) && isValidTime(v.end);
+  const timed = isValidTime(v.start) && isValidTime(v.end);
+  const breakError =
+    breakMinutes < 0 ||
+    !Number.isInteger(breakMinutes) ||
+    (timed && breakMinutes >= spanMinutes(v.start, v.end))
+      ? ts("breakTooLong")
+      : undefined;
   const live = useLiveCheck(
-    valid ? { date: v.date, start: v.start, end: v.end, breakMinutes } : null,
+    isValidDate(v.date) && timed && !breakError
+      ? { date: v.date, start: v.start, end: v.end, breakMinutes }
+      : null,
   );
+  const marks = useMarks(live, v, breakMinutes);
   const set = (patch: Partial<CheckValues>) => setV((cur) => ({ ...cur, ...patch }));
+  const check = live.error ? undefined : live.check;
+  const clear = !!check && !check.overlaps.length;
 
   return (
-    <div className="grid gap-5">
-      <div className="grid grid-cols-2 gap-4">
-        <div className="col-span-2">
-          <TextField
-            id="check-date"
-            type="date"
-            label={ts("date")}
-            value={v.date}
-            onChange={(e) => set({ date: e.target.value })}
+    <div className="flex min-h-0 flex-1 flex-col">
+      <PlannerHeader start={v.start} />
+      <SheetScroll>
+        <Planner id="check" when={v} onChange={set} jobs={jobs.data ?? []} marks={marks} />
+        <SpokenVerdict check={check} waiting={live.loading || !!live.error} />
+        {check ? (
+          <CheckResult
+            check={check}
+            jobs={jobs.data}
+            action={
+              clear && check.maxSafeMinutes > 0 && check.proposedMinutes > check.maxSafeMinutes ? (
+                <Button
+                  variant="skyGhost"
+                  className="max-sm:w-full"
+                  onClick={() => {
+                    set({
+                      end: addMinutesToTime(
+                        "00:00",
+                        clockAfter(v.date, v.start, check.maxSafeMinutes + breakMinutes, timezone),
+                      ),
+                    });
+                    // This button goes once the shift fits: wait by the new answer.
+                    land(document.getElementById("spoken-verdict"));
+                  }}
+                >
+                  <Wand2 className="size-4" aria-hidden="true" />
+                  {t("useMaxSafe")}
+                </Button>
+              ) : null
+            }
           />
-        </div>
-        <TextField
-          id="check-start"
-          type="time"
-          label={ts("start")}
-          value={v.start}
-          onChange={(e) => set({ start: e.target.value })}
-        />
-        <TextField
-          id="check-end"
-          type="time"
-          label={ts("end")}
-          value={v.end}
-          onChange={(e) => set({ end: e.target.value })}
-        />
-        <div className="col-span-2">
-          <TextField
+        ) : (
+          <CheckPending loading={live.loading} error={live.error} />
+        )}
+        <div className="max-w-[260px] px-5 py-5 sm:px-7">
+          <BreakField
             id="check-break"
-            type="number"
-            inputMode="numeric"
-            min={0}
-            step={5}
-            label={ts("break")}
             value={v.breakMinutes}
-            onChange={(e) => set({ breakMinutes: e.target.value })}
+            error={breakError}
+            onChange={(b) => set({ breakMinutes: b })}
           />
         </div>
-      </div>
-
-      {live.error ? (
-        <ErrorState error={live.error} />
-      ) : live.check ? (
-        <>
-          <CheckResult check={live.check} jobs={jobs.data} />
-          <div className="flex flex-wrap gap-2">
-            {!live.check.overlaps.length &&
-            live.check.maxSafeMinutes > 0 &&
-            live.check.proposedMinutes > live.check.maxSafeMinutes ? (
-              <Button
-                variant="secondary"
-                onClick={() =>
-                  set({ end: addMinutesToTime(v.start, live.check!.maxSafeMinutes + breakMinutes) })
-                }
-              >
-                <Wand2 className="size-4" aria-hidden="true" />
-                {t("useMaxSafe")}
-              </Button>
-            ) : null}
-            {!live.check.overlaps.length && live.check.safe ? (
-              <Button onClick={() => onAdd(v)}>
-                <Plus className="size-4" aria-hidden="true" />
-                {t("addThis")}
-              </Button>
-            ) : null}
-          </div>
-        </>
-      ) : (
-        <div role="status" aria-live="polite">
-          <span className="sr-only">{t("checking")}</span>
-          <Skeleton className="h-40" />
-        </div>
-      )}
+      </SheetScroll>
+      <SheetFooter>
+        <Button variant="ghost" onClick={onClose}>
+          {tc("done")}
+        </Button>
+        {clear && check.safe ? (
+          <Button className="max-sm:flex-1" onClick={() => onAdd(v)}>
+            <Plus className="size-4" aria-hidden="true" />
+            {t("addThis")}
+          </Button>
+        ) : null}
+      </SheetFooter>
     </div>
   );
 }

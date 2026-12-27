@@ -42,6 +42,15 @@ Milestone 4: Core UI (done, 2026-12-19, on `feat/core-ui`, branched from `feat/d
 - **Foundations:** design tokens (light + dark, every text pair AA, lowest 4.62:1), UI primitives (button, card, Radix dialog sheet, fields, segmented control, skeleton/empty/error states, toasts), `lib/query.tsx` (in-memory cache with prefix invalidation and optimistic updates, nothing in browser storage), `lib/dates.ts`, `lib/format.ts`, `lib/gauge.ts`.
 - **Tests:** Go: status/calendar/check-shift handler tests. Vitest: 93 (dates, gauge, cache, check verdicts at the limit and one minute over, shift sheet overlap and delete, landing demo flow, time-zone search). Playwright: 29 on phone and desktop against the static build with an in-memory fake API (`e2e/fake-api.ts`), including CSP checks on signed-in pages. Also run by hand against the real Go API and Postgres (overlap, save, London time zone, vacation edit).
 
+### Redesign: "Time as light" (2026-12-28, branch `feat/ui-redesign`)
+
+The product owner asked for a high-tech UI that makes people say "wow" on Home, Calendar and Settings. Replaces the Tokyo train line. The landing page is pixel-identical to before (checked in both themes, desktop and phone).
+
+- **Idea:** a day is a strip of sky, midnight to midnight, and shifts glow in it. The sky over Japan at this minute is behind every signed-in page (`components/sky.tsx`, colours in `lib/sky.ts`), 残り is shown in LED digits (`components/dot-digits.tsx`), and Home has a glass 7-day window you drag over 34 days (`components/home/rolling-window.tsx`). Calendar: month, week and day are strips of the same sky. Settings: a control panel that draws what each setting does. Add shift and "Can I take this shift?" share a planner with a draggable day.
+- **No new dependencies.** The sky is a small hand-written WebGL shader with a CSS fallback; page and month changes use React's `<ViewTransition>`.
+- **Three reviews, then fixes** (visual, correctness, accessibility). The ones that mattered most, several of them older than the redesign: an old "Safe to take" stayed on screen while new times were being checked, and Save worked without a warning; Home kept yesterday's figures after midnight; days were called "Free" when the shifts request failed; opening a healthy week said "Fixed"; a five-digit year crashed the app; a failed save in Settings overwrote a newer one that had worked; closing a sheet while it saved could lose typing; "max safe length" was an hour off on nights the clocks change.
+- **Checked:** 364 unit tests and 45 end-to-end tests pass (1 skipped: a desktop shortcut on the phone project). axe finds nothing in 32 views (Home, month, fixing a week, week, Settings, both sheets; desktop and phone; light and dark). Home does not move while it loads, and the calendar keeps its height through months, weeks and slow connections (both tested). With the CPU slowed 4×, worst frame while dragging the window 33 ms on desktop and 50 ms on a phone.
+
 ## Next
 
 Milestone 5: AI shift import (extractor interface, Gemini implementation, validation + retry, review UI, FakeExtractor, demo samples).
@@ -136,3 +145,11 @@ Milestone 5: AI shift import (extractor interface, Gemini implementation, valida
 - [ ] Neon Postgres database
 - [ ] Vercel project (root directory `web/`)
 - [ ] VAPID keys for web push (Claude Code can generate these locally)
+
+### Redesign (2026-12-28)
+
+- **"Over the limit" is drawn apart from "at the limit".** The curve on Home jumps clear of the limit line from the first minute over. It is a picture; the exact figures stand beside it and come from the rules engine.
+- **Minutes of work become a clock time in the browser** (`clockAfter` in `lib/clock.ts`, tested through both clock changes). That is time-zone arithmetic, not a limit calculation; the maximum itself still comes from the API.
+- **`status` is cached per day** (`status:YYYY-MM-DD`), so a new day always asks again; figures are also refreshed when the tab comes back after 5 minutes.
+- **Undo stays for 20 seconds** (other messages 4 to 8), so it can be reached by keyboard.
+- **Known issues:** the phone mockup on the landing page still shows the old Home. The browser's own date and time fields follow the browser's language (05:00 PM on some computers), so the planner repeats the time in 24 hours. The on-screen keyboard and real screen readers have only been simulated. N and C can't be switched off, which WCAG 2.1.4 asks for: it needs a setting and a line in SPEC §13, so it is the product owner's call.

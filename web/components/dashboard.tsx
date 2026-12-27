@@ -3,167 +3,296 @@
 import { AlertTriangle, ArrowRight, Briefcase, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { useToday, useUser } from "@/components/app-shell";
-import { Flap } from "@/components/flap";
+import { PageBody, PageSky, useToday, useUser } from "@/components/app-shell";
+import { DotDigits } from "@/components/dot-digits";
+import { NextDays } from "@/components/home/next-days";
+import { RollingWindow } from "@/components/home/rolling-window";
 import { useIntro } from "@/components/scene";
-import { SignalBox } from "@/components/signals";
 import { statusBg } from "@/components/status-pill";
 import { buttonClass } from "@/components/ui/button";
-import { EmptyState, ErrorState, Loading, Skeleton } from "@/components/ui/states";
-import { WeekDial } from "@/components/week-dial";
+import { EmptyState, ErrorState, Loading } from "@/components/ui/states";
 import { Link } from "@/i18n/navigation";
-import type { DashboardStatus, HoursLeft, Job, OutlookDay, Shift, Window } from "@/lib/api";
-import { addDays, weekday } from "@/lib/dates";
+import type { DashboardStatus, HoursLeft, Job, Shift, Window } from "@/lib/api";
+import { useClock } from "@/lib/clock";
+import { addDays, daysBetween } from "@/lib/dates";
 import { splitMinutes } from "@/lib/duration";
 import { useFormat } from "@/lib/format";
-import { stationMeter, stations as pickStations } from "@/lib/line";
 import { useQuery } from "@/lib/query";
-import { shiftsKey } from "@/lib/shifts";
-
-/** A plain section below the board: heading, then content, no box. */
-const quiet = "border-t border-border pt-5";
+import { blankDays, blankOutlook, nextShift, PAST } from "@/lib/rolling";
+import { shiftsKey, statusKey } from "@/lib/shifts";
+import { glow } from "@/lib/track";
 
 /**
- * Home answers "Is next month OK?" first (SPEC §9.2), in the train-line
- * style (SPEC §9.1): a full-width departure board with the answer, the room
- * left today and the 4 weeks as signals, then this week's route beside the
- * next 7 days.
+ * Home (SPEC §9.2): on the sky, how much you can still work today (残り),
+ * whether the next 4 weeks fit, the next shift, and the rolling window over
+ * your real shifts. Below, the next 7 days hour by hour. Every hour figure
+ * comes from the API (the rules engine).
  */
 export function Dashboard() {
   const t = useTranslations("Dashboard");
-  const f = useFormat();
   const user = useUser();
   const today = useToday();
-  const status = useQuery("status", (api) => api.status());
+  const clock = useClock(user.timezone);
+  // Yesterday's figures are wrong today, so the day is part of the key.
+  const status = useQuery(statusKey(today), (api) => api.status());
   const jobs = useQuery("jobs", (api) => api.listJobs());
-  const shifts = useQuery(shiftsKey(today, addDays(today, 6)), (api) =>
-    api.listShifts(today, addDays(today, 6)),
-  );
+  // One day earlier than the first column, for a night shift that runs into it.
+  const from = addDays(today, -PAST - 1);
+  const to = addDays(today, 27);
+  const shifts = useQuery(shiftsKey(from, to), (api) => api.listShifts(from, to));
   const intro = useIntro();
 
-  const dateLine = <p className="mb-4 text-sm text-muted">{f.date(today, "long")}</p>;
-
-  if (status.error || jobs.error) {
+  const error = status.error ?? jobs.error;
+  if (error) {
     return (
       <>
-        {dateLine}
-        <h1 className="sr-only">{t("title")}</h1>
-        <ErrorState
-          error={status.error ?? jobs.error}
-          onRetry={() => {
-            status.refetch();
-            jobs.refetch();
-          }}
-        />
-      </>
-    );
-  }
-
-  if (!status.data || !jobs.data) {
-    return (
-      <>
-        {dateLine}
-        <h1 className="sr-only">{t("title")}</h1>
-        <Loading>
-          <Skeleton className="mb-3 h-10 w-3/4 rounded-xl" />
-          <Skeleton className="mb-8 h-5 w-1/2 rounded-lg" />
-          <Skeleton className="mb-8 h-[460px] rounded-3xl" />
-          <div className="grid gap-8 lg:grid-cols-2">
-            <Skeleton className="h-[380px] rounded-3xl" />
-            <Skeleton className="h-[380px] rounded-2xl" />
-          </div>
-        </Loading>
+        <PageSky>
+          <h1 className="pt-2 pb-8 text-4xl font-extrabold tracking-[-0.03em]">{t("title")}</h1>
+        </PageSky>
+        <PageBody>
+          <ErrorState
+            error={error}
+            onRetry={() => {
+              status.refetch();
+              jobs.refetch();
+              shifts.refetch();
+            }}
+          />
+        </PageBody>
       </>
     );
   }
 
   const s = status.data;
-  const activeJobs = jobs.data.filter((j) => !j.archived);
-  const line = pickStations(s.outlook);
-  const firstOver = line.find((d) => stationMeter(d).status === "over");
-  const hasVacation = s.currentWindow.days.some((d) => d.kind === "vacation");
+  const ready = !!s && !!jobs.data;
+  const activeJobs = jobs.data?.filter((j) => !j.archived) ?? [];
+  const hasVacation = !!s?.currentWindow.days.some((d) => d.kind === "vacation");
+  // One tree for waiting and ready: the page has its final shape from the
+  // first frame, and only the figures light up in it.
+  const outlook = ready ? s.outlook : blankOutlook(today);
   return (
     <>
-      {dateLine}
-      <div className="@container grid gap-8">
-        <Board status={s} line={line} firstOver={firstOver} intro={intro} />
-        {user.permitStatus === "none" ? (
-          <p
-            role="alert"
-            className="flex gap-3 rounded-2xl border border-caution/30 bg-caution-soft p-4 text-sm"
-          >
-            <AlertTriangle className="size-5 shrink-0 text-caution" aria-hidden="true" />
-            {t("noPermit")}
-          </p>
-        ) : null}
-        {activeJobs.length === 0 ? (
-          <EmptyState
-            icon={<Briefcase className="size-6" />}
-            title={t("noJobsTitle")}
-            body={t("noJobsBody")}
-            action={
-              <Link href="/settings#jobs" className={buttonClass()}>
-                <Plus className="size-4" aria-hidden="true" />
-                {t("noJobsAction")}
-              </Link>
-            }
-          />
-        ) : null}
-        {s.mode === "standard" && hasVacation ? <StandardBars window={s.currentWindow} /> : null}
-        <div className="grid items-start gap-8 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] @3xl:gap-10">
-          <section
-            aria-labelledby="route"
-            className="rounded-3xl border border-border bg-card px-3 py-5 sm:p-6"
-          >
-            <h2 id="route" className="px-1 text-lg font-bold">
-              {t("routeTitle")}
-            </h2>
-            <p className="mb-2 px-1 text-sm text-muted">{t("routeHint")}</p>
-            <WeekDial
-              days={s.next7}
+      <PageSky>
+        {ready ? null : <Loading>{null}</Loading>}
+        <div className="grid gap-x-16 gap-y-6 pt-1 pb-7 lg:grid-cols-2 lg:pt-3 lg:pb-9">
+          <RoomToday now={ready ? s.today : undefined} intro={intro} />
+          {ready ? (
+            <Answer
+              status={s}
               shifts={shifts.data}
-              jobs={jobs.data}
-              booked={s.outlook[6]?.window.usedMinutes ?? null}
-              timeZone={user.timezone}
-              animate={intro}
+              jobs={jobs.data ?? []}
+              now={clock.now}
+              today={today}
             />
-          </section>
-          <ThisWeek status={s} shifts={shifts.data} jobs={jobs.data} />
+          ) : (
+            <AnswerPending />
+          )}
         </div>
-      </div>
+        <RollingWindow
+          // A new day starts the window afresh.
+          key={ready ? outlook[0]?.date : "pending"}
+          pending={!ready}
+          outlook={outlook}
+          shifts={ready ? shifts.data : undefined}
+          jobs={jobs.data ?? []}
+          minute={clock.minute}
+          intro={intro}
+        />
+        <div className="h-6 lg:h-8" />
+      </PageSky>
+      <PageBody>
+        <div className="grid grid-cols-1 gap-8">
+          {user.permitStatus === "none" ? (
+            <p
+              role="alert"
+              className="flex gap-3 rounded-2xl bg-caution-soft p-4 text-sm font-medium"
+            >
+              <AlertTriangle className="size-5 shrink-0 text-caution" aria-hidden="true" />
+              {t("noPermit")}
+            </p>
+          ) : null}
+          {ready && activeJobs.length === 0 ? (
+            <EmptyState
+              icon={<Briefcase className="size-6" />}
+              title={t("noJobsTitle")}
+              body={t("noJobsBody")}
+              action={
+                <Link href="/settings#jobs" className={buttonClass()}>
+                  <Plus className="size-4" aria-hidden="true" />
+                  {t("noJobsAction")}
+                </Link>
+              }
+            />
+          ) : null}
+          {ready && s.mode === "standard" && hasVacation ? (
+            <StandardBars window={s.currentWindow} />
+          ) : null}
+          {shifts.error && !shifts.data ? (
+            <ErrorState error={shifts.error} onRetry={shifts.refetch} />
+          ) : null}
+          <NextDays
+            pending={!ready || !shifts.data}
+            days={ready ? s.next7 : blankDays(today)}
+            shifts={shifts.data}
+            jobs={jobs.data ?? []}
+            minute={clock.minute}
+          />
+        </div>
+      </PageBody>
     </>
   );
 }
 
-const LINE_COLOR = {
-  over: "var(--board-over)",
-  caution: "var(--board-caution)",
-  ok: "var(--board-fill)",
+/**
+ * While the answer is on its way: bars in the shape of a usual answer, so
+ * nothing under them moves when it arrives. No words are shown or read out.
+ */
+function AnswerPending() {
+  const t = useTranslations("Dashboard");
+  const f = useFormat();
+  const bar =
+    "skeleton rounded-lg bg-white/12! text-transparent select-none [box-decoration-break:clone]";
+  return (
+    <div className={answerBox}>
+      <h1 className="sr-only">{t("title")}</h1>
+      <div aria-hidden="true">
+        <p className={answerTitle}>
+          <span className={bar}>{t("answerOver", { count: 1 })}</span>
+        </p>
+        <p className={answerSub}>
+          <span className={bar}>
+            {t("answerSubFix", {
+              range: f.range("2027-01-04", "2027-01-10"),
+              time: f.duration(60),
+            })}
+          </span>
+        </p>
+        <span className="skeleton mt-5 block h-12 rounded-2xl bg-white/12! sm:w-44" />
+        <p className="mt-5 min-h-[59px] border-t border-white/15 pt-4">
+          <span className="skeleton block h-10 w-1/2 rounded-lg bg-white/12!" />
+        </p>
+      </div>
+    </div>
+  );
+}
+
+const answerSub = "mt-3 max-w-xl text-pretty text-deck-muted max-sm:min-h-12";
+/** Room for two lines each, so what is under them stays where it is. */
+const answerBox = "min-w-0 lg:min-h-[244px]";
+const answerTitle =
+  "text-[2rem] leading-[1.04] font-extrabold tracking-[-0.03em] text-balance sm:text-[2.75rem] max-sm:min-h-[2.08em] lg:text-[2.25rem] min-[1400px]:text-[2.625rem]";
+
+const roomInk = {
+  ok: "text-deck-ok",
+  caution: "text-deck-caution",
+  over: "text-deck-over",
 } as const;
 
-/**
- * The departure board: the page's headline (is the next month OK?), one line
- * of evidence that names the week, "Room today" on a split-flap display with
- * the limit it counts against, then the 4 weeks as railway signals with a
- * train that stops at the first red one. Counts, totals and statuses come
- * from the API (the rules engine); nothing here adds up hours.
- */
-function Board({
-  status,
-  line,
-  firstOver,
+/** 残り beside the LED digits. */
+function Led({
+  text,
+  className,
   intro,
+  dark,
+}: {
+  text: string;
+  className: string;
+  intro?: boolean;
+  dark?: boolean;
+}) {
+  const tc = useTranslations("Common");
+  return (
+    <div className={`relative flex items-stretch gap-4 sm:gap-6 ${className}`}>
+      {dark ? null : (
+        <span className="pointer-events-none absolute -inset-x-8 -inset-y-20 -z-10 bg-[radial-gradient(closest-side,currentColor,transparent)] opacity-[0.17]" />
+      )}
+      <span
+        lang="ja"
+        className="self-center text-[2rem] leading-none font-bold tracking-[0.08em] text-white [writing-mode:vertical-rl] sm:text-[3.25rem]"
+      >
+        {tc("appNameJa")}
+      </span>
+      <DotDigits
+        text={text}
+        intro={intro}
+        dark={dark}
+        className="w-full max-w-[640px] min-w-0 flex-1"
+      />
+    </div>
+  );
+}
+
+/**
+ * How much more you can work today without breaking any limit (SPEC §2.2:
+ * the smallest room across every limit today counts towards), in LED digits,
+ * with the limit and the dates it comes from.
+ */
+function RoomToday({ now, intro }: { now?: HoursLeft; intro: boolean }) {
+  const t = useTranslations("Dashboard");
+  const f = useFormat();
+  const label = (over: boolean) => (
+    <p className="mb-3 text-lg font-semibold sm:mb-4">{over ? t("nowLabelOver") : t("nowLabel")}</p>
+  );
+  if (!now)
+    return (
+      <div className="min-w-0" aria-hidden="true">
+        {label(false)}
+        <Led text={t("flapTime", { h: "__", m: "__" })} dark className="text-white" />
+        <p className="mt-4 text-sm sm:mt-5 sm:text-base">
+          <span className="skeleton inline-block h-[0.9em] w-56 rounded-md bg-white/12! align-middle" />
+          <span className="block sm:hidden">{"\u00a0"}</span>
+        </p>
+      </div>
+    );
+  const m = now.binding;
+  const isOver = m.remainingMinutes < 0;
+  const { h, m: mins } = splitMinutes(m.remainingMinutes);
+  const where =
+    m.rule === "vacation_daily_cap" && m.date
+      ? t("nowDay", { date: f.date(m.date, "weekday") })
+      : t("nowWindow", { range: f.rangeShort(now.windowStart, now.windowEnd) });
+  const rule = f.meterRule(m);
+  const time = f.duration(m.remainingMinutes);
+  const ink = isOver ? roomInk.over : roomInk[m.status];
+  return (
+    <div className="min-w-0">
+      <div aria-hidden="true">
+        {label(isOver)}
+        <Led
+          text={t("flapTime", { h: String(h).padStart(2, "_"), m: String(mins).padStart(2, "0") })}
+          intro={intro}
+          className={ink}
+        />
+        <p className="mt-4 text-sm text-deck-muted sm:mt-5 sm:text-base">
+          {rule}
+          <span className="block sm:ml-5 sm:inline">{where}</span>
+        </p>
+      </div>
+      <p className="sr-only">{t(isOver ? "nowChipOver" : "nowChip", { time, rule, where })}</p>
+    </div>
+  );
+}
+
+/** The answer for the next 4 weeks, what to do about it, and the next shift. */
+function Answer({
+  status,
+  shifts,
+  jobs,
+  now,
+  today,
 }: {
   status: DashboardStatus;
-  line: OutlookDay[];
-  firstOver: OutlookDay | undefined;
-  intro: boolean;
+  shifts?: Shift[];
+  jobs: Job[];
+  now: number;
+  today: string;
 }) {
   const t = useTranslations("Dashboard");
   const f = useFormat();
   const over = status.alerts.filter((a) => a.status === "over").length;
   const tight = status.alerts.length - over;
   const busy = status.busiest;
+  const alertRange = (start: string) => f.range(start, addDays(start, 6));
 
   let title: string;
   let sub: string;
@@ -171,10 +300,17 @@ function Board({
   const firstTight = status.alerts.find((a) => a.status === "caution");
   if (over > 0 && firstAlert) {
     title = t("answerOver", { count: over });
-    sub = t("answerSubFix", {
-      range: f.range(firstAlert.worstWindowStart, addDays(firstAlert.worstWindowStart, 6)),
-      time: f.duration(firstAlert.worst.remainingMinutes),
-    });
+    const { worst } = firstAlert;
+    const time = f.duration(worst.remainingMinutes);
+    // A vacation day over its own limit isn't fixed by moving another day's shift.
+    sub =
+      worst.rule === "vacation_daily_cap" && worst.date
+        ? t("answerSubFixDay", {
+            date: f.date(worst.date, "weekday"),
+            time,
+            cap: f.duration(worst.capMinutes),
+          })
+        : t("answerSubFix", { range: alertRange(firstAlert.worstWindowStart), time });
   } else if (tight > 0 && firstTight) {
     const w = firstTight.worst;
     title = t("answerCaution", { count: tight });
@@ -201,121 +337,99 @@ function Board({
     });
   }
 
-  const statuses = line.map((d) => stationMeter(d).status);
-  const worst = statuses.includes("over")
-    ? "over"
-    : statuses.includes("caution")
-      ? "caution"
-      : "ok";
-
   return (
-    <section
-      aria-labelledby="board-title"
-      className="@container relative isolate overflow-hidden rounded-3xl bg-board p-6 text-board-ink sm:p-8"
-    >
-      {/* The line colour: the worst signal on the board. */}
-      <span
-        aria-hidden="true"
-        className="absolute inset-x-0 top-0 h-1"
-        style={{ background: LINE_COLOR[worst] }}
-      />
-      <div className="flex min-h-11 items-center justify-between gap-3">
-        <p className="text-sm text-board-muted">{t("boardLabel")}</p>
-        <Link
-          href="/settings#limits"
-          className="-mr-2 inline-flex min-h-11 items-center rounded-full px-2 text-sm font-semibold text-board-ink"
-        >
-          <span className="rounded-full border border-white/15 px-3 py-1 transition-colors duration-150 hover:bg-white/[0.06]">
-            {status.mode === "standard" ? t("modeStandard") : t("modeSafe")}
-          </span>
-        </Link>
-      </div>
-
-      <div className="mt-2 grid gap-6 @3xl:grid-cols-[minmax(0,1fr)_auto] @3xl:items-start @3xl:gap-10">
-        <div>
-          <h1
-            id="board-title"
-            className="text-[1.9rem] leading-[1.08] font-extrabold tracking-[-0.025em] text-balance sm:text-[2.5rem]"
-          >
-            {title}
-          </h1>
-          <p className="mt-3 max-w-xl text-pretty text-board-muted">{sub}</p>
-        </div>
-        <RoomToday now={status.today} intro={intro} />
-      </div>
-
-      <div className="mt-8 border-t border-white/[0.08] pt-6">
-        <h2 id="line" className="font-bold">
-          {t("lineTitle")}
-        </h2>
-        <p className="mt-0.5 text-sm text-board-muted">{t("lineHint")}</p>
-        <div className="-mx-3 mt-3 sm:mx-0">
-          <SignalBox stations={line} animate={intro} />
-        </div>
-        {firstOver ? (
+    <div className={answerBox}>
+      <h1 className={answerTitle}>{title}</h1>
+      <p className={answerSub}>{sub}</p>
+      <div className="mt-5 flex flex-wrap items-center gap-2.5">
+        {firstAlert ? (
           <Link
             href={{
               pathname: "/calendar",
               query: {
-                date: firstOver.binding.date ?? firstOver.windowStart,
-                fix: firstOver.date,
+                date: firstAlert.worst.date ?? firstAlert.worstWindowStart,
+                fix: addDays(firstAlert.worstWindowStart, 6),
               },
             }}
-            className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-board-ink px-5 font-bold text-board transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] sm:w-auto"
+            className={buttonClass("sky", "lg", "max-sm:w-full")}
           >
-            {t("fixButton", { range: f.range(firstOver.windowStart, firstOver.date) })}
+            {t("fixButton", {
+              range: firstAlert.worst.date
+                ? f.date(firstAlert.worst.date, "short")
+                : alertRange(firstAlert.worstWindowStart),
+            })}
             <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
         ) : null}
+        {/* On phones one button, so this row is always there and always one line. */}
+        <Link
+          href="/settings#limits"
+          className={buttonClass("skyGhost", "lg", firstAlert ? "max-sm:hidden" : "max-sm:w-full")}
+        >
+          {status.mode === "standard" ? t("modeStandard") : t("modeSafe")}
+        </Link>
       </div>
-    </section>
+      <NextShift shifts={shifts} jobs={jobs} now={now} today={today} />
+    </div>
   );
 }
 
-/**
- * How much more you can work today without breaking any limit (SPEC §2.2:
- * the smallest room across every limit today counts towards), on flaps,
- * with the limit and the dates it comes from named underneath.
- */
-function RoomToday({ now, intro }: { now: HoursLeft; intro: boolean }) {
+/** The next shift, in a row that is there from the start. */
+function NextShift({
+  shifts,
+  jobs,
+  now,
+  today,
+}: {
+  shifts?: Shift[];
+  jobs: Job[];
+  now: number;
+  today: string;
+}) {
   const t = useTranslations("Dashboard");
   const f = useFormat();
-  const m = now.binding;
-  const isOver = m.remainingMinutes < 0;
-  const left = Math.abs(m.remainingMinutes);
-  const { h, m: mins } = splitMinutes(left);
-  const where =
-    m.rule === "vacation_daily_cap" && m.date
-      ? t("nowDay", { date: f.date(m.date, "weekday") })
-      : t("nowWindow", { range: f.rangeShort(now.windowStart, now.windowEnd) });
-  const rule = f.meterRule(m);
-  const time = f.duration(left);
-  const tone = isOver
-    ? "text-board-over"
-    : m.status === "caution"
-      ? "text-board-caution"
-      : "text-board-ink";
+  const shift = shifts ? nextShift(shifts, now) : undefined;
+  if (!shift)
+    return (
+      <p className="mt-5 flex min-h-[59px] items-center border-t border-white/15 pt-4 text-deck-muted">
+        {shifts?.every((s) => s.startAt) ? t("nextShiftNone") : null}
+      </p>
+    );
+  const job = jobs.find((j) => j.id === shift.jobId);
+  const start = Date.parse(shift.startAt);
+  const minutes = Math.ceil((start - now) / 60_000);
+  const day =
+    shift.date === today
+      ? t("weekToday")
+      : shift.date === addDays(today, 1)
+        ? t("tomorrow")
+        : f.date(shift.date, "weekday");
   return (
-    <div className="rounded-2xl bg-black/35 p-4 ring-1 ring-white/[0.07] sm:p-5 @3xl:min-w-[268px]">
-      <div aria-hidden="true">
-        <p className="text-sm font-semibold text-board-muted">
-          {isOver ? t("nowLabelOver") : t("nowLabel")}
-        </p>
-        <div className="mt-2.5">
-          <Flap
-            text={t("flapTime", { h, m: String(mins).padStart(2, "0") })}
-            animate={intro}
-            tone={tone}
-          />
-        </div>
-        <p className="mt-3 text-sm leading-snug text-board-muted">
-          {rule}
-          <br />
-          {where}
-        </p>
-      </div>
-      <p className="sr-only">{t(isOver ? "nowChipOver" : "nowChip", { time, rule, where })}</p>
-    </div>
+    <p className="mt-5 flex items-center gap-3 border-t border-white/15 pt-4">
+      <span
+        aria-hidden="true"
+        className="h-10 w-1.5 shrink-0 rounded-full"
+        style={{
+          background: glow(job?.color),
+          boxShadow: `0 0 14px ${glow(job?.color)}`,
+        }}
+      />
+      <span className="min-w-0 flex-1 leading-snug">
+        <span className="block truncate font-semibold">
+          {t("nextShift", { job: job?.name ?? "" })}
+        </span>
+        <span className="block text-sm text-deck-muted tabular-nums">
+          {t("nextShiftWhen", { day, start: shift.start, end: shift.end })}
+        </span>
+      </span>
+      <span className="shrink-0 text-right font-semibold tabular-nums">
+        {minutes <= 0
+          ? t("nextShiftNow")
+          : minutes < 1440
+            ? t("nextShiftIn", { time: f.duration(minutes) })
+            : t("nextShiftDays", { count: daysBetween(today, shift.date) })}
+      </span>
+    </p>
   );
 }
 
@@ -330,7 +444,7 @@ function StandardBars({ window: w }: { window: Window }) {
     totalCap && { label: t("totalBar"), m: totalCap },
   ].filter(Boolean) as { label: string; m: NonNullable<typeof classCap> }[];
   return (
-    <div className="mt-6 grid gap-3 border-t border-rule pt-4">
+    <div className="grid gap-4 rounded-3xl bg-card p-5 sm:grid-cols-2 sm:gap-8 sm:p-6">
       {bars.map(({ label, m }) => (
         <div key={label}>
           <div className="mb-1 flex justify-between text-sm">
@@ -355,96 +469,5 @@ function StandardBars({ window: w }: { window: Window }) {
         </div>
       ))}
     </div>
-  );
-}
-
-/** The next 7 days as a planner page: one ruled row per day with its shifts. */
-function ThisWeek({
-  status,
-  shifts,
-  jobs,
-}: {
-  status: DashboardStatus;
-  shifts?: Shift[];
-  jobs: Job[];
-}) {
-  const t = useTranslations("Dashboard");
-  const ts = useTranslations("Status");
-  const f = useFormat();
-  const job = (id: string) => jobs.find((j) => j.id === id);
-  return (
-    <section aria-labelledby="week" className={quiet}>
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 id="week" className="text-lg font-semibold">
-          {t("next7Title")}
-        </h2>
-        <Link
-          href="/calendar"
-          className="-mr-2 inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-semibold text-accent-strong hover:underline"
-        >
-          {t("openCalendar")}
-        </Link>
-      </div>
-      <ol className="divide-y divide-border">
-        {status.next7.map((d, i) => {
-          const dayShifts = (shifts ?? []).filter((s) => s.date === d.date);
-          const isWeekend = [0, 6].includes(weekday(d.date));
-          return (
-            <li key={d.date}>
-              <Link
-                href={{ pathname: "/calendar", query: { date: d.date, view: "week" } }}
-                aria-label={t("next7DayLabel", {
-                  date: f.date(d.date, "long"),
-                  time: f.duration(d.minutes),
-                  status: ts(d.status),
-                })}
-                className="-mx-2 flex min-h-14 items-center gap-3 rounded-xl px-2 py-2 hover:bg-surface"
-              >
-                <span className="w-10 shrink-0 text-center leading-tight">
-                  <span
-                    className={`block text-xs ${i === 0 ? "font-semibold text-accent-strong" : isWeekend ? "text-foreground" : "text-muted"}`}
-                  >
-                    {i === 0 ? t("weekToday") : f.date(d.date, "weekdayShort")}
-                  </span>
-                  <span className="block text-lg font-semibold tabular-nums">
-                    {d.date.slice(8).replace(/^0/, "")}
-                  </span>
-                </span>
-                <span className="grid min-w-0 flex-1 gap-0.5">
-                  {dayShifts.length === 0 ? (
-                    <span className="text-sm text-muted">
-                      {d.minutes > 0
-                        ? t("weekOvernight")
-                        : d.kind === "vacation"
-                          ? t("weekVacation")
-                          : t("weekFree")}
-                    </span>
-                  ) : (
-                    dayShifts.map((s) => (
-                      <span key={s.id} className="flex flex-wrap items-center gap-x-2 text-sm">
-                        <span
-                          className="h-3.5 w-1.5 shrink-0 rounded-full"
-                          style={{ background: job(s.jobId)?.color ?? "var(--muted)" }}
-                          aria-hidden="true"
-                        />
-                        <span className="font-medium">{job(s.jobId)?.name}</span>
-                        <span className="shrink-0 text-muted tabular-nums">
-                          {t("shiftTime", { start: s.start, end: s.end })}
-                        </span>
-                      </span>
-                    ))
-                  )}
-                </span>
-                <span
-                  className={`shrink-0 text-sm tabular-nums ${d.minutes ? "font-semibold" : "text-muted"}`}
-                >
-                  {d.minutes ? f.duration(d.minutes) : null}
-                </span>
-              </Link>
-            </li>
-          );
-        })}
-      </ol>
-    </section>
   );
 }

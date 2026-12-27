@@ -23,12 +23,14 @@ test.describe("signed in with the demo", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "All 4 weeks are under the limit." }),
     ).toBeVisible();
-    // The board shows how much room there is today (23h 30m used of 28h),
+    // The LED digits show how much room there is today (23h 30m used of 28h),
     // naming the limit and the dates it comes from.
     await expect(
-      page.getByText(/^Room today: 4h 30m\. 28h limit for any 7 days\. Tightest 7 days: /),
+      page.getByText(
+        /^You can still work today: 4h 30m\. 28h limit for any 7 days\. Tightest 7 days: /,
+      ),
     ).toBeAttached();
-    // Four stations, one per week, each the tightest 7 days of its week.
+    // Four weeks, each showing its tightest 7 days.
     const line = page
       .getByRole("list")
       .filter({ has: page.getByRole("link", { name: /to spare/ }) });
@@ -36,11 +38,63 @@ test.describe("signed in with the demo", () => {
     await expect(line.getByRole("link").first()).toHaveAccessibleName(
       /23h 30m of 28h\. 4h 30m to spare/,
     );
-    // The route has a stop for each of the next 7 days.
-    const route = page.getByRole("region", { name: "This week's route" });
-    await expect(route.getByRole("link")).toHaveCount(7);
+    // A 24-hour track for each of the next 7 days.
+    const days = page.getByRole("region", { name: "Next 7 days" });
+    await expect(days.getByRole("list").getByRole("link")).toHaveCount(7);
     await expect(page.getByText("Demo mode: data resets in 24 hours.")).toBeVisible();
     await noHorizontalScroll(page);
+  });
+
+  test("the 7-day window reads out any 7 days, by keyboard or by dragging", async ({ page }) => {
+    await fakeApi(page);
+    await startDemo(page);
+    const lens = page.getByRole("slider", { name: "7-day window" });
+    await lens.focus();
+    await page.keyboard.press("Home");
+    await expect(lens).toHaveAttribute("aria-valuenow", "0");
+    await expect(lens).toHaveAttribute("aria-valuetext", /23h 30m of 28h, 4h 30m to spare$/);
+    await page.keyboard.press("ArrowRight");
+    await expect(lens).toHaveAttribute("aria-valuenow", "1");
+
+    await lens.scrollIntoViewIfNeeded();
+    const box = (await lens.boundingBox())!;
+    const y = box.y + box.height / 3;
+    await page.mouse.move(box.x + box.width * 0.3, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width + 40, y, { steps: 8 });
+    await page.mouse.up();
+    await expect(lens).toHaveAttribute("aria-valuenow", "27");
+  });
+
+  test("moving through time never changes the calendar's height", async ({ page }) => {
+    await fakeApi(page);
+    await startDemo(page);
+    await page.goto("/en/calendar/");
+    await expect(page.getByRole("button", { name: /5h (planned|worked)/ }).first()).toBeVisible();
+    // A slow connection: the frame must hold while the next month loads.
+    await page.route("**/api/**", async (route) => {
+      await new Promise((done) => setTimeout(done, 200));
+      await route.fallback();
+    });
+    await page.evaluate(() => {
+      const seen = new Set<number>();
+      (window as unknown as { heights: Set<number> }).heights = seen;
+      const look = () => {
+        seen.add(document.documentElement.scrollHeight);
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    for (const name of [/^Next/, /^Next/, /^Previous/]) {
+      await page.getByRole("button", { name }).click();
+      await page.waitForTimeout(450);
+    }
+    await page.getByText("Week", { exact: true }).click();
+    await page.waitForTimeout(450);
+    const heights = await page.evaluate(() => [
+      ...(window as unknown as { heights: Set<number> }).heights,
+    ]);
+    expect(heights).toHaveLength(1);
   });
 
   test("adding a shift warns about overlaps and saves a free slot", async ({ page }) => {
@@ -50,15 +104,17 @@ test.describe("signed in with the demo", () => {
     const sheet = page.getByRole("dialog", { name: "Add shift" });
     await expect(sheet).toBeVisible();
 
-    // The demo already has 17:00–22:00 today.
+    // The demo already has 17:00–22:00 today, so the sheet offers the next free day.
+    await expect(sheet.getByLabel("Date")).not.toHaveValue(today());
+    await sheet.getByLabel("Date").fill(today());
     await sheet.getByLabel("Start").fill("18:00");
     await sheet.getByLabel("End").fill("21:00");
-    await expect(sheet.getByText("You already work then")).toBeVisible();
+    await expect(sheet.getByTestId("reading")).toContainText("You already work then");
     await expect(sheet.getByRole("button", { name: "Save shift" })).toBeDisabled();
 
     await sheet.getByLabel("Start").fill("09:00");
     await sheet.getByLabel("End").fill("11:00");
-    await expect(sheet.getByText("Safe to take")).toBeVisible();
+    await expect(sheet.getByTestId("reading")).toContainText("Safe to take");
     await sheet.getByRole("button", { name: "Save shift" }).click();
     await expect(page.getByText("Shift saved.")).toBeVisible();
     expect(api.requests.some((r) => r.method === "POST" && r.path === "/api/shifts")).toBe(true);
@@ -72,11 +128,14 @@ test.describe("signed in with the demo", () => {
     await sheet.getByLabel("Date").fill(today());
     await sheet.getByLabel("Start").fill("06:00");
     await sheet.getByLabel("End").fill("10:00");
-    await expect(sheet.getByText("Legal, but tight")).toBeVisible();
-    await expect(sheet.getByText("3h", { exact: true })).toBeVisible();
+    await expect(sheet.getByTestId("reading")).toContainText("Legal, but tight");
+    // Screen readers get the whole answer as one sentence.
+    await expect(sheet.getByRole("status")).toContainText(
+      /^Legal, but tight\..*Max safe length on this day: 3h\.$/,
+    );
     await sheet.getByRole("button", { name: "Use the max safe length" }).click();
     await expect(sheet.getByLabel("End")).toHaveValue("09:00");
-    await expect(sheet.getByText("Safe to take")).toBeVisible();
+    await expect(sheet.getByTestId("reading")).toContainText("Safe to take");
   });
 
   test("calendar shows the month and opens a day's shift", async ({ page }) => {
@@ -84,13 +143,13 @@ test.describe("signed in with the demo", () => {
     await startDemo(page);
     await page.goto("/en/calendar/");
     await expect(page.getByRole("heading", { name: "Calendar" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /5h worked/ }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: /5h (planned|worked)/ }).first()).toBeVisible();
     // Weeks under the limit carry a teal line too, so a fixed week doesn't go blank.
     await expect(page.getByText("Week with room to spare")).toBeVisible();
     await noHorizontalScroll(page);
     await page.getByText("Week", { exact: true }).click();
     await page
-      .getByRole("button", { name: /Konbini/ })
+      .getByRole("button", { name: /^Konbini/ })
       .first()
       .click();
     await expect(page.getByRole("dialog", { name: "Edit shift" })).toBeVisible();
@@ -107,7 +166,7 @@ test.describe("signed in with the demo", () => {
     await sheet.getByLabel("Start").fill("18:00");
     await sheet.getByLabel("End").fill("20:30");
     // The shift is checked without counting its old hours, so it doesn't overlap itself.
-    await expect(sheet.getByText("Safe to take")).toBeVisible();
+    await expect(sheet.getByTestId("reading")).toContainText("Safe to take");
     await sheet.getByRole("button", { name: "Save shift" }).click();
 
     await expect(page.getByText("Shift saved.")).toBeVisible();
@@ -120,13 +179,82 @@ test.describe("signed in with the demo", () => {
     });
   });
 
-  test("a fixed week confirms it is safe and drops the fixing outline", async ({ page }) => {
+  test("fixing a week confirms it is safe and drops the fixing outline", async ({ page }) => {
+    // 5h today on top of 23h 30m elsewhere: 30 minutes over.
+    await fakeApi(page, { elsewhere: 1410 });
+    await startDemo(page);
+    await page.goto(`/en/calendar/?date=${today()}&fix=${today()}&view=week`);
+    const banner = page.getByRole("status").filter({ hasText: /of 28h/ });
+    await expect(banner).toContainText("is 30m over");
+    await expect(page.getByText("Week you're fixing")).toBeVisible();
+
+    await page.getByRole("button", { name: /^Konbini/ }).click();
+    const sheet = page.getByRole("dialog", { name: "Edit shift" });
+    await sheet.getByLabel("End").fill("18:00");
+    await sheet.getByRole("button", { name: "Save shift" }).click();
+    await expect(banner).toContainText(/Fixed: .* is safe\./);
+    await expect(page.getByText("Week you're fixing")).toHaveCount(0);
+  });
+
+  test("a week that was never over is called clear, not fixed", async ({ page }) => {
     await fakeApi(page);
     await startDemo(page);
     await page.goto(`/en/calendar/?date=${today()}&fix=${today()}`);
-    // The fake outlook is under the limit everywhere, so the banner confirms the fix.
-    await expect(page.getByRole("status").filter({ hasText: /Fixed: .* is safe\./ })).toBeVisible();
-    await expect(page.getByText("Week you're fixing")).toHaveCount(0);
+    const banner = page.getByRole("status").filter({ hasText: /of 28h/ });
+    await expect(banner).toContainText("is clear.");
+    await expect(banner).not.toContainText("Fixed");
+  });
+
+  test("days are never called free when their shifts could not be loaded", async ({ page }) => {
+    await fakeApi(page);
+    await page.route(/\/api\/shifts/, (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ error: { code: "internal", message: "Something went wrong." } }),
+      }),
+    );
+    await startDemo(page);
+    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+    await expect(page.getByText("Free", { exact: true })).toHaveCount(0);
+  });
+
+  test("Home has its final shape before the figures arrive", async ({ page }) => {
+    await fakeApi(page);
+    await startDemo(page);
+    await page.route(/\/api\/(status|jobs|shifts)/, async (route) => {
+      await new Promise((done) =>
+        setTimeout(done, route.request().url().includes("shifts") ? 900 : 500),
+      );
+      await route.fallback();
+    });
+    await page.addInitScript(() => {
+      const seen = new Set<number>();
+      (window as unknown as { tops: Set<number> }).tops = seen;
+      const look = () => {
+        const el = document.querySelector("#four-weeks");
+        if (el) seen.add(Math.round(el.getBoundingClientRect().top + scrollY));
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await page.reload();
+    await expect(
+      page.getByText("Next shift: Konbini").or(page.getByText("No shift coming up.")),
+    ).toBeVisible();
+    const tops = await page.evaluate(() => [...(window as unknown as { tops: Set<number> }).tops]);
+    expect(tops).toHaveLength(1);
+  });
+
+  test("each page has its own title, and focus follows a link inside a page", async ({ page }) => {
+    await fakeApi(page);
+    await startDemo(page);
+    await expect(page).toHaveTitle("Home · Nokori");
+    const day = page.getByRole("region", { name: "Next 7 days" }).getByRole("link").nth(1);
+    await day.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveTitle("Calendar · Nokori");
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
   });
 
   test("settings lists jobs and the time zone", async ({ page }) => {

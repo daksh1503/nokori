@@ -30,18 +30,18 @@
   --surface: #f1f3f3;
   --border: #e3e6e6;
   --rule: #eef0f0;
+  --field: var(--border);
   --foreground: #101214;
   --muted: #5c646b;
   --accent: #0b7d70;
   --accent-strong: #08665b;
   --accent-foreground: #ffffff;
   --accent-soft: #e3f3f0;
-  --bar: #8a9399;
   --highlight: #fbe9bd;
   --caution-mark: #c08608;
   --caution: #8a5300;
   --caution-soft: #fdf3dc;
-  --over: #d23a2e;
+  --over: #c43026;
   --over-soft: #fdeceb;
   --vacation: #e6ecf7;
   --vacation-ink: #33507f;
@@ -55,14 +55,7 @@
   --job-a: #0f8a7e;
   --job-b: #e0582f;
   --job-c: #4a5fe0;
-  --board-fill: #3cc8b4;
   --over-foreground: #ffffff;
-  --board: #101214;
-  --board-ink: #ffffff;
-  --board-muted: #a3abb1;
-  --board-chip: #23272b;
-  --board-over: #ff6b5e;
-  --board-caution: #f6c45a;
   --shadow: 0 1px 2px rgb(21 25 28 / 0.04), 0 12px 32px -12px rgb(21 25 28 / 0.12);
 }
 
@@ -83,7 +76,6 @@
   --accent-strong: #6fd6c6;
   --accent-foreground: #04201b;
   --accent-soft: #13302b;
-  --bar: #5f6a71;
   --highlight: #3d321c;
   --caution-mark: #f0b43c;
   --caution: #f0c064;
@@ -102,24 +94,130 @@
   --job-a: #35c2ad;
   --job-b: #ff7a4d;
   --job-c: #7d8fff;
-  --board-fill: #35c2ad;
   --over-foreground: #1c0604;
-  --board: #1b1f23;
-  --board-ink: #ffffff;
-  --board-muted: #a3abb1;
-  --board-chip: #2b3035;
-  --board-over: #ff6b5e;
-  --board-caution: #f6c45a;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 16px 40px -16px rgb(0 0 0 / 0.5);
 }
 
+/*
+ * The signed-in app (SPEC §9.1, "time as light"): the same tokens in a cooler
+ * key. Scoped to .app so the landing page keeps its own values; portals
+ * (sheets, toasts) carry the class too.
+ */
+.app {
+  --background: #eef1f7;
+  --card: #ffffff;
+  --surface: #e9edf6;
+  --border: #d9e0ec;
+  --rule: #e6ebf4;
+  --foreground: #0b1024;
+  --muted: #55607a;
+  --vacation: #e3eafa;
+  --vacation-ink: #2f4a86;
+  --shadow: 0 1px 2px rgb(16 24 52 / 0.05), 0 18px 40px -18px rgb(16 24 52 / 0.18);
+  /* The edge of anything you can type in or choose: 3:1 on the page and on cards. */
+  --field: #7f8ba6;
+  --caution-mark: #b07900;
+}
+:root[data-theme="dark"] .app {
+  --background: #070b16;
+  --card: #0e1425;
+  --surface: #171f35;
+  --border: #232d49;
+  --rule: #1a2238;
+  --foreground: #edf1ff;
+  --muted: #9aa7c6;
+  --accent: #35d6bd;
+  --accent-strong: #7cecdb;
+  --accent-foreground: #03201b;
+  --accent-soft: #0f302f;
+  --vacation: #152041;
+  --vacation-ink: #b9caf5;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 24px 56px -24px rgb(0 0 0 / 0.7);
+  --field: #606e95;
+  --caution-mark: #f0b43c;
+}
+
+/* A day as a strip of sky: midnight, dawn, day, dusk, midnight. On the page
+   (x across, y down) it is pale enough for dark text. */
+.app {
+  --day-night: #ccd7f0;
+  --day-dawn: #f7d9d0;
+  --day-noon: #e6f1ff;
+  --day-dusk: #f6cdbf;
+  --day-stops:
+    var(--day-night) 0%, var(--day-night) 17%, var(--day-dawn) 26%, var(--day-noon) 38%,
+    var(--day-noon) 65%, var(--day-dusk) 76%, var(--day-night) 87%, var(--day-night) 100%;
+}
+:root[data-theme="dark"] .app {
+  --day-night: #111a3a;
+  --day-dawn: #4a2f4f;
+  --day-noon: #173d73;
+  --day-dusk: #57293f;
+}
+.app {
+  --strip-x: linear-gradient(to right, var(--day-stops));
+}
+/* The same day on the sky itself, as light through glass. */
+.app {
+  --strip-y: linear-gradient(
+    to bottom,
+    rgb(120 146 240 / 0.24) 0%,
+    rgb(120 146 240 / 0.24) 16%,
+    rgb(196 150 255 / 0.34) 26%,
+    rgb(150 205 255 / 0.44) 38%,
+    rgb(150 205 255 / 0.44) 64%,
+    rgb(206 138 246 / 0.38) 76%,
+    rgb(120 146 240 / 0.24) 88%
+  );
+}
+.hatch-sky {
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 4px,
+    rgb(255 255 255 / 0.22) 4px 5.5px
+  );
+}
+
+/*
+ * The sky and everything drawn on it: the same in both themes, always deep.
+ * lib/sky.ts keeps every sky colour dark enough for these inks (tested).
+ */
+:root {
+  --deck: #0a1130;
+  --deck-ink: #ffffff;
+  --deck-muted: #d5def2;
+  --deck-line: rgb(255 255 255 / 0.16);
+  --deck-fill: rgb(6 10 28 / 0.42);
+  --deck-ok: #6ff0d6;
+  --deck-caution: #ffd166;
+  --deck-over: #ff97a6;
+  --rail: #080d1f;
+  --rail-ink: #ffffff;
+  --rail-muted: #a9b6d6;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
 @theme inline {
+  --color-deck: var(--deck);
+  --color-deck-ink: var(--deck-ink);
+  --color-deck-muted: var(--deck-muted);
+  --color-deck-line: var(--deck-line);
+  --color-deck-fill: var(--deck-fill);
+  --color-deck-ok: var(--deck-ok);
+  --color-deck-caution: var(--deck-caution);
+  --color-deck-over: var(--deck-over);
+  --color-rail: var(--rail);
+  --color-rail-ink: var(--rail-ink);
+  --color-rail-muted: var(--rail-muted);
   --color-background: var(--background);
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-surface: var(--surface);
   --color-border: var(--border);
+  --color-field: var(--field);
   --color-accent: var(--accent);
   --color-accent-strong: var(--accent-strong);
   --color-accent-foreground: var(--accent-foreground);
@@ -127,19 +225,11 @@
   --color-caution: var(--caution);
   --color-caution-mark: var(--caution-mark);
   --color-highlight: var(--highlight);
-  --color-bar: var(--bar);
   --color-rule: var(--rule);
   --color-caution-soft: var(--caution-soft);
   --color-over: var(--over);
   --color-over-soft: var(--over-soft);
   --color-over-foreground: var(--over-foreground);
-  --color-board: var(--board);
-  --color-board-ink: var(--board-ink);
-  --color-board-muted: var(--board-muted);
-  --color-board-chip: var(--board-chip);
-  --color-board-over: var(--board-over);
-  --color-board-caution: var(--board-caution);
-  --color-board-fill: var(--board-fill);
   --color-vacation: var(--vacation);
   --color-vacation-ink: var(--vacation-ink);
   --color-brand: var(--brand);
@@ -150,20 +240,36 @@
     "Noto Sans JP", sans-serif;
 }
 
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   font-family: var(--font-sans);
   -webkit-tap-highlight-color: transparent;
 }
 
-:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
-}
+/* In the base layer, so a utility such as focus-visible:outline-white on the
+   dark sky can change them. */
+@layer base {
+  :focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
 
-/* Native date/time pickers follow the theme. */
-input[type="date"],
-input[type="time"] {
-  color-scheme: inherit;
+  /* Phones and tablets, and big zoom: what takes focus scrolls clear of the
+     dock below and the section bar above. */
+  @media (max-width: 1023px) {
+    .app main :is(a, button, input, select, summary, [tabindex]) {
+      scroll-margin-block: 76px calc(92px + env(safe-area-inset-bottom));
+    }
+  }
+
+  /* Native date/time pickers follow the theme. */
+  input[type="date"],
+  input[type="time"] {
+    color-scheme: inherit;
+  }
 }
 
 @keyframes sheet-up {
@@ -186,12 +292,9 @@ input[type="time"] {
   }
 }
 
-@keyframes shimmer {
-  from {
-    background-position: -200px 0;
-  }
+@keyframes breathe {
   to {
-    background-position: 200px 0;
+    opacity: 0.45;
   }
 }
 
@@ -203,10 +306,10 @@ input[type="time"] {
   animation: fade-in 150ms ease-out;
 }
 
+/* Loading placeholders breathe with opacity only, so they cost no repaint. */
 .skeleton {
-  background: linear-gradient(90deg, var(--surface) 0, var(--border) 50%, var(--surface) 100%);
-  background-size: 400px 100%;
-  animation: shimmer 1.2s linear infinite;
+  background: var(--surface);
+  animation: breathe 1.4s ease-in-out infinite alternate;
 }
 
 ::selection {
@@ -236,47 +339,135 @@ input[type="time"] {
   );
 }
 
-/* Home's one-time entrance (components/signals.tsx, flap.tsx, week-dial.tsx). */
-/* A gentle fade, not a flicker: flashing light is uncomfortable to look at. */
-@keyframes lamp-on {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes train-in {
-  from {
-    left: -90px;
-  }
-}
-
-@keyframes flap {
-  from {
-    transform: rotateX(80deg);
-    opacity: 0.4;
-  }
-}
-
-@keyframes glow-in {
-  from {
-    opacity: 0;
-    transform: scale(0.6);
-  }
-}
-
-@keyframes dial-draw {
-  from {
-    stroke-dashoffset: var(--len);
-  }
+/* ---- Sheets and toasts: they leave as well as arrive (Radix data-state). ---- */
+@keyframes sheet-down {
   to {
-    stroke-dashoffset: 0;
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+.sheet-panel[data-state="open"] {
+  animation: sheet-up 280ms var(--ease-drawer);
+}
+.sheet-panel[data-state="closed"] {
+  animation: sheet-down 160ms var(--ease-out) forwards;
+}
+.sheet-overlay[data-state="open"] {
+  animation: fade-in 200ms ease-out;
+}
+.sheet-overlay[data-state="closed"] {
+  animation: fade-out 160ms ease-out forwards;
+}
+
+/* ---- View transitions between pages, months and views (SPEC §9.1). ---- */
+::view-transition {
+  pointer-events: none; /* never in the way of a tap */
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+/* Pieces of the frame, in paint order, so the sky can grow and shrink under
+   the others instead of the whole page cross-fading. */
+[data-vt="sky"] {
+  view-transition-name: sky;
+}
+[data-vt="topbar"] {
+  view-transition-name: topbar;
+}
+[data-vt="body"] {
+  view-transition-name: body;
+}
+[data-vt="rail"] {
+  view-transition-name: rail;
+}
+[data-vt="dock"] {
+  view-transition-name: dock;
+}
+::view-transition-group(sky),
+::view-transition-group(body) {
+  animation-duration: 280ms;
+  animation-timing-function: var(--ease-out);
+}
+::view-transition-old(sky),
+::view-transition-new(sky) {
+  height: 100%;
+  animation-duration: 200ms;
+}
+::view-transition-old(body),
+::view-transition-old(topbar),
+::view-transition-old(rail),
+::view-transition-old(dock) {
+  display: none;
+}
+::view-transition-new(body),
+::view-transition-new(topbar),
+::view-transition-new(rail),
+::view-transition-new(dock) {
+  animation: none;
+}
+::view-transition-old(.page) {
+  animation: fade-out 110ms ease-out both;
+}
+::view-transition-new(.page) {
+  animation:
+    fade-in 220ms ease-out both,
+    page-in 260ms var(--ease-out) both;
+}
+@keyframes page-in {
+  from {
+    transform: translateY(10px);
+  }
+}
+::view-transition-group(.glide) {
+  animation-duration: 240ms;
+  animation-timing-function: var(--ease-out);
+}
+/* Moving through time: next slides in from the right, previous from the left. */
+::view-transition-old(.time-next),
+::view-transition-old(.time-prev) {
+  animation: fade-out 100ms ease-out both;
+}
+::view-transition-new(.time-next) {
+  animation:
+    fade-in 200ms ease-out both,
+    from-right 240ms var(--ease-out) both;
+}
+::view-transition-new(.time-prev) {
+  animation:
+    fade-in 200ms ease-out both,
+    from-left 240ms var(--ease-out) both;
+}
+@keyframes from-right {
+  from {
+    transform: translateX(28px);
+  }
+}
+@keyframes from-left {
+  from {
+    transform: translateX(-28px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }
 
-@keyframes dial-now {
-  from {
-    transform: rotate(0deg);
-  }
+/* ---- LED dots (components/dot-digits.tsx) ---- */
+.led-dot {
+  opacity: 0;
+  transition: opacity 180ms ease-out;
+}
+.led-dot[data-on="true"] {
+  opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
