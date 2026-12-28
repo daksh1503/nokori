@@ -62,7 +62,7 @@ export function SettingsPage() {
             <li key={id}>
               <a
                 href={`#${id}`}
-                className="flex min-h-9 items-center rounded-lg px-3 text-muted hover:bg-card hover:text-foreground"
+                className="rounded-lg flex min-h-9 items-center px-3 text-muted hover:bg-card hover:text-foreground"
               >
                 {titles[id]}
               </a>
@@ -324,7 +324,7 @@ function LimitsSection({ title }: { title: string }) {
   if (!limits.data)
     return (
       <Loading>
-        <Skeleton className="h-80 rounded-2xl" />
+        <Skeleton className="rounded-2xl h-80" />
       </Loading>
     );
   // Keyed by the saved values, so the form resets whenever they change.
@@ -391,7 +391,7 @@ function LimitsForm({ limits: l, title }: { limits: LimitSettings; title: string
                 ).map(([value, name, short]) => (
                   <label
                     key={value}
-                    className="relative flex cursor-pointer flex-col gap-1 rounded-xl border border-border p-4 transition-colors hover:bg-surface has-checked:border-accent has-checked:shadow-[inset_0_4px_0_var(--accent)] has-focus-visible:outline-3 has-focus-visible:outline-accent"
+                    className="rounded-xl relative flex cursor-pointer flex-col gap-1 border border-border p-4 transition-colors hover:bg-surface has-checked:border-accent has-checked:shadow-[inset_0_4px_0_var(--accent)] has-focus-visible:outline-3 has-focus-visible:outline-accent"
                   >
                     <input
                       type="radio"
@@ -412,7 +412,7 @@ function LimitsForm({ limits: l, title }: { limits: LimitSettings; title: string
                       </span>
                       <span className="font-semibold">{name}</span>
                       {value === "safe" ? (
-                        <span className="ml-auto rounded-md bg-accent px-2 py-0.5 text-xs font-bold whitespace-nowrap text-accent-foreground">
+                        <span className="rounded-md ml-auto bg-accent px-2 py-0.5 text-xs font-bold whitespace-nowrap text-accent-foreground">
                           {t("modeRecommended")}
                         </span>
                       ) : null}
@@ -507,7 +507,7 @@ function JobsSection({ title }: { title: string }) {
         <ErrorState error={jobs.error} onRetry={jobs.refetch} />
       ) : !jobs.data ? (
         <Loading>
-          <Skeleton className="h-28 rounded-2xl" />
+          <Skeleton className="rounded-2xl h-28" />
         </Loading>
       ) : active.length === 0 && archived.length === 0 ? (
         <div className={`${group} px-5 py-6 text-sm text-muted`}>{t("noJobs")}</div>
@@ -579,7 +579,7 @@ function VacationsSection({ title }: { title: string }) {
         <ErrorState error={vacations.error} onRetry={vacations.refetch} />
       ) : !vacations.data ? (
         <Loading>
-          <Skeleton className="h-16 rounded-2xl" />
+          <Skeleton className="rounded-2xl h-16" />
         </Loading>
       ) : vacations.data.length === 0 ? (
         <div className={`${group} px-5 py-6 text-sm text-muted`}>{t("noVacations")}</div>

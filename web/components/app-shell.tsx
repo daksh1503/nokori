@@ -131,14 +131,14 @@ function Sidebar() {
         <Button size="lg" onClick={() => sheets.openShift()} className="justify-center">
           <Plus className="size-5" aria-hidden="true" />
           {t("addShift")}
-          <kbd className="ml-auto rounded border border-white/30 px-1.5 text-xs font-normal opacity-80">
+          <kbd className="rounded ml-auto border border-white/30 px-1.5 text-xs font-normal opacity-80">
             {t("shortcutNew")}
           </kbd>
         </Button>
         <Button variant="secondary" className="text-left" onClick={() => sheets.openCheck()}>
           <ShieldQuestion className="size-4" aria-hidden="true" />
           {t("checkShift")}
-          <kbd className="ml-auto rounded border border-border px-1.5 text-xs font-normal text-muted">
+          <kbd className="rounded ml-auto border border-border px-1.5 text-xs font-normal text-muted">
             {t("shortcutCheck")}
           </kbd>
         </Button>
@@ -149,7 +149,7 @@ function Sidebar() {
             key={href}
             href={href}
             aria-current={active(href) ? "page" : undefined}
-            className="flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium text-muted hover:bg-surface hover:text-foreground aria-[current=page]:bg-card aria-[current=page]:text-foreground aria-[current=page]:shadow-card"
+            className="rounded-xl flex min-h-11 items-center gap-3 px-3 font-medium text-muted hover:bg-surface hover:text-foreground aria-[current=page]:bg-card aria-[current=page]:text-foreground aria-[current=page]:shadow-card"
           >
             <Icon className="size-5" aria-hidden="true" />
             {t(key)}
@@ -195,7 +195,7 @@ function MobileBar() {
             onClick={() => sheets.openShift()}
             className="flex min-h-16 flex-col items-center justify-center gap-0.5 text-xs font-medium text-accent-strong"
           >
-            <span className="flex size-10 items-center justify-center rounded-2xl bg-accent text-accent-foreground shadow-card">
+            <span className="rounded-2xl flex size-10 items-center justify-center bg-accent text-accent-foreground shadow-card">
               <Plus className="size-6" aria-hidden="true" />
             </span>
             {t("addShift")}
@@ -252,7 +252,7 @@ function ShellInner({ children }: { children: ReactNode }) {
     <SheetsProvider today={todayIn(user.timezone)}>
       <a
         href="#main"
-        className="sr-only z-50 rounded-lg bg-card p-3 focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+        className="rounded-lg sr-only z-50 bg-card p-3 focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
       >
         {t("skipToContent")}
       </a>

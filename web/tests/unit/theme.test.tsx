@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { THEME_BOOT_SCRIPT } from "@/lib/storage";
 import {
+  THEME_COLORS,
   applyTheme,
   readThemeChoice,
   resolveTheme,
@@ -58,12 +59,12 @@ describe("theme choice", () => {
   });
 
   it("saves Light or Dark and puts it on the page and the browser bar", () => {
-    document.head.innerHTML = '<meta name="theme-color" content="#fbfbfa">';
+    document.head.innerHTML = '<meta name="theme-color" content=THEME_COLORS.light>';
     saveThemeChoice("dark");
     expect(window.localStorage.getItem(KEY)).toBe("dark");
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(document.documentElement.style.colorScheme).toBe("dark");
-    expect(document.querySelector("meta")!.getAttribute("content")).toBe("#0d0f11");
+    expect(document.querySelector("meta")!.getAttribute("content")).toBe(THEME_COLORS.dark);
   });
 
   it("forgets the choice for 'match device' and follows the device", () => {

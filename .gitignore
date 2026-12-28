@@ -21,3 +21,7 @@ web/test-results/
 web/playwright-report/
 web/coverage/
 *.tsbuildinfo
+
+# Design exploration (screenshots, prototypes, fixtures): never committed
+design-lab
+design-lab.nosync/

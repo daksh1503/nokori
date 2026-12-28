@@ -6,6 +6,12 @@ Claude Code updates this file at the end of every milestone.
 
 Milestone 4: Core UI (done, 2026-12-19, on `feat/core-ui`, branched from `feat/data-auth-v2` because PR #6 is not merged yet). Waiting for the go-ahead on Milestone 5.
 
+**UI redesign (branch `redesign/ui-v2`, from 2026-12-28).** Not a milestone: a full redesign of every existing screen; features, rules engine and numbers stay the same. Working files are in `design-lab/` (ignored by git). The owner rejected all three Stage 2 directions; Stage 2B (retro Japanese worlds, `docs/UI-REDESIGN.md` Part 1) is done: Matchbox, Bathhouse and Pixel town are moving prototypes to compare in `design-lab/compare.html`. **The owner chose Pixel town (2026-12-29).**
+
+- **Stage 3, the design system, is done (2026-12-29).** SPEC §12 and `docs/DESIGN.md` describe Pixel town. The parts are in `web/components/ui` and `web/components/town`, the drawings in `web/lib/pixel` (plain code, no packages), frames and icons are made by `web/scripts/draw-ui.mjs`, fonts by `web/scripts/fonts` (about 99 KB in all). A fresh critic reviewed it by day and by night; all 15 findings were fixed, among them two bugs: a tap on a message closed the open sheet and lost what was typed, and the keyboard focus was lost when a sheet closed.
+- **The API has four new facts, all from `internal/rules` (SPEC §11):** hours left for each day (`left`), whole stretches over the limit (`over`), what removing each shift would do (`GET /api/calendar/fix`) and the next safe day for the same times (`nextSafeDate`). The interface needs them so that it never works out hours itself.
+- **Next: Stage 4, the screens.** The old screens still run on the new parts through `web/app/legacy.css`, which goes away with the last of them. The Playwright tests describe the old screens and are updated at the end of Stage 4.
+
 ## Done
 
 ### Milestone 1: Scaffold
@@ -119,6 +125,35 @@ Milestone 5: AI shift import (extractor interface, Gemini implementation, valida
 - **Dates are handled as plain calendar strings** (`lib/dates.ts`) and today's date comes from the user's IANA zone, so the browser's own zone never shifts a day.
 - **`scripts/serve-static.mjs` can proxy `/api/*`** to a local Go API (`API_PROXY=http://localhost:8080`), matching Vercel's rewrite, to try the static build end to end on one origin.
 - **Fixed from Milestone 3:** the shift response still carried an unused `overlapsWith` field (always null); removed here. PR #6's branch still has it until this branch is merged.
+
+### UI redesign, stage 2B (2026-12-28)
+
+- **The owner rejected The Box, The Opening and The Return:** "They look like a time management app." New order: Nokori must feel like stepping into a small retro Japanese world, full of animation and personality. Full text in `docs/UI-REDESIGN.md` Part 1, which wins over Part 2.
+- **Six worlds** were each designed by one lead as moving sketches: Matchbox, Bathhouse, Coffee shop, Pixel town, Cassette, Meal ticket machine. All figures come from the real Go rules engine, compiled to WebAssembly for the lab only (4,510 answers compared with recorded API responses, no difference).
+- **Logo-hidden test:** one cold reader per world, without any project notes. Every one called their world a "game" or an "old machine", none a planner or dashboard, and all read today's room, the problem week and the next free day correctly. One reader each: a good sign, not proof.
+- **Judging:** three judges (student, designer, truth and accessibility), 15 pairs each: Matchbox 13, Bathhouse 12, Pixel town 11, Ticket machine 5, Coffee shop 4, Cassette 0. The first three are being built.
+- **Rules the sketches broke, now fixed rules for any design:** without a work permit the check never says yes; Fix shows the choices and asks, it never picks a shift; shifts already worked are never offered for removal; an old verdict disappears the moment day or time changes; amounts never count through false values; the buffer tag says how much of the buffer is really left.
+- **Words:** "Near the limit", "At the limit" and "1h over the limit" replace "Close" and "Full", which readers took for a closed shop or a full box. A "no" says "with this shift, 4–10 Jan would be 34h". Japanese beside the English was checked by a separate copy-editing pass (for example never 入れません alone, which reads as "you cannot come in").
+
+- **The three prototypes (finished 2026-12-29)** run on the real engine with every screen, day and night, phone and laptop, and 12 to 15 short films each. A fresh critic tested each one, its faults were fixed, and a second checker confirmed the fixes. Their own self-tests pass: Matchbox 113, Bathhouse 93, Pixel town 87. Not tested: a real phone, a screen reader, a native Japanese reader.
+- **First-time readers** got the dates, shifts and answers right in all three. They still gave the app labels such as "calendar app" or "time tracker", because it is about hours. On the calendars: Pixel town "more a place", Matchbox "a place that is also a planner", Bathhouse "planner", even after it was redrawn as pools and laundry lines.
+- **More rules for any design, found by the critics:** calendar rows always run left to right; a day without time left says so ("0h left"), never an empty space; past days never show time left; an unfinished time ("23:3") gets no answer; removing a shift asks first and can be undone; the vacation 8h rule names its day, not a 7-day range; "Fix" is not offered when everything in the stretch is already worked.
+- **Past times:** the check never says yes to a time that has passed. Adding must still accept a shift that was worked but forgotten, with neutral words ("Add to your record"). The Matchbox prototype refuses it; the real app must keep today's feature.
+- **Owner's choice, 2026-12-29: Pixel town.** Known weak point to solve first: on a phone its calendar rows show four days, not a full week.
+- **Open design question for the chosen world:** every reader found the overlapping "near / at / over the limit" date ranges confusing.
+
+### UI redesign, stages 0 to 2 (2026-12-28)
+- Six directions were designed separately, then judged by three reviewers (a tired student, a senior designer, a truth and accessibility reviewer) and by readers who saw one picture without any explanation. Pairs won out of 15: The Box 13, The Opening 11, Headroom 8, The Return 7, Squeeze 4, The Space 2. The Return went through instead of Headroom, because Headroom was The Opening turned on its side and drew every amount above 12h at the same height.
+- Whichever direction is chosen, these findings hold for the real app:
+  - The legal maximum leaves the headline. Next to "No time left today" every reader took it for a contradiction. It sits behind "What does the law allow today?", still labelled risky.
+  - "Safety buffer" is explained at first use on a screen: time kept free in case a shift runs late.
+  - Over, full (exactly the limit) and close are three different words, each stretch on its own line with its dates.
+  - A suggested day must pass a real `check-shift` call. In the demo, Mon 11 Jan has 3h 30m left, so it does not fit a refused 5h shift; Tue 12 Jan does.
+  - A clean "Yes" means no overlaps and `proposedMinutes <= maxSafeMinutes`. `safe: true` alone also covers shifts that use up the buffer.
+  - `maxSafeMinutes` ignores overlaps with other shifts, so a longest length is shown only when it does not run into one.
+  - Hours left on neighbouring days are one shared amount. The screen says so and never invites adding them up.
+- Possible API addition, to build only if the chosen direction needs it: hours left per day on each `outlook[]` entry in `GET /api/status`. Today that needs one `?date=` call per day.
+- Two fresh reviewers voted on the finished prototypes without knowing their names. Student: The Box, The Return, The Opening. Designer: The Return, The Opening, The Box.
 
 ## Known issues / TODO
 

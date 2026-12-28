@@ -116,7 +116,7 @@ export function Landing() {
               {t("headline")}
             </h1>
             <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted">{t("intro")}</p>
-            <div className="mt-8 rounded-3xl bg-card p-4 text-foreground shadow-card sm:inline-block sm:p-5">
+            <div className="rounded-3xl mt-8 bg-card p-4 text-foreground shadow-card sm:inline-block sm:p-5">
               {actions}
             </div>
           </div>
@@ -134,7 +134,7 @@ export function Landing() {
             {rules.map(({ Icon, title, body }) => (
               <div key={title} className="rounded-3xl border border-border bg-card p-6 shadow-card">
                 <span
-                  className="mb-4 flex size-11 items-center justify-center rounded-2xl bg-accent-soft text-accent"
+                  className="rounded-2xl mb-4 flex size-11 items-center justify-center bg-accent-soft text-accent"
                   aria-hidden="true"
                 >
                   <Icon className="size-5" />
@@ -155,7 +155,7 @@ export function Landing() {
               {features.map(({ Icon, body }) => (
                 <li key={body} className="flex items-start gap-4">
                   <span
-                    className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground"
+                    className="rounded-xl flex size-10 shrink-0 items-center justify-center bg-accent text-accent-foreground"
                     aria-hidden="true"
                   >
                     <Icon className="size-5" />
@@ -168,7 +168,7 @@ export function Landing() {
         </section>
 
         <section aria-labelledby="cta" className="mx-auto w-full max-w-6xl px-5 py-14 sm:px-8">
-          <div className="flex flex-col gap-6 rounded-3xl bg-accent-soft p-6 sm:p-10 lg:flex-row lg:items-center lg:justify-between">
+          <div className="rounded-3xl flex flex-col gap-6 bg-accent-soft p-6 sm:p-10 lg:flex-row lg:items-center lg:justify-between">
             <div className="max-w-xl">
               <h2 id="cta" className="text-2xl font-semibold tracking-tight text-accent-strong">
                 {t("ctaTitle")}
@@ -270,7 +270,7 @@ function PhoneMockup() {
             <div className="rounded-2xl bg-[#101214] p-4 text-white">
               <p className="text-[10px] text-[#a3abb1]">{t("mockupBoard")}</p>
               <p className="mt-1 text-lg leading-tight font-extrabold">{t("mockupAnswer")}</p>
-              <p className="mt-2 inline-block rounded-md bg-[#23272b] px-2 py-1 text-[10px] font-bold text-[#f6c45a] ring-1 ring-[#f6c45a]/40">
+              <p className="rounded-md mt-2 inline-block bg-[#23272b] px-2 py-1 text-[10px] font-bold text-[#f6c45a] ring-1 ring-[#f6c45a]/40">
                 {t("mockupChip")}
               </p>
             </div>

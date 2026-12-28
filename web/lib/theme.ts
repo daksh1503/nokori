@@ -1,7 +1,7 @@
 import { getPreference, removePreference, setPreference } from "@/lib/storage";
 
 /*
- * Light / dark theme (SPEC §9.1). The page follows the device unless the
+ * Light / dark theme (SPEC §12). The page follows the device unless the
  * user pins a theme in Settings. THEME_BOOT_SCRIPT (lib/storage.ts) applies
  * the saved choice before the first paint; this module keeps it in step
  * afterwards. No React here, so server components can import the colours.
@@ -10,8 +10,8 @@ import { getPreference, removePreference, setPreference } from "@/lib/storage";
 export type ThemeChoice = "system" | "light" | "dark";
 export type Theme = "light" | "dark";
 
-/** Browser bar colours, matching --background in app/globals.css. */
-export const THEME_COLORS: Record<Theme, string> = { light: "#fbfbfa", dark: "#0d0f11" };
+/** Browser bar colours, matching --sky in app/globals.css. */
+export const THEME_COLORS: Record<Theme, string> = { light: "#8cc6e4", dark: "#141736" };
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 const listeners = new Set<() => void>();

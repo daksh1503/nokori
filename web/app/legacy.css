@@ -1,0 +1,64 @@
+/*
+ * The old screens' token names, pointed at the new roles so that every screen
+ * stays usable while they are replaced one by one. Delete this file with the
+ * last old screen; nothing new may use these names.
+ */
+:root {
+  --brand: var(--ink);
+  --brand-ink: var(--paper);
+  --job-a: #0f8a7e;
+  --job-b: #e0582f;
+  --job-c: #4a5fe0;
+  --sky-night: var(--sky);
+  --sky-dawn: var(--sky);
+  --sky-day: var(--sky);
+  --sky-dusk: var(--sky);
+  --sky-edge: transparent;
+  --rule: var(--line);
+  --accent: var(--action);
+  --over: var(--status-over);
+  --caution: var(--status-caution);
+  --vacation-ink: var(--soft);
+  --board-ink: #ffffff;
+  --board-muted: #c3bdc6;
+}
+@theme inline {
+  --color-foreground: var(--ink);
+  --color-card: var(--paper);
+  --color-muted: var(--soft);
+  --color-surface: var(--paper);
+  --color-border: var(--line);
+  --color-accent: var(--action);
+  --color-accent-strong: var(--link);
+  --color-accent-foreground: var(--action-ink);
+  --color-accent-soft: var(--paper);
+  --color-caution: var(--status-caution);
+  --color-caution-mark: var(--status-caution);
+  --color-highlight: var(--picked);
+  --color-bar: var(--soft);
+  --color-rule: var(--line);
+  --color-caution-soft: var(--paper);
+  --color-over: var(--status-over);
+  --color-over-soft: var(--paper);
+  --color-over-foreground: var(--paper);
+  --color-board: #2a2036;
+  --color-board-ink: #ffffff;
+  --color-board-muted: #c3bdc6;
+  --color-board-chip: #3c3050;
+  --color-board-over: #ffab98;
+  --color-board-caution: #ffdc7a;
+  --color-board-fill: #b7e08c;
+  --color-vacation: var(--paper);
+  --color-vacation-ink: var(--soft);
+  --color-brand: var(--ink);
+  --color-brand-ink: var(--paper);
+}
+.animate-sheet {
+  animation: rise var(--t-move) steps(7);
+}
+.animate-fade {
+  animation: appear var(--t-quick) steps(3);
+}
+.skeleton {
+  background: var(--paper);
+}

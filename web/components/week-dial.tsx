@@ -172,7 +172,7 @@ export function WeekDial({
             >
               <Link
                 href={{ pathname: "/calendar", query: { date: d.date, view: "week" } }}
-                className="flex min-h-11 min-w-11 flex-col items-center justify-center rounded-xl px-1 leading-tight hover:bg-surface"
+                className="rounded-xl flex min-h-11 min-w-11 flex-col items-center justify-center px-1 leading-tight hover:bg-surface"
               >
                 <span
                   className={`text-[11px] ${i === 0 ? "font-bold text-foreground" : "text-muted"}`}

@@ -55,9 +55,9 @@ describe("SignalBox", () => {
     );
     const links = screen.getAllByRole("link");
     expect(links).toHaveLength(4);
-    expect(links[0]).toHaveAccessibleName(/^Dec 19\s–\s25: 23h 30m of 28h\. 4h 30m to spare$/);
-    expect(links[1]).toHaveAccessibleName(/26h 30m of 28h\. 1h 30m left, inside your buffer/);
-    expect(links[2]).toHaveAccessibleName(/28h 1m of 28h\. 1m over/);
+    expect(links[0]).toHaveAccessibleName(/^19–25\sDec: 23h\s30m of 28h\. 4h\s30m to spare$/);
+    expect(links[1]).toHaveAccessibleName(/26h\s30m of 28h\. 1h\s30m left, inside your buffer/);
+    expect(links[2]).toHaveAccessibleName(/28h\s1m of 28h\. 1m over/);
   });
 
   it("says each signal's status in words, not only with colour", () => {
@@ -97,8 +97,8 @@ describe("SignalBox", () => {
 
   it("labels each signal with its 7 days and starts the track at today", () => {
     wrap(<SignalBox stations={[600, 1590].map((u, i) => station(i, u))} animate={false} />);
-    expect(screen.getByText(/^Dec 19\s–\s25$/)).toBeInTheDocument();
-    expect(screen.getByText(/^Dec 26\s–\sJan 1$/)).toBeInTheDocument();
+    expect(screen.getByText(/^19–25\sDec$/)).toBeInTheDocument();
+    expect(screen.getByText(/^26\sDec–1\sJan$/)).toBeInTheDocument();
     expect(screen.getByText("Today")).toBeInTheDocument();
   });
 
@@ -116,9 +116,9 @@ describe("SignalBox", () => {
       },
     };
     wrap(<SignalBox stations={[day]} animate={false} />);
-    expect(screen.getByText("Tue, Dec 22")).toBeInTheDocument();
+    expect(screen.getByText("Tue 22 Dec")).toBeInTheDocument();
     expect(screen.getByRole("link")).toHaveAccessibleName(
-      /Tue, Dec 22 is over the 8h daily limit by 1m/,
+      /Tue\s22\sDec is over the 8h daily limit by 1m/,
     );
   });
 });

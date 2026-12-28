@@ -56,7 +56,9 @@ export function CalendarPage() {
   );
   const from = days[0]!;
   const to = days[days.length - 1]!;
-  const cal = useQuery(`calendar:${from}:${to}`, (api) => api.calendar(from, to));
+  const cal = useQuery(`calendar:${from}:${to}`, (api) =>
+    api.calendar(from, to).then((r) => r.days),
+  );
   const shifts = useQuery(shiftsKey(from, to), (api) => api.listShifts(from, to));
   const jobs = useQuery("jobs", (api) => api.listJobs());
 
@@ -136,7 +138,7 @@ export function CalendarPage() {
         />
       ) : !cal.data || !shifts.data || !jobs.data ? (
         <Loading>
-          <Skeleton className="h-[480px] rounded-3xl" />
+          <Skeleton className="rounded-3xl h-[480px]" />
         </Loading>
       ) : (
         <div
@@ -249,7 +251,7 @@ function MonthGrid({
                         status: ts(day?.status ?? "ok"),
                       })
                 }
-                className={`flex h-20 w-full flex-col items-stretch gap-0.5 overflow-hidden rounded-xl border p-1 text-left transition-colors sm:h-28 sm:p-1.5 ${
+                className={`rounded-xl flex h-20 w-full flex-col items-stretch gap-0.5 overflow-hidden border p-1 text-left transition-colors sm:h-28 sm:p-1.5 ${
                   dayRing[day?.status ?? "ok"]
                 } ${day?.kind === "vacation" ? "hatch bg-vacation" : "bg-card"} ${inMonth ? "" : "opacity-45"} ${fixing(d) ? fixRing : ""} hover:bg-surface aria-pressed:ring-3 aria-pressed:ring-accent/50`}
               >
@@ -289,7 +291,7 @@ function MonthGrid({
 function ShiftChip({ shift, job }: { shift: Shift; job?: Job }) {
   return (
     <span
-      className={`flex min-w-0 items-center gap-1 rounded-md px-1 py-px text-[10px] leading-tight font-medium sm:text-[11px] ${shift.id.startsWith("pending-") ? "opacity-60" : ""}`}
+      className={`rounded-md flex min-w-0 items-center gap-1 px-1 py-px text-[10px] leading-tight font-medium sm:text-[11px] ${shift.id.startsWith("pending-") ? "opacity-60" : ""}`}
       style={{ background: `color-mix(in srgb, ${job?.color ?? "#888"} 18%, transparent)` }}
     >
       <span
@@ -334,7 +336,7 @@ function WeekView({
           return (
             <li
               key={d}
-              className={`flex min-h-32 flex-col gap-2 overflow-hidden rounded-2xl border p-3 ${dayRing[day?.status ?? "ok"]} ${fixing(d) ? fixRing : ""} ${
+              className={`rounded-2xl flex min-h-32 flex-col gap-2 overflow-hidden border p-3 ${dayRing[day?.status ?? "ok"]} ${fixing(d) ? fixRing : ""} ${
                 day?.kind === "vacation" ? "hatch bg-vacation" : "bg-card"
               }`}
             >
@@ -358,7 +360,7 @@ function WeekView({
               <button
                 type="button"
                 onClick={() => sheets.openShift({ date: d })}
-                className="mt-auto flex min-h-11 items-center justify-center gap-1 rounded-xl border border-dashed border-border text-sm font-medium text-muted hover:bg-surface hover:text-foreground"
+                className="rounded-xl mt-auto flex min-h-11 items-center justify-center gap-1 border border-dashed border-border text-sm font-medium text-muted hover:bg-surface hover:text-foreground"
                 aria-label={`${t("addOnDay")}: ${f.date(d, "long")}`}
               >
                 <Plus className="size-4" aria-hidden="true" />
@@ -388,7 +390,7 @@ function ShiftCard({ shift, job }: { shift: Shift; job?: Job }) {
       type="button"
       disabled={pending}
       onClick={() => sheets.openShift({ shift })}
-      className="flex w-full min-w-0 items-stretch gap-2.5 rounded-xl bg-card p-2.5 text-left shadow-sm ring-1 ring-border hover:ring-accent disabled:opacity-60"
+      className="rounded-xl shadow-sm flex w-full min-w-0 items-stretch gap-2.5 bg-card p-2.5 text-left ring-1 ring-border hover:ring-accent disabled:opacity-60"
     >
       <span
         className="w-1.5 shrink-0 rounded-full"
@@ -479,7 +481,7 @@ function Legend({ jobs, fixing }: { jobs: Job[]; fixing: boolean }) {
           </li>
         ))}
       <li className="flex items-center gap-2">
-        <span className="hatch size-4 rounded bg-vacation" aria-hidden="true" />
+        <span className="hatch rounded size-4 bg-vacation" aria-hidden="true" />
         {t("legendVacation")}
       </li>
       <li className="flex items-center gap-2">
@@ -499,7 +501,7 @@ function Legend({ jobs, fixing }: { jobs: Job[]; fixing: boolean }) {
       </li>
       {fixing ? (
         <li className="flex items-center gap-2">
-          <span className="size-4 rounded outline-2 outline-accent" aria-hidden="true" />
+          <span className="rounded size-4 outline-2 outline-accent" aria-hidden="true" />
           {t("legendFixing")}
         </li>
       ) : null}
@@ -534,7 +536,7 @@ function FixBanner({ day, onClose }: { day: OutlookDay; onClose: () => void }) {
   return (
     <div
       role="status"
-      className={`mb-5 flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 ${tone}`}
+      className={`rounded-2xl mb-5 flex items-center gap-3 border bg-card px-4 py-3 ${tone}`}
     >
       {m.status === "ok" ? <CheckCircle2 className="size-5 shrink-0" aria-hidden="true" /> : null}
       <p className="min-w-0 flex-1 text-sm">

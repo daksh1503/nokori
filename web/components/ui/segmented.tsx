@@ -3,8 +3,8 @@
 import { useId, type ReactNode } from "react";
 
 /**
- * A segmented control built on native radio buttons (keyboard arrows and
- * screen readers work as for any radio group).
+ * Keys side by side; the picked one is yellow and stays down. Built on native
+ * radio buttons, so arrow keys and screen readers work as in any radio group.
  */
 export function Segmented<T extends string>({
   label,
@@ -16,7 +16,7 @@ export function Segmented<T extends string>({
 }: {
   label: ReactNode;
   value: T;
-  options: { value: T; label: ReactNode; icon?: ReactNode }[];
+  options: { value: T; label: ReactNode; icon?: ReactNode; disabled?: boolean }[];
   onChange: (v: T) => void;
   hideLabel?: boolean;
   /** Show only each option's icon; its label stays for screen readers. */
@@ -25,23 +25,21 @@ export function Segmented<T extends string>({
   const name = useId();
   return (
     <fieldset className="min-w-0">
-      <legend className={hideLabel ? "sr-only" : "mb-1.5 text-sm font-medium"}>{label}</legend>
-      <div className="flex rounded-xl bg-surface p-1">
+      <legend className={hideLabel ? "sr-only" : "mb-2 text-tight font-bold"}>{label}</legend>
+      <div className="flex flex-wrap gap-1">
         {options.map((o) => (
-          <label
-            key={o.value}
-            className={`relative flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg ${iconOnly ? "min-w-11 px-0" : "px-3"} text-sm font-semibold text-muted transition-colors has-checked:bg-card has-checked:text-foreground has-checked:shadow-sm has-focus-visible:outline-3 has-focus-visible:outline-accent`}
-          >
+          <label key={o.value} className="choice">
             <input
               type="radio"
               name={name}
               value={o.value}
               checked={value === o.value}
+              disabled={o.disabled}
               onChange={() => onChange(o.value)}
               className="sr-only"
             />
             {o.icon}
-            {iconOnly ? <span className="sr-only">{o.label}</span> : o.label}
+            {iconOnly ? <span className="sr-only">{o.label}</span> : <span>{o.label}</span>}
           </label>
         ))}
       </div>

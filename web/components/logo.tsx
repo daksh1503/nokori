@@ -1,34 +1,15 @@
 import { useTranslations } from "next-intl";
 
-/** The Nokori wordmark: a small gauge ring and the name, with 残り in Japanese. */
+import { Onigiri } from "@/components/onigiri";
+
+/** The Nokori wordmark: the rice ball, the name in Town 16 and 残り beside it. */
 export function Logo({ className = "" }: { className?: string }) {
   const t = useTranslations("Common");
   return (
-    <span className={`inline-flex items-center gap-2 font-semibold tracking-tight ${className}`}>
-      <svg viewBox="0 0 32 32" className="size-7" aria-hidden="true">
-        <circle
-          cx="16"
-          cy="16"
-          r="12"
-          fill="none"
-          stroke="currentColor"
-          strokeOpacity="0.2"
-          strokeWidth="5"
-        />
-        <circle
-          cx="16"
-          cy="16"
-          r="12"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="5"
-          strokeLinecap="round"
-          strokeDasharray="52 76"
-          transform="rotate(-90 16 16)"
-        />
-      </svg>
-      <span className="text-lg">{t("appName")}</span>
-      <span lang="ja" className="text-sm font-medium opacity-70">
+    <span className={`inline-flex items-center gap-2 ${className}`}>
+      <Onigiri dot={2} />
+      <span className="[--u:2px] town">{t("appName")}</span>
+      <span lang="ja" className="text-read">
         {t("appNameJa")}
       </span>
     </span>

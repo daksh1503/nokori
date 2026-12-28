@@ -18,7 +18,7 @@ export function renderWithIntl(ui: ReactElement, options?: RenderOptions) {
 }
 
 /** Renders inside i18n, a data provider with a fake API client, and toasts. */
-export function renderApp(ui: ReactElement, api: Partial<ApiClient>) {
+export function renderApp(ui: ReactElement, api: Partial<ApiClient> = {}) {
   const cache = new QueryCache();
   const result = render(
     <NextIntlClientProvider locale="en" messages={messages} timeZone="Asia/Tokyo">
@@ -81,6 +81,7 @@ export function checkOf(proposedMinutes: number, extra: Partial<ShiftCheck> = {}
     busiestBefore: windowOf(26 * 60),
     busiestAfter: windowOf(used),
     overlaps: [],
+    nextSafeDate: null,
     ...extra,
   };
 }

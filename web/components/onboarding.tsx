@@ -86,7 +86,7 @@ function Step({
   return (
     <section aria-labelledby="step-title" className="animate-fade">
       <span
-        className="mb-4 flex size-12 items-center justify-center rounded-2xl bg-accent-soft text-accent"
+        className="rounded-2xl mb-4 flex size-12 items-center justify-center bg-accent-soft text-accent"
         aria-hidden="true"
       >
         {icon}
@@ -142,7 +142,7 @@ function PermitStep({ onNext }: { onNext: () => void }) {
         {options.map(({ v, title, hint, Icon }) => (
           <label
             key={v}
-            className="flex cursor-pointer items-start gap-3 rounded-2xl border-2 border-border bg-card p-4 has-checked:border-accent has-checked:bg-accent-soft has-focus-visible:outline-3 has-focus-visible:outline-accent"
+            className="rounded-2xl flex cursor-pointer items-start gap-3 border-2 border-border bg-card p-4 has-checked:border-accent has-checked:bg-accent-soft has-focus-visible:outline-3 has-focus-visible:outline-accent"
           >
             <input
               type="radio"
@@ -186,10 +186,10 @@ function JobsStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }
           {list.map((j) => (
             <li
               key={j.id}
-              className="flex items-center gap-3 rounded-2xl border border-border bg-card px-3 py-2"
+              className="rounded-2xl flex items-center gap-3 border border-border bg-card px-3 py-2"
             >
               <span
-                className="size-8 rounded-lg"
+                className="rounded-lg size-8"
                 style={{ background: j.color }}
                 aria-hidden="true"
               />
@@ -231,7 +231,7 @@ function VacationsStep({ onBack, onNext }: { onBack: () => void; onNext: () => v
       title={t("vacationsTitle")}
       body={t("vacationsBody")}
     >
-      <details className="mb-5 rounded-2xl bg-surface p-4 text-sm">
+      <details className="rounded-2xl mb-5 bg-surface p-4 text-sm">
         <summary className="min-h-6 cursor-pointer font-semibold">{t("vacationsWhy")}</summary>
         <p className="mt-2 text-muted">{t("vacationsWhyBody")}</p>
       </details>
@@ -240,7 +240,7 @@ function VacationsStep({ onBack, onNext }: { onBack: () => void; onNext: () => v
           {list.map((v) => (
             <li
               key={v.id}
-              className="flex items-center gap-3 rounded-2xl border border-border bg-card px-3 py-2"
+              className="rounded-2xl flex items-center gap-3 border border-border bg-card px-3 py-2"
             >
               <Palmtree className="size-4 text-vacation-ink" aria-hidden="true" />
               <span className="flex-1 font-semibold">{v.label || ts("vacationUnnamed")}</span>

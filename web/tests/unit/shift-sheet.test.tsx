@@ -76,7 +76,7 @@ describe("ShiftSheet", () => {
       fake,
     );
     expect(await screen.findByText("You already work then")).toBeInTheDocument();
-    expect(screen.getByText("Sat, Dec 19 17:00–22:00, Konbini")).toBeInTheDocument();
+    expect(screen.getByText("Sat 19 Dec 17:00–22:00, Konbini")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save shift" })).toBeDisabled();
   });
 

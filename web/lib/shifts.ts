@@ -3,6 +3,7 @@
 import { useCallback } from "react";
 
 import type { Shift, ShiftInput } from "./api";
+import { addDays } from "./dates";
 import { useApi, useCache } from "./query";
 
 /** Cache key for the shifts on local days from..to. */
@@ -18,6 +19,9 @@ const byStart = (a: Shift, b: Shift) => (a.date + a.start).localeCompare(b.date 
 /** What the UI shows for a shift before the server has answered. */
 function draft(input: ShiftInput, id: string, base?: Shift): Shift {
   const now = new Date().toISOString();
+  const endsNextDay = input.end <= input.start;
+  // Near enough for the order of the list until the server's answer replaces it.
+  const at = (date: string, time: string) => `${date}T${time}:00.000Z`;
   return {
     id,
     jobId: input.jobId,
@@ -25,12 +29,12 @@ function draft(input: ShiftInput, id: string, base?: Shift): Shift {
     date: input.date,
     start: input.start,
     end: input.end,
-    endsNextDay: input.end <= input.start,
+    endsNextDay,
     breakMinutes: input.breakMinutes ?? 0,
     // Shown only until the server's answer (from the rules engine) replaces it.
     workedMinutes: base?.workedMinutes ?? 0,
-    startAt: base?.startAt ?? now,
-    endAt: base?.endAt ?? now,
+    startAt: at(input.date, input.start),
+    endAt: at(endsNextDay ? addDays(input.date, 1) : input.date, input.end),
     source: base?.source ?? "manual",
     note: input.note ?? "",
     createdAt: base?.createdAt ?? now,

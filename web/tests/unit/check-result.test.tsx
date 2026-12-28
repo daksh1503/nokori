@@ -36,7 +36,7 @@ describe("CheckResult", () => {
 
   it("says how far over, recommends the max safe length and labels the legal max as risky", () => {
     renderWithIntl(<CheckResult check={checkOf(121)} jobs={jobs} />);
-    expect(screen.getByText("Over by 1m in Dec 15 – 21.")).toBeInTheDocument();
+    expect(screen.getByText("Over by 1m in 15–21 Dec.")).toBeInTheDocument();
     expect(screen.getByText("30m")).toBeInTheDocument();
     expect(screen.getByText(/Absolute legal max: 2h/)).toBeInTheDocument();
     expect(screen.getByText("Risky: no margin if the shift runs late.")).toBeInTheDocument();
@@ -55,7 +55,7 @@ describe("CheckResult", () => {
     expect(verdictOf(check)).toBe("overlap");
     renderWithIntl(<CheckResult check={check} jobs={jobs} />);
     expect(screen.getByText("You already work then")).toBeInTheDocument();
-    expect(screen.getByText("Sat, Dec 19 17:00–22:00, Konbini")).toBeInTheDocument();
+    expect(screen.getByText("Sat 19 Dec 17:00–22:00, Konbini")).toBeInTheDocument();
     expect(screen.queryByText("Max safe length on this day")).not.toBeInTheDocument();
   });
 

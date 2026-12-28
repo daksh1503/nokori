@@ -33,7 +33,11 @@
   "Duration": {
     "hm": "{h}h {m}m",
     "h": "{h}h",
-    "m": "{m}m"
+    "m": "{m}m",
+    "dayOrMore": "24h+",
+    "hmJa": "{h}時間{m}分",
+    "hJa": "{h}時間",
+    "mJa": "{m}分"
   },
   "Errors": {
     "network": "Can't reach Nokori. Check your connection.",
@@ -45,8 +49,8 @@
     "generic": "Something went wrong."
   },
   "Status": {
-    "ok": "On track",
-    "caution": "Close to the limit",
+    "ok": "Under the limit",
+    "caution": "No time left",
     "over": "Over the limit"
   },
   "Rules": {
@@ -55,6 +59,31 @@
     "standard_class_day_cap": "{cap} limit for class days in any 7 days",
     "standard_total_cap": "{cap} total limit for any 7 days",
     "vacation_daily_cap": "{cap} limit per vacation day"
+  },
+  "Facts": {
+    "leftToday": "{time} left today",
+    "leftTodayJa": "今日はあと{time}",
+    "leftTodayAllJa": "今日は残り24時間以上",
+    "noTimeToday": "No time left today",
+    "noTimeTodayJa": "今日はもうシフトに入れません",
+    "over": "{time} over the limit",
+    "overJa": "{time}オーバー",
+    "overDay": "{time} over the {cap} limit for a vacation day",
+    "noPermit": "No work permit yet",
+    "noPermitJa": "許可がまだありません",
+    "used": "{used} of {cap} used, {range}.",
+    "usedClassDays": "{used} of {cap} used on class days, {range}.",
+    "usedDay": "{used} of {cap} used on {date}, the limit for one vacation day.",
+    "bufferKept": "Your safety buffer of {time} stays free.",
+    "bufferPart": "The last {time} is inside your safety buffer.",
+    "bufferGone": "Your safety buffer is used up.",
+    "again": "Work again from {date}: up to {time}.",
+    "noAgain": "No free day in the days ahead that Nokori checked.",
+    "noTimeRange": "No time left to add: {range}",
+    "legal": "The law allows {time} more today. Risky: that uses your whole safety buffer, and one late finish puts you over the limit.",
+    "legalNone": "The law allows nothing more today.",
+    "anySeven": "Any 7 days in a row count.",
+    "share": "Days share this time, so do not add them up."
   },
   "Nav": {
     "label": "Main",
@@ -368,6 +397,20 @@
     "modeSafeShort": "28h for any 7 days that touch a class day.",
     "modeStandardShort": "Up to 40h in weeks with vacation days."
   },
+  "Sheet": {
+    "leaveTitle": "Close without saving?",
+    "leaveBody": "What you typed here is not saved.",
+    "stay": "Keep writing",
+    "leave": "Close"
+  },
+  "When": {
+    "previousWeek": "Week before",
+    "nextWeek": "Week after",
+    "today": "Today",
+    "earlier": "{label}: 30 minutes earlier",
+    "later": "{label}: 30 minutes later",
+    "timeError": "Write a time like 17:00."
+  },
   "Scene": {
     "pause": "Pause background animation",
     "play": "Play background animation"
@@ -377,5 +420,8 @@
     "system": "Match device",
     "light": "Light",
     "dark": "Dark"
+  },
+  "Board": {
+    "title": "Shifts"
   }
 }

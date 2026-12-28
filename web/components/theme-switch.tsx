@@ -1,9 +1,9 @@
 "use client";
 
-import { Monitor, Moon, Sun } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useSyncExternalStore } from "react";
 
+import { PixelIcon } from "@/components/pixel-icon";
 import { Segmented } from "@/components/ui/segmented";
 import { readThemeChoice, saveThemeChoice, subscribeTheme, type ThemeChoice } from "@/lib/theme";
 
@@ -15,8 +15,8 @@ export function useThemeChoice(): [ThemeChoice, (choice: ThemeChoice) => void] {
 }
 
 /**
- * Match device / Light / Dark (SPEC §9.1). `compact` shows icons only, for
- * the sidebar; Settings shows the words and, with `labelled`, the "Theme" label.
+ * Match device / Light / Dark (SPEC §12). `compact` shows icons only; with
+ * `labelled` the word "Theme" stands above it.
  */
 export function ThemeSwitch({
   compact = false,
@@ -27,7 +27,6 @@ export function ThemeSwitch({
 }) {
   const t = useTranslations("Theme");
   const [choice, setChoice] = useThemeChoice();
-  const icon = "size-4 shrink-0";
   return (
     <Segmented<ThemeChoice>
       label={t("label")}
@@ -36,13 +35,9 @@ export function ThemeSwitch({
       value={choice}
       onChange={setChoice}
       options={[
-        {
-          value: "system",
-          label: t("system"),
-          icon: <Monitor className={icon} aria-hidden="true" />,
-        },
-        { value: "light", label: t("light"), icon: <Sun className={icon} aria-hidden="true" /> },
-        { value: "dark", label: t("dark"), icon: <Moon className={icon} aria-hidden="true" /> },
+        { value: "system", label: t("system"), icon: <PixelIcon name="device" /> },
+        { value: "light", label: t("light"), icon: <PixelIcon name="sun" /> },
+        { value: "dark", label: t("dark"), icon: <PixelIcon name="moon" /> },
       ]}
     />
   );

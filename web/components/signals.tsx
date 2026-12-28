@@ -158,7 +158,7 @@ export function SignalBox({ stations, animate }: { stations: OutlookDay[]; anima
                   query: { date: m.date ?? d.windowStart, fix: d.date },
                 }}
                 aria-label={`${range}: ${t("dayUsed", { used: f.duration(m.usedMinutes), cap: f.duration(m.capMinutes) })}. ${note}`}
-                className="group flex flex-col items-center rounded-2xl px-1 pt-2 pb-2.5 transition-[background-color,transform] duration-150 ease-out hover:bg-white/[0.04] active:scale-[0.97]"
+                className="group rounded-2xl flex flex-col items-center px-1 pt-2 pb-2.5 transition-[background-color,transform] duration-150 ease-out hover:bg-white/[0.04] active:scale-[0.97]"
               >
                 <span
                   aria-hidden="true"

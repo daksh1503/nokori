@@ -1,23 +1,34 @@
 import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 
-const control =
-  "min-h-11 w-full rounded-xl border border-border bg-card px-3 text-base text-foreground placeholder:text-muted/70 focus:border-accent focus:outline-none focus-visible:outline-3 focus-visible:outline-accent aria-[invalid=true]:border-over";
+import { PixelIcon } from "@/components/pixel-icon";
 
 type Common = { label: ReactNode; hint?: ReactNode; error?: ReactNode };
 
-function Wrap({ id, label, hint, error, children }: Common & { id: string; children: ReactNode }) {
+/** Label above, hint or error below. */
+export function FieldWrap({
+  id,
+  label,
+  hint,
+  error,
+  children,
+}: Common & { id: string; children: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-medium">
+    <div className="flex min-w-0 flex-col gap-2">
+      <label htmlFor={id} className="text-tight font-bold">
         {label}
       </label>
       {children}
       {error ? (
-        <p id={`${id}-error`} className="text-sm text-over" role="alert">
-          {error}
+        <p
+          id={`${id}-error`}
+          className="flex gap-1.5 text-tight font-bold text-status-over"
+          role="alert"
+        >
+          <PixelIcon name="alert" />
+          <span>{error}</span>
         </p>
       ) : hint ? (
-        <p id={`${id}-hint`} className="text-sm text-muted">
+        <p id={`${id}-hint`} className="text-tight text-soft">
           {hint}
         </p>
       ) : null}
@@ -25,7 +36,7 @@ function Wrap({ id, label, hint, error, children }: Common & { id: string; child
   );
 }
 
-function describedBy(id: string, hint: ReactNode, error: ReactNode) {
+export function describedBy(id: string, hint: ReactNode, error: ReactNode) {
   return error ? `${id}-error` : hint ? `${id}-hint` : undefined;
 }
 
@@ -34,20 +45,29 @@ export function TextField({
   hint,
   error,
   id: idProp,
+  className = "",
   ...rest
 }: Common & InputHTMLAttributes<HTMLInputElement>) {
   const auto = useId();
   const id = idProp ?? auto;
   return (
-    <Wrap id={id} label={label} hint={hint} error={error}>
-      <input
-        id={id}
-        className={control}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy(id, hint, error)}
-        {...rest}
-      />
-    </Wrap>
+    <FieldWrap id={id} label={label} hint={hint} error={error}>
+      <span className="relative block">
+        <input
+          id={id}
+          className={`field ${className}`}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy(id, hint, error)}
+          {...rest}
+        />
+        {rest.type === "date" ? (
+          <PixelIcon
+            name="board"
+            className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2"
+          />
+        ) : null}
+      </span>
+    </FieldWrap>
   );
 }
 
@@ -56,26 +76,29 @@ export function SelectField({
   hint,
   error,
   id: idProp,
+  className = "",
   children,
   ...rest
 }: Common & SelectHTMLAttributes<HTMLSelectElement>) {
   const auto = useId();
   const id = idProp ?? auto;
   return (
-    <Wrap id={id} label={label} hint={hint} error={error}>
-      <select
-        id={id}
-        className={`${control} appearance-none bg-[length:20px] bg-[right_10px_center] bg-no-repeat pr-9`}
-        style={{
-          backgroundImage:
-            "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23889' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")",
-        }}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy(id, hint, error)}
-        {...rest}
-      >
-        {children}
-      </select>
-    </Wrap>
+    <FieldWrap id={id} label={label} hint={hint} error={error}>
+      <span className="relative block">
+        <select
+          id={id}
+          className={`field appearance-none !pr-10 ${className}`}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy(id, hint, error)}
+          {...rest}
+        >
+          {children}
+        </select>
+        <PixelIcon
+          name="down"
+          className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2"
+        />
+      </span>
+    </FieldWrap>
   );
 }

@@ -3,6 +3,8 @@
 import { useEffect, type ReactNode } from "react";
 
 import { ToastProvider } from "@/components/ui/toast";
+import { TownProvider } from "@/components/town/town";
+import { ANNOUNCER_ID } from "@/lib/announce";
 import { DataProvider } from "@/lib/query";
 import { applyTheme, readThemeChoice, subscribeTheme } from "@/lib/theme";
 
@@ -16,7 +18,10 @@ export function Providers({ children }: { children: ReactNode }) {
   }, []);
   return (
     <DataProvider>
-      <ToastProvider>{children}</ToastProvider>
+      <ToastProvider>
+        <TownProvider>{children}</TownProvider>
+      </ToastProvider>
+      <div id={ANNOUNCER_ID} role="status" className="sr-only" />
     </DataProvider>
   );
 }

@@ -65,12 +65,12 @@ export function Dashboard() {
         {dateLine}
         <h1 className="sr-only">{t("title")}</h1>
         <Loading>
-          <Skeleton className="mb-3 h-10 w-3/4 rounded-xl" />
-          <Skeleton className="mb-8 h-5 w-1/2 rounded-lg" />
-          <Skeleton className="mb-8 h-[460px] rounded-3xl" />
+          <Skeleton className="rounded-xl mb-3 h-10 w-3/4" />
+          <Skeleton className="rounded-lg mb-8 h-5 w-1/2" />
+          <Skeleton className="rounded-3xl mb-8 h-[460px]" />
           <div className="grid gap-8 lg:grid-cols-2">
-            <Skeleton className="h-[380px] rounded-3xl" />
-            <Skeleton className="h-[380px] rounded-2xl" />
+            <Skeleton className="rounded-3xl h-[380px]" />
+            <Skeleton className="rounded-2xl h-[380px]" />
           </div>
         </Loading>
       </>
@@ -90,7 +90,7 @@ export function Dashboard() {
         {user.permitStatus === "none" ? (
           <p
             role="alert"
-            className="flex gap-3 rounded-2xl border border-caution/30 bg-caution-soft p-4 text-sm"
+            className="rounded-2xl flex gap-3 border border-caution/30 bg-caution-soft p-4 text-sm"
           >
             <AlertTriangle className="size-5 shrink-0 text-caution" aria-hidden="true" />
             {t("noPermit")}
@@ -211,7 +211,7 @@ function Board({
   return (
     <section
       aria-labelledby="board-title"
-      className="@container relative isolate overflow-hidden rounded-3xl bg-board p-6 text-board-ink sm:p-8"
+      className="rounded-3xl @container relative isolate overflow-hidden bg-board p-6 text-board-ink sm:p-8"
     >
       {/* The line colour: the worst signal on the board. */}
       <span
@@ -261,7 +261,7 @@ function Board({
                 fix: firstOver.date,
               },
             }}
-            className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-board-ink px-5 font-bold text-board transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] sm:w-auto"
+            className="rounded-2xl mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 bg-board-ink px-5 font-bold text-board transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] sm:w-auto"
           >
             {t("fixButton", { range: f.range(firstOver.windowStart, firstOver.date) })}
             <ArrowRight className="size-4" aria-hidden="true" />
@@ -380,7 +380,7 @@ function ThisWeek({
         </h2>
         <Link
           href="/calendar"
-          className="-mr-2 inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-semibold text-accent-strong hover:underline"
+          className="rounded-lg -mr-2 inline-flex min-h-11 items-center px-2 text-sm font-semibold text-accent-strong hover:underline"
         >
           {t("openCalendar")}
         </Link>
@@ -398,7 +398,7 @@ function ThisWeek({
                   time: f.duration(d.minutes),
                   status: ts(d.status),
                 })}
-                className="-mx-2 flex min-h-14 items-center gap-3 rounded-xl px-2 py-2 hover:bg-surface"
+                className="rounded-xl -mx-2 flex min-h-14 items-center gap-3 px-2 py-2 hover:bg-surface"
               >
                 <span className="w-10 shrink-0 text-center leading-tight">
                   <span

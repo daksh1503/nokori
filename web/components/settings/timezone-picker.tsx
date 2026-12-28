@@ -86,7 +86,7 @@ function ZoneList({ value, onSelect }: { value: string; onSelect: (z: string) =>
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t("timezoneSearch")}
-          className="min-h-11 w-full rounded-xl border border-border bg-card pr-3 pl-9 text-base focus:border-accent focus:outline-none"
+          className="rounded-xl min-h-11 w-full border border-border bg-card pr-3 pl-9 text-base focus:border-accent focus:outline-none"
         />
       </label>
       {shown.length === 0 ? (

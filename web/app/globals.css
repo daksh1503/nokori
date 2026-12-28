@@ -1,291 +1,611 @@
 @import "tailwindcss";
+@import "./pixel-frames.css";
+@import "./legacy.css"; /* old token names; goes away with the last old screen */
 
-/* `dark:` follows the theme on <html>, not only the device (SPEC §9.1). */
+/* `dark:` follows the theme on <html>, not only the device (SPEC §12). */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /*
- * Figtree (SIL Open Font License, public/fonts/Figtree-OFL.txt), self-hosted
- * so it works under the CSP's font-src 'self'. Japanese falls back to the
- * system's Japanese font.
+ * Nokori's styles. The guide is docs/DESIGN.md: colours are roles, corners are
+ * square, everything drawn sits on a grid of dots of size --u.
+ *
+ * Faces, all SIL Open Font License, self-hosted for the CSP (licences are
+ * beside them in public/fonts; scripts/fonts/README.md says how to remake them).
  */
 @font-face {
-  font-family: "Figtree";
-  font-weight: 300 900;
-  font-style: normal;
+  font-family: "Town 16";
+  font-display: block;
+  src: url("/fonts/town16.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Town 8";
+  font-display: block;
+  src: url("/fonts/town8.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Familjen Grotesk";
+  font-weight: 400 700;
   font-display: swap;
-  src: url("/fonts/figtree-latin.woff2") format("woff2");
+  src: url("/fonts/familjen-latin.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC,
+    U+2122, U+2212;
+}
+@font-face {
+  font-family: "Familjen Grotesk";
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/familjen-latin-ext.woff2") format("woff2");
+  unicode-range:
+    U+0100-0101, U+0104-010F, U+0112-0127, U+012A-0130, U+0132-0151, U+0154-0167, U+016A-019F,
+    U+01A2-01AE, U+01B1-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF;
+}
+@font-face {
+  font-family: "Familjen Grotesk";
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/familjen-vietnamese.woff2") format("woff2");
+  unicode-range:
+    U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301,
+    U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+@font-face {
+  font-family: "Zen Kaku Gothic New";
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/zen-kaku.woff2") format("woff2");
+  unicode-range: U+3000-30FF, U+4E00-9FFF, U+FF00-FFEF;
 }
 
-/*
- * Design tokens (SPEC §12 design direction): calm and trustworthy. Ink on
- * paper with neutral greys; colour only where it means something: teal for
- * the main action, amber for the safety buffer, red for over the limit.
- * Every text/background pair used in the UI meets WCAG AA (4.5:1 for text,
- * 3:1 for large text and graphics).
- */
+/* ---------- roles: day ---------- */
 :root {
   color-scheme: light;
-  --background: #fbfbfa;
-  --card: #ffffff;
-  --surface: #f1f3f3;
-  --border: #e3e6e6;
-  --rule: #eef0f0;
-  --foreground: #101214;
-  --muted: #5c646b;
-  --accent: #0b7d70;
-  --accent-strong: #08665b;
-  --accent-foreground: #ffffff;
-  --accent-soft: #e3f3f0;
-  --bar: #8a9399;
-  --highlight: #fbe9bd;
-  --caution-mark: #c08608;
-  --caution: #8a5300;
-  --caution-soft: #fdf3dc;
-  --over: #d23a2e;
-  --over-soft: #fdeceb;
-  --vacation: #e6ecf7;
-  --vacation-ink: #33507f;
-  --brand: #101214;
-  --brand-ink: #fbfbfa;
-  --sky-night: #d9e0ee;
-  --sky-dawn: #f9dccb;
-  --sky-day: #fdf9f1;
-  --sky-dusk: #f5cfc0;
-  --sky-edge: rgb(16 18 20 / 0.06);
-  --job-a: #0f8a7e;
-  --job-b: #e0582f;
-  --job-c: #4a5fe0;
-  --board-fill: #3cc8b4;
-  --over-foreground: #ffffff;
-  --board: #101214;
-  --board-ink: #ffffff;
-  --board-muted: #a3abb1;
-  --board-chip: #23272b;
-  --board-over: #ff6b5e;
-  --board-caution: #f6c45a;
-  --shadow: 0 1px 2px rgb(21 25 28 / 0.04), 0 12px 32px -12px rgb(21 25 28 / 0.12);
+  /* one dot; scenes set their own */
+  --u: 3px;
+
+  --sky: #8cc6e4;
+  --paper: #fffaf0;
+  --ink: #2a2036;
+  --soft: #5b4a5e;
+  --line: #2a2036;
+  --rim: #fffaf0;
+
+  /* room inside a box, in whole dots */
+  --inset: calc(var(--u) * 3);
+
+  --key: #f4d9a0;
+  --key-ink: #2a2036;
+  --action: #2f4a8f;
+  --action-ink: #ffffff;
+  --link: #2f4a8f;
+  --picked: #f2b63c;
+  --picked-ink: #2a2036;
+  --fix-ink: #ffffff;
+  --off-ink: #5b4a5e;
+
+  --status-ok: #23614a;
+  --status-caution: #96330c;
+  --status-over: #a32838;
+
+  /* the ring round what the keyboard is on */
+  --ring: #ffd04a;
+  --ring-line: #2a2036;
+
+  /* one set of timings: pressing, small changes, things that move, scenes */
+  --t-press: 80ms;
+  --t-quick: 160ms;
+  --t-move: 260ms;
+  --t-scene: 600ms;
 }
 
-/*
- * Dark theme. data-theme is set before the first paint from the device
- * setting or the choice in Settings (lib/theme.ts, THEME_BOOT_SCRIPT).
- */
+@media (min-width: 1000px) {
+  :root {
+    --inset: calc(var(--u) * 5);
+  }
+}
+
+/* ---------- roles: night ---------- */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --background: #0d0f11;
-  --card: #16191c;
-  --surface: #1e2226;
-  --border: #282d31;
-  --rule: #202428;
-  --foreground: #eef1f2;
-  --muted: #9ba5ab;
-  --accent: #2bb3a0;
-  --accent-strong: #6fd6c6;
-  --accent-foreground: #04201b;
-  --accent-soft: #13302b;
-  --bar: #5f6a71;
-  --highlight: #3d321c;
-  --caution-mark: #f0b43c;
-  --caution: #f0c064;
-  --caution-soft: #2c2416;
-  --over: #ff6f63;
-  --over-soft: #3a1b19;
-  --vacation: #1a2333;
-  --vacation-ink: #b3c5e8;
-  --brand: #eef1f2;
-  --brand-ink: #0d0f11;
-  --sky-night: #182032;
-  --sky-dawn: #3a2b2c;
-  --sky-day: #232a31;
-  --sky-dusk: #372a30;
-  --sky-edge: rgb(255 255 255 / 0.05);
-  --job-a: #35c2ad;
-  --job-b: #ff7a4d;
-  --job-c: #7d8fff;
-  --board-fill: #35c2ad;
-  --over-foreground: #1c0604;
-  --board: #1b1f23;
-  --board-ink: #ffffff;
-  --board-muted: #a3abb1;
-  --board-chip: #2b3035;
-  --board-over: #ff6b5e;
-  --board-caution: #f6c45a;
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 16px 40px -16px rgb(0 0 0 / 0.5);
+  --sky: #141736;
+  --paper: #26313c;
+  --ink: #fff1d2;
+  --soft: #d3c6b4;
+  --line: #0c0e24;
+  --rim: #141736;
+
+  --key: #cf9f6a;
+  --action: #3f62b4;
+  --link: #a9c1ff;
+
+  --status-ok: #b7e08c;
+  --status-caution: #ffb886;
+  --status-over: #ffab98;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-card: var(--card);
-  --color-foreground: var(--foreground);
-  --color-muted: var(--muted);
-  --color-surface: var(--surface);
-  --color-border: var(--border);
-  --color-accent: var(--accent);
-  --color-accent-strong: var(--accent-strong);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent-soft: var(--accent-soft);
-  --color-caution: var(--caution);
-  --color-caution-mark: var(--caution-mark);
-  --color-highlight: var(--highlight);
-  --color-bar: var(--bar);
-  --color-rule: var(--rule);
-  --color-caution-soft: var(--caution-soft);
-  --color-over: var(--over);
-  --color-over-soft: var(--over-soft);
-  --color-over-foreground: var(--over-foreground);
-  --color-board: var(--board);
-  --color-board-ink: var(--board-ink);
-  --color-board-muted: var(--board-muted);
-  --color-board-chip: var(--board-chip);
-  --color-board-over: var(--board-over);
-  --color-board-caution: var(--board-caution);
-  --color-board-fill: var(--board-fill);
-  --color-vacation: var(--vacation);
-  --color-vacation-ink: var(--vacation-ink);
-  --color-brand: var(--brand);
-  --color-brand-ink: var(--brand-ink);
-  --shadow-card: var(--shadow);
+  --color-background: var(--sky);
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-key-ink: var(--key-ink);
+  --color-action: var(--action);
+  --color-action-ink: var(--action-ink);
+  --color-link: var(--link);
+  --color-picked: var(--picked);
+  --color-picked-ink: var(--picked-ink);
+  --color-fix-ink: var(--fix-ink);
+  --color-status-ok: var(--status-ok);
+  --color-status-caution: var(--status-caution);
+  --color-status-over: var(--status-over);
+
+  --radius-*: initial;
+  --shadow-*: initial;
+
   --font-sans:
-    "Figtree", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Hiragino Sans",
+    "Familjen Grotesk", "Zen Kaku Gothic New", ui-sans-serif, system-ui, "Hiragino Sans",
     "Noto Sans JP", sans-serif;
+  --font-ja: "Zen Kaku Gothic New", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  --font-town: "Town 16", "Familjen Grotesk", sans-serif;
+  --font-town-sm: "Town 8", "Familjen Grotesk", sans-serif;
+
+  /* reading sizes: map labels, tight boxes, text, leading lines */
+  --text-label: 0.8125rem;
+  --text-label--line-height: 1.25;
+  --text-tight: 0.9375rem;
+  --text-tight--line-height: 1.3;
+  --text-read: 1rem;
+  --text-read--line-height: 1.4;
+  --text-lead: 1.125rem;
+  --text-lead--line-height: 1.3;
 }
 
-body {
-  font-family: var(--font-sans);
-  -webkit-tap-highlight-color: transparent;
+/* ---------- ground ---------- */
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    font-weight: 500;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+    box-shadow:
+      0 0 0 2px var(--ring-line),
+      0 0 0 7px var(--ring-line);
+  }
+  /* Headings that take focus after a change of screen: the screen changed, not a control. */
+  [tabindex="-1"]:focus-visible {
+    outline: none;
+    box-shadow: none;
+  }
+
+  ::selection {
+    background: var(--picked);
+    color: var(--picked-ink);
+  }
+
+  :lang(ja) {
+    font-family: var(--font-ja);
+    font-weight: 700;
+  }
+
+  canvas,
+  .dots {
+    image-rendering: pixelated;
+  }
 }
 
-:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
+/* ---------- lettering on the grid ---------- */
+@utility town {
+  font: 400 calc(var(--u) * 16) / calc(var(--u) * 17) var(--font-town);
+}
+/* Twice as big, for wide screens. */
+@utility town-2x {
+  font: 400 calc(var(--u) * 32) / calc(var(--u) * 33) var(--font-town);
+}
+@utility town-sm {
+  font: 400 calc(var(--u) * 10) / calc(var(--u) * 11) var(--font-town-sm);
+}
+/* The reading face at the size of a town face, for words the pixel letters
+   cannot write (TownText picks it for the whole text). */
+@utility town-read {
+  font: 700 calc(var(--u) * 11) / calc(var(--u) * 14) var(--font-sans);
+}
+@utility town-2x-read {
+  font: 700 calc(var(--u) * 22) / calc(var(--u) * 26) var(--font-sans);
+}
+@utility town-sm-read {
+  font: 700 max(15px, calc(var(--u) * 6)) / 1.2 var(--font-sans);
+}
+/* A rim of one dot, for town lettering that stands on the sky or on a drawing.
+   Reading text stands on a Plate instead. */
+@utility rim {
+  --r: min(var(--u), 3px);
+  text-shadow:
+    var(--r) 0 var(--rim),
+    calc(var(--r) * -1) 0 var(--rim),
+    0 var(--r) var(--rim),
+    0 calc(var(--r) * -1) var(--rim),
+    var(--r) var(--r) var(--rim),
+    calc(var(--r) * -1) var(--r) var(--rim),
+    var(--r) calc(var(--r) * -1) var(--rim),
+    calc(var(--r) * -1) calc(var(--r) * -1) var(--rim);
 }
 
-/* Native date/time pickers follow the theme. */
-input[type="date"],
-input[type="time"] {
-  color-scheme: inherit;
+/* ---------- frames ---------- */
+@layer components {
+  /* the text box */
+  .panel {
+    border: calc(var(--u) * 4) solid transparent;
+    border-image: var(--f-panel) 24 fill / calc(var(--u) * 4);
+    image-rendering: pixelated;
+    color: var(--ink);
+    padding: var(--inset);
+  }
+
+  /* paper to read from: flat, pinned at the top */
+  .slip {
+    position: relative;
+    border: calc(var(--u) * 2) solid transparent;
+    border-image: var(--f-slip) 12 fill / calc(var(--u) * 2);
+    image-rendering: pixelated;
+    color: var(--ink);
+    padding: 6px 8px;
+  }
+  .slip::before {
+    position: absolute;
+    top: calc(var(--u) * -3);
+    left: calc(50% - var(--u) * 1.5);
+    width: calc(var(--u) * 3);
+    height: calc(var(--u) * 3);
+    background: var(--picked);
+    box-shadow: inset 0 0 0 var(--u) var(--line);
+    content: "";
+  }
+
+  /* the same paper as a key: a choice, a row, a shift to open */
+  .slip-key {
+    display: flex;
+    width: 100%;
+    min-height: 56px;
+    align-items: center;
+    gap: 8px;
+    border: calc(var(--u) * 3) solid transparent;
+    border-image: var(--f-slip-key) 18 fill / calc(var(--u) * 3);
+    image-rendering: pixelated;
+    padding: 1px 6px 5px;
+    color: var(--ink);
+    text-align: start;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .slip-key:active:not(:disabled) {
+    border-image-source: var(--f-slip-key-down);
+    transform: translateY(var(--u));
+  }
+  .slip-key:is([aria-pressed="true"], [aria-current="true"], [aria-expanded="true"]) {
+    border-image-source: var(--f-picked-down);
+    color: var(--picked-ink);
+    transform: translateY(var(--u));
+  }
+  .slip-key:disabled {
+    border-image-source: var(--f-off);
+    color: var(--off-ink);
+    cursor: not-allowed;
+  }
+
+  /* reading text on the sky or in front of a drawing */
+  .plate {
+    border: calc(var(--u) * 2) solid transparent;
+    border-image: var(--f-slip) 12 fill / calc(var(--u) * 2);
+    image-rendering: pixelated;
+    padding: 2px 6px;
+    color: var(--ink);
+  }
+
+  .sign {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: calc(var(--u) * 2) solid transparent;
+    border-image: var(--f-sign) 12 fill / calc(var(--u) * 2);
+    image-rendering: pixelated;
+    color: var(--key-ink);
+    padding: 0 5px;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+  .sign-blue {
+    border-image-source: var(--f-plate);
+    color: var(--action-ink);
+  }
+  .sign-snow {
+    border-image: var(--f-snow) 24 12 12 fill / calc(var(--u) * 4) calc(var(--u) * 2)
+      calc(var(--u) * 2);
+    padding-top: calc(var(--u) * 1);
+  }
+  .sign-tag {
+    border-image-source: var(--f-tag);
+  }
+  .sign-picked {
+    border-image-source: var(--f-picked);
+  }
+
+  /* keys: every button */
+  .btn {
+    --face: var(--f-key);
+    --held: var(--f-key-down);
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 48px;
+    min-width: 48px;
+    padding: 1px 8px 5px;
+    border: calc(var(--u) * 3) solid transparent;
+    border-image: var(--face) 18 fill / calc(var(--u) * 3);
+    image-rendering: pixelated;
+    color: var(--key-ink);
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+  }
+  .btn-lg {
+    min-height: 56px;
+    padding-inline: 14px;
+    font-size: var(--text-lead);
+  }
+  .btn-primary {
+    --face: var(--f-action);
+    --held: var(--f-action-down);
+    color: var(--action-ink);
+  }
+  .btn-danger {
+    --face: var(--f-fix);
+    --held: var(--f-fix-down);
+    color: var(--fix-ink);
+  }
+  .btn-ghost {
+    --face: none;
+    --held: none;
+    border-image-source: none;
+    border-width: 0;
+    padding: 8px 6px;
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .btn:hover:not(:active, :disabled, [aria-disabled="true"]) {
+      filter: brightness(1.07);
+    }
+    .btn-ghost:hover:not(:active, :disabled, [aria-disabled="true"]) {
+      filter: none;
+      text-decoration-thickness: 4px;
+    }
+  }
+  .btn:active:not(:disabled, [aria-disabled="true"], .btn-ghost),
+  .btn[aria-pressed="true"] {
+    border-image-source: var(--held);
+    transform: translateY(var(--u));
+  }
+  .btn[aria-pressed="true"] {
+    --held: var(--f-picked-down);
+    color: var(--picked-ink);
+  }
+  .btn:disabled:not(.btn-ghost) {
+    border-image-source: var(--f-off);
+    color: var(--off-ink);
+    cursor: not-allowed;
+  }
+  .btn-ghost:disabled {
+    color: var(--soft);
+    text-decoration-style: dotted;
+    cursor: not-allowed;
+  }
+  /* busy: held down, three dots stepping */
+  .btn[aria-busy="true"] {
+    border-image-source: var(--held);
+    transform: translateY(var(--u));
+    cursor: progress;
+  }
+  .steps3 {
+    display: inline-flex;
+    gap: 4px;
+  }
+  .steps3 > i {
+    width: 4px;
+    height: 4px;
+    background: currentColor;
+    animation: step-dot 900ms steps(1) infinite;
+  }
+  .steps3 > i:nth-child(2) {
+    animation-delay: 300ms;
+  }
+  .steps3 > i:nth-child(3) {
+    animation-delay: 600ms;
+  }
+
+  /* fields to write in */
+  .field {
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    border: calc(var(--u) * 2) solid transparent;
+    border-image: var(--f-field) 12 fill / calc(var(--u) * 2);
+    image-rendering: pixelated;
+    background: none;
+    color: var(--ink);
+    padding: 2px 6px;
+    font-size: 1rem; /* below 16px iPhones zoom in */
+    line-height: 1.4;
+  }
+  .field::placeholder {
+    color: var(--soft);
+    opacity: 1;
+  }
+  .field[aria-invalid="true"] {
+    border-image-source: var(--f-field-bad);
+  }
+  .field:disabled {
+    border-image-source: var(--f-off);
+    color: var(--off-ink);
+    opacity: 1;
+    cursor: not-allowed;
+  }
+
+  /* the browser's own calendar opens from anywhere in the field; we draw the icon */
+  .field[type="date"] {
+    position: relative;
+    padding-right: 34px;
+  }
+  .field[type="date"]::-webkit-calendar-picker-indicator {
+    position: absolute;
+    inset: 0;
+    width: auto;
+    height: auto;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  /* keys side by side: one is picked and stays down */
+  .choice {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 48px;
+    min-width: 48px;
+    padding: 1px 6px 5px;
+    border: calc(var(--u) * 3) solid transparent;
+    border-image: var(--f-key) 18 fill / calc(var(--u) * 3);
+    image-rendering: pixelated;
+    color: var(--key-ink);
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
+    cursor: pointer;
+  }
+  .choice:has(:checked) {
+    border-image-source: var(--f-picked-down);
+    color: var(--picked-ink);
+    transform: translateY(var(--u));
+  }
+  .choice:has(:disabled) {
+    border-image-source: var(--f-off);
+    color: var(--off-ink);
+    cursor: not-allowed;
+  }
+  .choice:has(:focus-visible) {
+    z-index: 1;
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+    box-shadow:
+      0 0 0 2px var(--ring-line),
+      0 0 0 7px var(--ring-line);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .slip-key:hover:not(:active, :disabled) {
+      filter: brightness(1.05);
+    }
+    .choice:hover:not(:has(:checked, :disabled)) {
+      filter: brightness(1.07);
+    }
+  }
+
+  /* a small square in a job's own colour, always beside the job's name */
+  .job-dot {
+    display: inline-block;
+    flex: none;
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--ink);
+  }
+
+  /* messages stand at the bottom, and at the top while a sheet is open */
+  .toasts {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 60;
+  }
+  body:has([data-sheet]) .toasts {
+    inset: 0 0 auto;
+  }
+
+  /* the town dims behind a sheet: every other dot is dark */
+  .dimmed {
+    background:
+      conic-gradient(var(--shade) 25%, transparent 0 50%, var(--shade) 0 75%, transparent 0) 0 0 /
+        calc(var(--u) * 2) calc(var(--u) * 2),
+      rgb(20 16 34 / 0.5);
+    --shade: rgb(20 16 34 / 0.5);
+  }
 }
 
-@keyframes sheet-up {
+/* ---------- movement: in steps, like the machines of the time ---------- */
+@keyframes rise {
   from {
-    transform: translateY(16px);
+    transform: translateY(100%);
+  }
+}
+@keyframes appear {
+  from {
     opacity: 0;
   }
-  to {
+}
+@keyframes step-dot {
+  0%,
+  33% {
+    transform: translateY(-4px);
+  }
+  34%,
+  100% {
     transform: none;
-    opacity: 1;
   }
 }
-
-@keyframes fade-in {
-  from {
-    opacity: 0;
+@keyframes hop {
+  0%,
+  100% {
+    transform: none;
   }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes shimmer {
-  from {
-    background-position: -200px 0;
-  }
-  to {
-    background-position: 200px 0;
+  50% {
+    transform: translateY(calc(var(--u) * -2));
   }
 }
-
-.animate-sheet {
-  animation: sheet-up 200ms ease-out;
+@utility animate-rise {
+  animation: rise var(--t-move) steps(7);
+}
+@utility animate-appear {
+  animation: appear var(--t-quick) steps(3);
+}
+@utility animate-hop {
+  animation: hop 900ms steps(2) infinite;
 }
 
-.animate-fade {
-  animation: fade-in 150ms ease-out;
+/* "Movement: off" in the app, and the device's own setting, show the finished picture. */
+[data-motion="off"] *,
+[data-motion="off"] *::before,
+[data-motion="off"] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
 }
-
-.skeleton {
-  background: linear-gradient(90deg, var(--surface) 0, var(--border) 50%, var(--surface) 100%);
-  background-size: 400px 100%;
-  animation: shimmer 1.2s linear infinite;
-}
-
-::selection {
-  background: color-mix(in srgb, var(--accent) 28%, transparent);
-  color: var(--foreground);
-}
-
-/* A highlighter stroke: the soft yellow wash used for "inside the buffer". */
-.highlighter {
-  background: linear-gradient(
-    to bottom,
-    transparent 12%,
-    color-mix(in srgb, var(--highlight) 85%, transparent) 12% 88%,
-    transparent 88%
-  );
-  padding-inline: 0.15em;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-}
-
-/* Crossover / vacation hatching for calendar days. */
-.hatch {
-  background-image: repeating-linear-gradient(
-    135deg,
-    transparent 0 6px,
-    color-mix(in srgb, var(--vacation-ink) 12%, transparent) 6px 8px
-  );
-}
-
-/* Home's one-time entrance (components/signals.tsx, flap.tsx, week-dial.tsx). */
-/* A gentle fade, not a flicker: flashing light is uncomfortable to look at. */
-@keyframes lamp-on {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes train-in {
-  from {
-    left: -90px;
-  }
-}
-
-@keyframes flap {
-  from {
-    transform: rotateX(80deg);
-    opacity: 0.4;
-  }
-}
-
-@keyframes glow-in {
-  from {
-    opacity: 0;
-    transform: scale(0.6);
-  }
-}
-
-@keyframes dial-draw {
-  from {
-    stroke-dashoffset: var(--len);
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
-@keyframes dial-now {
-  from {
-    transform: rotate(0deg);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    animation: none !important;
+    transition: none !important;
     scroll-behavior: auto !important;
   }
 }
