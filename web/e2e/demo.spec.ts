@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { NOW } from "./accounts";
-import { answerOf, openCheck } from "./steps";
+import { answerOf, openBoard, openCheck } from "./steps";
 
 // "Try the demo" with the real engine in the browser (public/demo), under the
 // production Content-Security-Policy, on a site that has no API at all.
@@ -42,9 +42,19 @@ test("the demo works without a server: hours, a check, and a shift that is added
   await expect(page.getByText("Demo: resets when you refresh")).toBeVisible();
 
   const check = await openCheck(page);
-  await check.getByRole("textbox", { name: "Start" }).fill("10:00");
-  await check.getByRole("textbox", { name: /^End/ }).fill("18:00");
-  await expect(check.getByText(/^No/).first()).toBeVisible();
+  await check.getByRole("button", { name: "Check these times" }).click();
+  await expect(check.getByText("シフトに入れません")).toBeVisible();
+  await expect(
+    check.getByText("With this shift, 25–31 Dec would be 32h. The limit is 28h."),
+  ).toBeVisible();
+
+  await check.getByRole("button", { name: "Try Tue 12 Jan, same times" }).click();
+  await check.getByRole("button", { name: "Add this shift" }).click();
+  await expect(check.getByText("Which job?")).toBeVisible();
+  await check.getByRole("button", { name: "Add this shift" }).click();
+  await expect(page.getByText("Added: Tue 12 Jan, 17:00–22:00")).toBeVisible();
+  const board = await openBoard(page);
+  await expect(board.getByRole("button", { name: /^Tue 12 Jan 17:00–22:00/ })).toBeVisible();
 });
 
 test("a refresh ends the demo, and the landing page offers a new one", async ({ page }) => {

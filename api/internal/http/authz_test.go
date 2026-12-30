@@ -65,10 +65,8 @@ func TestAuthorization(t *testing.T) {
 		if n := len(list(t, bob.do(http.MethodGet, "/api/vacations", nil), "vacations")); n != 0 {
 			t.Errorf("bob sees %d vacations", n)
 		}
-		for _, s := range list(t, bob.do(http.MethodGet, "/api/shifts?from=2026-12-01&to=2026-12-31", nil), "shifts") {
-			if s.(map[string]any)["id"] == aShift {
-				t.Error("bob sees alice's shift")
-			}
+		if shifts := list(t, bob.do(http.MethodGet, "/api/shifts?from=2026-12-01&to=2026-12-31", nil), "shifts"); len(shifts) != 1 || shifts[0].(map[string]any)["jobId"] != bJob {
+			t.Errorf("bob's shifts = %v", shifts)
 		}
 	})
 

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { inflateSync } from "node:zlib";
 
 import { describe, expect, it } from "vitest";
 
@@ -34,45 +35,74 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-/** The faces of the drawn frames (scripts/draw-ui.mjs). */
-const faces = { fix: "#b83238", off: "#d8d2dc", sign: "#e9b97c", tag: "#fffaf0" };
-/** What makes a key or a slip stand out from the paper: its brightest or darkest edge. */
-const edges = {
-  day: { key: "#2a2036", action: "#2a2036", fix: "#2a2036", slip: "#2a2036" },
-  night: { key: "#cf9f6a", action: "#8aa6ee", fix: "#ee7a68", slip: "#8593a1" },
-};
-const slip = { day: "#fffaf0", night: "#33404d" };
-const field = { day: "#ffffff", night: "#1a222b" };
+/** The colours in the middle and at the edge of a frame, from the picture itself. */
+function coloursOf(picture: Buffer) {
+  const parts: Record<string, Buffer> = {};
+  for (let at = 8; at < picture.length;) {
+    const size = picture.readUInt32BE(at);
+    parts[picture.toString("latin1", at + 4, at + 8)] = picture.subarray(at + 8, at + 8 + size);
+    at += size + 12;
+  }
+  const [width, height] = [parts.IHDR!.readUInt32BE(0), parts.IHDR!.readUInt32BE(4)];
+  const dots = inflateSync(parts.IDAT!);
+  // every row begins with one byte that is no dot
+  const colourAt = (x: number, y: number) => {
+    const n = dots[y * (width + 1) + 1 + x]! * 3;
+    return `#${parts.PLTE!.subarray(n, n + 3).toString("hex")}`;
+  };
+  return { face: colourAt(width / 2, height / 2), outline: colourAt(width / 2, 0) };
+}
+const framesIn = (block: string) =>
+  Object.fromEntries(
+    [...block.matchAll(/--f-([\w-]+): url\("data:image\/png;base64,([^"]+)"\)/g)].map((m) => [
+      m[1]!,
+      coloursOf(Buffer.from(m[2]!, "base64")),
+    ]),
+  );
+const [byDay, byNight] = read("app/pixel-frames.css").split(':root[data-theme="dark"]');
+const dayFrames = framesIn(byDay!);
+const frames = { day: dayFrames, night: { ...dayFrames, ...framesIn(byNight!) } };
 
 describe.each([
   ["day", day],
   ["night", night],
 ] as const)("colour roles by %s", (name, c) => {
+  const drawn = frames[name];
   const pairs: [string, string, string][] = [
     ...["ink", "soft", "link", "status-ok", "status-caution", "status-over"].flatMap(
       (role): [string, string, string][] => [
         [`${role} on paper`, c[role], c.paper],
-        [`${role} on a slip`, c[role], slip[name]],
+        [`${role} on a slip`, c[role], drawn.slip!.face],
       ],
     ),
-    ["ink in a field", c.ink, field[name]],
-    ["placeholder in a field", c.soft, field[name]],
+    ["ink in a field", c.ink, drawn.field!.face],
+    ["placeholder in a field", c.soft, drawn.field!.face],
     ["ink on the sky", c.ink, c.sky],
     ["words on the main action", c["action-ink"], c.action],
     ["words on a key", c["key-ink"], c.key],
     ["words on a picked key", c["picked-ink"], c.picked],
-    ["words on Fix", c["fix-ink"], faces.fix],
-    ["words on a key that is off", c["off-ink"], faces.off],
+    ["words on Fix", c["fix-ink"], drawn.fix!.face],
+    ["words on a key that is off", c["off-ink"], drawn.off!.face],
     ...(["sign", "tag"] as const).map((f): [string, string, string] => [
       `words on ${f}`,
       c["key-ink"],
-      faces[f],
+      drawn[f]!.face,
     ]),
   ];
   it.each(pairs)("%s meets AA", (_, text, ground) => {
     expect(contrast(text, ground)).toBeGreaterThanOrEqual(4.5);
   });
-  it.each(Object.entries(edges[name]))("a %s stands out from paper", (_, edge) => {
+  it.each([
+    ["panel", "paper"],
+    ["key", "key"],
+    ["action", "action"],
+    ["picked", "picked"],
+  ])("a drawn %s has the colour that its words are checked on", (frame, role) => {
+    expect(drawn[frame]!.face).toBe(c[role]);
+  });
+  it.each(["key", "action", "fix", "slip"])("a %s stands out from paper", (frame) => {
+    // by night a key has a dark outline, and its bright face stands out
+    const edge = drawn[frame]![name === "night" && frame === "key" ? "face" : "outline"];
     expect(contrast(edge, c.paper)).toBeGreaterThanOrEqual(3);
   });
   it("the focus ring stands out from its own dark lines", () => {
@@ -82,7 +112,7 @@ describe.each([
     const used = ["action", "picked", "status-ok", "status-caution", "status-over"].map(
       (r) => c[r],
     );
-    expect(new Set([...used, faces.fix]).size).toBe(6);
+    expect(new Set([...used, drawn.fix!.face]).size).toBe(6);
   });
 });
 

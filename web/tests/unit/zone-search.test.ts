@@ -20,6 +20,21 @@ const best = (query: string) => {
   return first ? zoneName(first.zone) : null;
 };
 
+describe("the time zones", () => {
+  it("begin with Asia/Tokyo and have the common ones, each once", () => {
+    const zones = allTimeZones();
+    expect(zones[0]).toBe("Asia/Tokyo");
+    expect(zones).toEqual(expect.arrayContaining(["Europe/London", "America/New_York", "UTC"]));
+    expect(new Set(zones).size).toBe(zones.length);
+  });
+
+  it("have an offset, also one that is no whole hour", () => {
+    expect(zoneOffset("Asia/Tokyo", "en")).toBe("GMT+9");
+    expect(zoneOffset("Asia/Kathmandu", "en")).toBe("GMT+5:45");
+    expect(zoneOffset("Not/AZone", "en")).toBe("");
+  });
+});
+
 describe("the time zone search", () => {
   it.each([
     ["China", "Asia/Shanghai"],

@@ -23,8 +23,6 @@ import {
   zoneOffset,
 } from "./zone-search";
 
-export { allTimeZones, matchZone, zoneOffset } from "./zone-search";
-
 /** Where the rules come from, and where nearly every student works. */
 const RULES_ZONE = "Asia/Tokyo";
 

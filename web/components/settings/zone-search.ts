@@ -58,7 +58,7 @@ const plain = (text: string): string =>
     .trim();
 
 /** Matches "tokyo", "new york", "gmt+9" against a zone and its offset. */
-export function matchZone(zone: string, offset: string, query: string): boolean {
+function matchZone(zone: string, offset: string, query: string): boolean {
   const q = plain(query);
   return [zone, modern(zone), offset].some((name) => plain(name).includes(q));
 }

@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestLoad(t *testing.T) {
 	tests := []struct {
@@ -16,7 +19,6 @@ func TestLoad(t *testing.T) {
 		{name: "production without web origin", env: map[string]string{"APP_ENV": "production"}, wantErr: true},
 		{name: "production without database url", env: map[string]string{"APP_ENV": "production", "WEB_ORIGIN": "https://nokori.app", "GOOGLE_CLIENT_ID": "cid"}, wantErr: true},
 		{name: "production without google client id", env: map[string]string{"APP_ENV": "production", "WEB_ORIGIN": "https://nokori.app", "DATABASE_URL": "postgres://db/n"}, wantErr: true},
-		{name: "proxy hops", env: map[string]string{"TRUSTED_PROXY_HOPS": "2"}, wantPort: 8080, wantEnv: "development"},
 		{name: "proxy hops negative", env: map[string]string{"TRUSTED_PROXY_HOPS": "-1"}, wantErr: true},
 		{name: "proxy hops not a number", env: map[string]string{"TRUSTED_PROXY_HOPS": "two"}, wantErr: true},
 		{name: "production with empty web origin", env: map[string]string{"APP_ENV": "production", "WEB_ORIGIN": ""}, wantErr: true},
@@ -55,5 +57,25 @@ func TestLoad(t *testing.T) {
 				t.Errorf("Env = %q, want %q", cfg.Env, tt.wantEnv)
 			}
 		})
+	}
+}
+
+func TestLoadKeepsEveryValue(t *testing.T) {
+	env := map[string]string{
+		"PORT": "9000", "APP_ENV": "production", "WEB_ORIGIN": "https://nokori.app",
+		"DATABASE_URL": "postgres://db/n", "GOOGLE_CLIENT_ID": " cid ", "TRUSTED_PROXY_HOPS": "2",
+	}
+	got, err := Load(func(k string) (string, bool) { v, ok := env[k]; return v, ok })
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Config{
+		Port: 9000, Env: "production", WebOrigin: "https://nokori.app",
+		DatabaseURL: "postgres://db/n", GoogleClientID: "cid", TrustedProxyHops: 2,
+		SessionTTL: 30 * 24 * time.Hour, DemoTTL: 24 * time.Hour,
+		MaxBodyBytes: 10 << 20, ShutdownTimeout: 10 * time.Second,
+	}
+	if got != want {
+		t.Errorf("config = %+v, want %+v", got, want)
 	}
 }

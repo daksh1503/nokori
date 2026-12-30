@@ -138,11 +138,19 @@ Milestone 5: AI shift import (extractor interface, Gemini implementation, valida
 - Asked for by the owner: "Try the demo" works on a site without a backend. Real accounts still need the hosted API; only the demo uses the engine in the browser.
 - **It is the real API, not a copy of the rules:** `api/cmd/demo` compiles the router, validation and rules engine to WebAssembly. Only the store differs: `store.Store` is now an interface with two versions, `store.Postgres` and `internal/memstore`. A new query goes into `store.Querier`, and memstore does not compile until it has it.
 - **Kept apart:** `web/lib/demo.ts` sends every request of a demo to the worker and none to the server; without a demo it is the reverse. Signing in with Google ends a demo first.
-- **Proof that both agree:** the API's own tests also run on memstore (`memory_test.go`), and `demo-engine.test.ts` asks the committed file all 185 answers in `e2e/recorded`, which came from the real API on Postgres.
+- **Proof that both agree:** the API's own tests also run on memstore (`memory_test.go`), and `demo-engine.test.ts` asks the committed file all 189 answers in `e2e/recorded`. 185 came from the real API on Postgres; 4 were added later from the committed file itself (see the next section).
 - **After changing Go code run `make demo`** and commit `web/public/demo` and `web/scripts/demo-sources.json`; a web test fails until then. The file is committed because Vercel's build has no Go.
 - **A refresh ends the demo**, because shifts may not be kept in browser storage (SPEC §14). The visitor lands on the landing page and can start again. The sign over the screens says so.
 - **Size and speed:** 3.0 MB. It is downloaded and started one second after the landing page has loaded (owner, 2026-12-31), but not for signed-in users, and with the browser's data saver on only on the tap. Measured from tap to Home on a Mac: about 0.3 s once it is there, which takes roughly 1 s at 30 Mbps, 3 s at 10 Mbps and 9 s at 3 Mbps; who taps earlier waits for the rest. After that an answer takes 1 to 3 ms. Not measured on a real phone.
 - `GET /api/me` answered with 404 counts as "not signed in": a site without an API behind it.
+
+### Tests that could not fail (2026-12-31)
+
+- **What was looked for:** tests that compare a value with itself or with a copy of the same formula, that pass on an empty list, or that never reach their check. All were read; each suspect in the web unit tests, `auth` and `config` was tried by breaking the code behind it. Those breaks went unnoticed before and are caught now.
+- **Rewritten:** contrast of the drawn frames (now read from the pictures in `pixel-frames.css`), the exact list of outside addresses in the CSP, the side of each box in the room, the bed in the houses, the student at work, the futon, the pauses in the street, the landing page without Google, deleting a job, the seeded numbers; in the browser: the demo (now really adds a shift), signing out, changing a shift; in Go: the token hash, the configuration, the list of shifts of another user.
+- **Removed:** `timezone.test.ts` (its first two tests moved to `zone-search.test.ts`, the third repeated what the search tests check) and the exports only it used.
+- **Found on the way:** two browser tests failed now and then on a busy computer, because a shift that stays open for a moment is checked and that answer was not recorded. Four answers were added to `demo.json`. They come from the demo engine, so for them `demo-engine.test.ts` only guards against later changes.
+- **Now:** 987 unit tests, 174 browser tests.
 
 ### UI redesign, stage 6 (2026-12-30)
 

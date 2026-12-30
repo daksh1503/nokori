@@ -9,7 +9,7 @@ import {
 } from "@/components/calendar/houses-scene";
 import type { Shift } from "@/lib/api";
 import { dayHousePic, type HouseGround, type HouseShape } from "@/lib/pixel/day-house";
-import { BEDROOM, atWork, workRoomPic, type WorkRoom } from "@/lib/pixel/day-room";
+import { atWork, workRoomPic, type WorkRoom } from "@/lib/pixel/day-room";
 
 const laptop: HouseShape = { width: 66, roof: 18, high: 130, floor: 24, front: 11 };
 const phone: HouseShape = { width: 24, roof: 14, high: 150, floor: 22, front: 25 };
@@ -40,9 +40,11 @@ describe("a room at work", () => {
   const room: WorkRoom = { width: 58, high: 40, color: "#c2410c", letter: "R", done: false };
 
   it.each([-400, -66, -1, 0, 14, 900])("can be drawn at x = %i at any time", (x) => {
-    for (let time = 0; time < 9000; time += 90)
-      for (const thing of atWork(room, { x, y: 0 }, null, { time, moving: true }))
-        expect(thing.pic).toBeDefined();
+    for (let time = 0; time < 9000; time += 90) {
+      const things = atWork(room, { x, y: 0 }, null, { time, moving: true });
+      expect(things.length).toBeGreaterThanOrEqual(2); // the student and the counter
+      expect(things.filter(({ pic }) => !pic?.w)).toEqual([]);
+    }
   });
 
   it("has nobody in it when it is too low, and always the same picture without movement", () => {
@@ -54,14 +56,14 @@ describe("a room at work", () => {
   });
 
   it("keeps the student and the counter inside", () => {
-    for (const high of [18, 24, 40, 90])
-      for (const { pic, y } of atWork({ ...room, high }, { x: 0, y: 0 }, null, {
-        time: 0,
-        moving: false,
-      })) {
+    for (const high of [18, 24, 40, 90]) {
+      const things = atWork({ ...room, high }, { x: 0, y: 0 }, null, { time: 0, moving: false });
+      expect(things).toHaveLength(2);
+      for (const { pic, y } of things) {
         expect(y).toBeGreaterThanOrEqual(0);
         expect(y + pic.h).toBeLessThanOrEqual(high);
       }
+    }
   });
 
   it("looks closed when the shift is over", () => {
@@ -88,15 +90,16 @@ describe("the bed upstairs", () => {
     );
 
   it("is there in a night without a shift", () => {
-    expect(bedIn([], houses)).toMatchObject({ top: houses.y(0) + 1 });
+    // 39 dots are free, but a bedroom is never higher than 20
+    expect(bedIn([], houses)).toEqual({ top: houses.y(0) + 1, high: 20 });
     expect(bedIn(night(17 * 60, 22 * 60), houses)).toEqual(bedIn([], houses));
   });
 
   it("is never in the hours of a shift", () => {
-    const placed = night(0, 60);
-    const bed = bedIn(placed, houses);
-    if (bed) expect(bed.top).toBeGreaterThanOrEqual(placed[0]!.top + placed[0]!.high);
+    const [early, late] = [night(0, 60), night(3 * 60, 9 * 60)];
+    expect(bedIn(early, houses)).toEqual({ top: early[0]!.top + early[0]!.high, high: 18 });
+    expect(bedIn(late, houses)).toEqual({ top: houses.y(0) + 1, high: 19 });
+    expect(late[0]!.top).toBe(houses.y(0) + 1 + 19);
     expect(bedIn(night(0, 6 * 60), houses)).toBeNull();
-    expect(bedIn(night(3 * 60, 9 * 60), houses)?.high ?? 0).toBeLessThanOrEqual(BEDROOM.most);
   });
 });

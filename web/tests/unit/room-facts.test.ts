@@ -4,7 +4,7 @@ import { monthOnWall, monthPage, monthsOf } from "@/components/settings/month-pa
 import { roomFacts, type Tried } from "@/components/settings/room-facts";
 import { handsAt, onTheRail, turnClock } from "@/components/settings/room-scene";
 import { holesIn } from "@/components/settings/spotlight";
-import { ROOM_WIDTH, THINGS, extentOf, sideOf, type Thing } from "@/components/settings/things";
+import { THINGS, extentOf, sideOf, type Thing } from "@/components/settings/things";
 import { placeFor } from "@/components/settings/use-room-in-view";
 import type { Job, LimitSettings, VacationPeriod } from "@/lib/api";
 
@@ -146,10 +146,18 @@ describe("the light on a thing", () => {
     expect(rings([rect, rect]) - rings([rect])).toBe(1);
   });
 
-  it.each(things)("%s: its box opens beside it, and its signs belong to it", (thing) => {
-    const { x, w, sign } = THINGS[thing];
-    expect(sideOf(thing)).toBe(x + w / 2 < ROOM_WIDTH / 2 ? "left" : "right");
-    expect(extentOf(thing).bottom).toBeGreaterThan(sign.y);
+  it("opens the box of each thing on the side where the thing is", () => {
+    expect(things.filter((thing) => sideOf(thing) === "left").sort()).toEqual([
+      "buffer",
+      "light",
+      "limits",
+      "timezone",
+    ]);
+  });
+
+  it("counts the signs of a thing to its height, also those below its light", () => {
+    expect(extentOf("name")).toEqual({ top: 181, bottom: 230 });
+    expect(extentOf("light")).toEqual({ top: 0, bottom: 108 });
   });
 
   it.each([

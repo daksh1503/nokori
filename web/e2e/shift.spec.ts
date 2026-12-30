@@ -52,6 +52,7 @@ test("changed from the board: checked without its old hours, saved, and back on 
   expect(change?.path).toBe("/api/shifts/shift-2027-01-05-1700");
   expect(change?.body).toMatchObject({ start: "18:00", end: "20:30" });
   const checks = api.asked.filter((a) => a.path === "/api/check-shift");
+  expect(checks.length).toBeGreaterThan(0);
   for (const { body } of checks)
     expect(body).toMatchObject({ excludeShiftId: "shift-2027-01-05-1700" });
 });

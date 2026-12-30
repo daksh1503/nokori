@@ -2,6 +2,7 @@ package auth
 
 import (
 	"bytes"
+	"encoding/hex"
 	"testing"
 )
 
@@ -19,6 +20,14 @@ func TestNewSessionToken(t *testing.T) {
 	tok2, _, _ := NewSessionToken()
 	if tok == tok2 {
 		t.Error("two tokens are equal")
+	}
+}
+
+// Only the SHA-256 of a token is stored (example "abc" from FIPS 180-2).
+func TestHashToken(t *testing.T) {
+	const want = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+	if got := hex.EncodeToString(HashToken("abc")); got != want {
+		t.Errorf("HashToken(abc) = %s, want %s", got, want)
 	}
 }
 

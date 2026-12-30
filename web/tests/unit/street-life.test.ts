@@ -13,9 +13,8 @@ import { seeded } from "@/lib/pixel/px";
 const ALL: Happening[] = ["ball", "birds", "cat", "neighbour", "stroll"];
 
 describe("the street at rest", () => {
-  it("rests between the shortest and the longest pause", () => {
-    expect(pauseFor(0)).toBe(SHORTEST_PAUSE_MS);
-    expect(pauseFor(1)).toBe(LONGEST_PAUSE_MS);
+  it("rests for 3.5 to 11 seconds, more often short than long", () => {
+    expect([0, 0.5, 1].map(pauseFor)).toEqual([3500, 5375, 11_000]);
   });
 
   it("begins exactly when the pause is over, and ends exactly on time", () => {

@@ -93,12 +93,17 @@ describe("the letters of the sign", () => {
 });
 
 describe("the futon in the street", () => {
-  it("breathes, and is as large as said", () => {
-    const [out, breath] = [lyingFuton(LYING_FUTON.width), lyingFuton(LYING_FUTON.width, 1)];
-    expect([out.w, out.h]).toEqual([LYING_FUTON.width, LYING_FUTON.height]);
-    expect(breath.i).not.toEqual(out.i);
-    for (const share of [0.8, 0.6, 0.45])
-      expect(lyingFuton(Math.round(LYING_FUTON.width * share)).h).toBe(LYING_FUTON.height);
+  it("breathes", () => {
+    expect(lyingFuton(LYING_FUTON.width, 1).i).not.toEqual(lyingFuton(LYING_FUTON.width).i);
+  });
+
+  it.each([40, 32, 24, 18])("fills its place from edge to edge when it is %i wide", (width) => {
+    const { w, h, i } = lyingFuton(width);
+    const drawn = [...i].flatMap((n, at) => (n ? [[at % w, Math.floor(at / w)] as const] : []));
+    const [xs, ys] = [drawn.map(([x]) => x), drawn.map(([, y]) => y)];
+    expect([Math.min(...xs), Math.max(...xs)]).toEqual([0, width - 1]);
+    expect(Math.min(...ys)).toBeLessThanOrEqual(1);
+    expect([Math.max(...ys), h]).toEqual([LYING_FUTON.height - 1, 17]);
   });
 });
 

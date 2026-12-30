@@ -11,5 +11,6 @@ test("signing out at the door of the room ends at the way in", async ({ page, ap
   await expect(page.getByRole("button", { name: "Try the demo" }).first()).toBeVisible();
   expect(api.changes("POST").map((a) => a.path)).toEqual(["/api/auth/logout"]);
   await page.goto("/en/home/");
-  await expect(answerOf(page)).not.toHaveText("No time left today");
+  await expect(page).toHaveURL(/\/en\/$/);
+  await expect(page.getByText("Please sign in or try the demo first.")).toBeVisible();
 });

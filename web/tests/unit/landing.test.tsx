@@ -63,7 +63,10 @@ describe("Landing", () => {
   it("offers only the demo when Google sign-in isn't configured", () => {
     renderLanding(signedOut());
     expect(screen.getAllByRole("button", { name: "Try the demo" })).toHaveLength(2);
-    expect(screen.queryByText(/google/i)).not.toBeInTheDocument();
+    // neither the script of Google, nor an empty place for its button
+    expect(document.querySelector("script[src*='google']")).toBeNull();
+    for (const demo of screen.getAllByRole("button", { name: "Try the demo" }))
+      expect(demo.parentElement?.children).toHaveLength(1);
   });
 
   it("walks the 7 days by hand and says each total in words", async () => {

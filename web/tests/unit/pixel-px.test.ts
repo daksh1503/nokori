@@ -242,12 +242,10 @@ describe("scenes", () => {
 });
 
 describe("seeded", () => {
-  it.each([-5, 0, 7, 2147483647])("seed %i gives numbers from 0 to 1", (seed) => {
-    const next = seeded(seed);
-    for (let i = 0; i < 50; i++) {
-      const n = next();
-      expect(n).toBeGreaterThanOrEqual(0);
-      expect(n).toBeLessThanOrEqual(1);
-    }
+  it.each([-5, 0, 7, 2147483647])("seed %i gives all kinds of numbers from 0 to 1", (seed) => {
+    const numbers = Array.from({ length: 50 }, seeded(seed));
+    expect(numbers.filter((n) => !(n >= 0 && n <= 1))).toEqual([]);
+    for (const tenth of [0, 0.3, 0.6, 0.9])
+      expect(numbers.some((n) => n >= tenth && n <= tenth + 0.1)).toBe(true);
   });
 });
