@@ -93,7 +93,8 @@ export function useScene(
           canvas,
           size: grid,
           draw: (frame) => {
-            if (now) onDraw(frame, now.grid);
+            // One last frame can come after the page has left; its boxes have no size any more.
+            if (now && canvas.isConnected) onDraw(frame, now.grid);
           },
           dark: document.documentElement.dataset.theme === "dark",
           still: !canMove(),
