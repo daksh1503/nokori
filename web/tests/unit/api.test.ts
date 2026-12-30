@@ -96,12 +96,14 @@ describe("API endpoints", () => {
     expect(call().url).toBe("/api/shifts?from=2026-12-01&to=2026-12-31");
   });
 
-  it("surfaces job_has_shifts as an ApiError", async () => {
-    const { api } = setup(409, { error: { code: "job_has_shifts", message: "Archive it" } });
+  it("deletes a job at its own URL and passes on why it can't", async () => {
+    const { api, call } = setup(409, { error: { code: "job_has_shifts", message: "Archive it" } });
     await expect(api.deleteJob("j1")).rejects.toMatchObject({
       status: 409,
       code: "job_has_shifts",
     });
+    expect(call().url).toBe("/api/jobs/j1");
+    expect(call().init.method).toBe("DELETE");
   });
 
   it("starts a demo and returns the user", async () => {

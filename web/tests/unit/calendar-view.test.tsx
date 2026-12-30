@@ -180,9 +180,16 @@ describe("the month", () => {
     expect(screen.getByRole("button", { name })).toBeInTheDocument();
   });
 
-  it("shows no hours left on past days", () => {
-    grid(data([], { status: [status("2026-12-27", 0, "ok"), status(today, 0, "ok")] }));
-    expect(screen.queryByText(/ left$/)).toBeNull();
+  it("shows hours left only on the days the API gives them for", () => {
+    grid(
+      data([], {
+        status: [status("2026-12-27", 0, "ok"), status(today, 0, "ok", leftOn(1470))],
+      }),
+    );
+    expect(screen.getAllByText(/ left$/)).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /^Sunday, December 27/ })).not.toHaveTextContent(
+      "left",
+    );
   });
 
   it("names the exact days that are over in the band", () => {

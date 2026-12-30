@@ -36,18 +36,3 @@ export function stations(days: OutlookDay[]): OutlookDay[] {
   }
   return out;
 }
-
-/**
- * The whole hours shown inside a station dot. Rounded down, except when the
- * meter is over: then rounded up, so "28" never labels a window that is over 28h.
- */
-export function dotHours(m: Meter): number {
-  const h = m.usedMinutes / 60;
-  return m.status === "over" ? Math.ceil(h) : Math.floor(h);
-}
-
-/** How full a station's bar is drawn, 0–100. */
-export function fillPercent(m: Meter): number {
-  if (m.capMinutes <= 0) return 0;
-  return Math.min(100, Math.max(0, (m.usedMinutes / m.capMinutes) * 100));
-}
