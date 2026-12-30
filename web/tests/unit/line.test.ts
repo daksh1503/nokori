@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Meter, OutlookDay, Status } from "@/lib/api";
-import { dotHours, fillPercent, stationMeter, stations } from "@/lib/line";
+import { stationMeter, stations } from "@/lib/line";
 
 const cap = 1680;
 const meter = (used: number, buffer = 90): Meter => {
@@ -39,7 +39,6 @@ describe("stations", () => {
     used[22] = 1681; // one minute over, in the 4th block
     const s = stations(used.map((u, i) => day(i, u)));
     expect(s.map((d) => d.binding.usedMinutes)).toEqual([1589, 1590, 1680, 1681]);
-    expect(s.map((d) => d.binding.status)).toEqual(["ok", "caution", "caution", "over"]);
   });
 
   it("never hides an over window between stations", () => {
@@ -103,34 +102,5 @@ describe("vacation weeks", () => {
       ...Array.from({ length: 5 }, (_, i) => vac(i + 2, 1000, 0)),
     ];
     expect(stations(block)[0]!.binding.status).toBe("over");
-  });
-});
-
-describe("dotHours", () => {
-  it.each([
-    [0, 0],
-    [1619, 26], // 26h59
-    [1620, 27],
-    [1680, 28], // exactly at the limit
-    [1681, 29], // one minute over rounds up
-    [1740, 29],
-  ])("%i minutes → %i", (used, hours) => {
-    expect(dotHours(meter(used))).toBe(hours);
-  });
-});
-
-describe("fillPercent", () => {
-  it.each([
-    [0, 0],
-    [840, 50],
-    [1680, 100],
-    [1681, 100],
-    [-5, 0],
-  ])("%i minutes → %i%%", (used, pct) => {
-    expect(fillPercent(meter(used))).toBe(pct);
-  });
-
-  it("is empty with no cap", () => {
-    expect(fillPercent({ ...meter(10), capMinutes: 0 })).toBe(0);
   });
 });

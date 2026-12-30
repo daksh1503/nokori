@@ -150,17 +150,30 @@ describe("RollingWindow", () => {
 });
 
 describe("DotDigits", () => {
-  it("is decoration, and draws every character it is given", () => {
-    const { container } = wrap(<DotDigits text="10h 30m" />);
+  it("is decoration, and lights the dots of every character it is given", () => {
+    const { container } = wrap(<DotDigits text="10h" />);
     const svg = container.querySelector("svg")!;
     expect(svg).toHaveAttribute("aria-hidden", "true");
-    const lit = [..."10h30m"].reduce((n, c) => n + litDots(c).length, 0);
-    expect(svg.querySelectorAll("[data-on='true']")).toHaveLength(lit);
+    const rows = Array.from({ length: 7 }, () => Array<string>(17).fill("."));
+    for (const dot of svg.querySelectorAll("[data-on='true']"))
+      rows[Math.floor(Number(dot.getAttribute("cy")))]![
+        Math.floor(Number(dot.getAttribute("cx")))
+      ] = "#";
+    expect(rows.map((r) => r.join(""))).toEqual([
+      "..#....###..#....",
+      ".##...#...#.#....",
+      "..#...#...#.#.##.",
+      "..#...#...#.##..#",
+      "..#...#...#.#...#",
+      "..#...#...#.#...#",
+      ".###...###..#...#",
+    ]);
   });
 
-  it("has a different shape for every digit", () => {
-    const shapes = [..."0123456789hm"].map((c) => JSON.stringify(litDots(c)));
-    expect(new Set(shapes).size).toBe(12);
+  it("has a different shape for every digit, and none is blank", () => {
+    const shapes = [..."0123456789hm"].map(litDots);
+    expect(new Set(shapes.map((s) => JSON.stringify(s))).size).toBe(12);
+    for (const s of shapes) expect(s.length).toBeGreaterThan(0);
     expect(litDots(" ")).toEqual([]);
   });
 });
