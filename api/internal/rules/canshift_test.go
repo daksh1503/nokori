@@ -152,6 +152,53 @@ func TestCanTakeShiftWhatIf(t *testing.T) {
 	}
 }
 
+// The week before a vacation has the lower limit, though a later window of only
+// vacation days holds more hours.
+func TestCanTakeShiftTightest(t *testing.T) {
+	existing := []Shift{
+		work(dec(29), 480), work(jan(2), 450), work(jan(3), 360),
+		work(jan(5), 120), work(jan(6), 360), work(jan(7), 360),
+	}
+	vacation := []VacationPeriod{vac(dec(31), jan(31))}
+	tests := []struct {
+		name      string
+		mode      Mode
+		minutes   int
+		rule      Rule
+		start     Date
+		remaining int
+		status    Status
+	}{
+		{"exactly the buffer left", ModeSafe, 300, RuleClassWindowCap, dec(29), 90, StatusCaution},
+		{"one minute into the buffer", ModeSafe, 301, RuleClassWindowCap, dec(29), 89, StatusCaution},
+		{"exactly at the limit", ModeSafe, 390, RuleClassWindowCap, dec(29), 0, StatusCaution},
+		{"one minute over", ModeSafe, 391, RuleClassWindowCap, dec(29), -1, StatusOver},
+		{"Standard: the day itself is nearer than 40h", ModeStandard, 300, RuleVacationDailyCap, dec(29), 180, StatusOK},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := CanTakeShift(existing, work(jan(4), tt.minutes), settings(tt.mode), vacation)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m := got.Tightest.Meter
+			if m.Rule != tt.rule || m.RemainingMinutes != tt.remaining || m.Status != tt.status {
+				t.Errorf("meter = %s, %d left, %s; want %s, %d left, %s", m.Rule, m.RemainingMinutes, m.Status, tt.rule, tt.remaining, tt.status)
+			}
+			if tt.rule == RuleVacationDailyCap {
+				if m.Date != jan(4) {
+					t.Errorf("day = %s, want %s", m.Date, jan(4))
+				}
+			} else if got.Tightest.WindowStart != tt.start || got.Tightest.WindowEnd != tt.start.AddDays(6) {
+				t.Errorf("window = %s to %s, want from %s", got.Tightest.WindowStart, got.Tightest.WindowEnd, tt.start)
+			}
+			if got.BusiestAfter.Start == dec(29) {
+				t.Error("this case needs a busier window with a higher limit")
+			}
+		})
+	}
+}
+
 func TestCanTakeShiftBufferEdgeMatchesStatus(t *testing.T) {
 	// MaxSafeMinutes leaves exactly the buffer; one more minute goes into it.
 	rolling := spread(mon14, 120, 120, 240, 240, 240, 360, 360)

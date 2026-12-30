@@ -1,5 +1,5 @@
 -- name: ListJobs :many
-SELECT * FROM jobs WHERE user_id = @user_id ORDER BY archived, created_at, id;
+SELECT * FROM jobs WHERE user_id = @user_id ORDER BY archived, created_at, name, id;
 
 -- name: GetJob :one
 SELECT * FROM jobs WHERE id = @id AND user_id = @user_id;

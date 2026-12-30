@@ -252,6 +252,12 @@ func TestCheckShift(t *testing.T) {
 		if num(before["totalMinutes"]) != 26*60 || num(after["totalMinutes"]) != 30*60 {
 			t.Errorf("busiest before %v after %v", before["totalMinutes"], after["totalMinutes"])
 		}
+		tightest := ch["tightest"].(map[string]any)
+		meter := tightest["meter"].(map[string]any)
+		if tightest["windowStart"] != "2026-12-15" || tightest["windowEnd"] != "2026-12-21" ||
+			meter["rule"] != "class_window_cap" || num(meter["remainingMinutes"]) != -2*60 {
+			t.Errorf("tightest = %v", tightest)
+		}
 	})
 
 	t.Run("overlaps and editing", func(t *testing.T) {

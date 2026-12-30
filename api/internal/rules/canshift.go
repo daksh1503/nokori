@@ -46,6 +46,17 @@ type ShiftCheck struct {
 	// the proposed shift, without and with it (the "what if" view).
 	BusiestBefore Window
 	BusiestAfter  Window
+	// Tightest is the limit with the least left once the shift is worked, of all
+	// the limits it counts towards (the first one on a tie). The busiest window
+	// can hide it: next to a vacation, a quieter window has the lower limit.
+	Tightest Tightest
+}
+
+// Tightest is one meter and the 7 days it was read in.
+type Tightest struct {
+	WindowStart Date
+	WindowEnd   Date
+	Meter       CapUsage
 }
 
 // CanTakeShift checks a proposed shift against the existing ones.
@@ -86,8 +97,14 @@ func CanTakeShift(existing []Shift, proposed Shift, s Settings, vacations []Vaca
 		// Day kinds don't change, so both windows have the same meters in the same order.
 		for i, ca := range wa.Caps {
 			cb := wb.Caps[i]
-			if ca.UsedMinutes == cb.UsedMinutes || ca.Status == StatusOK {
-				continue // not raised by this shift, or still comfortable
+			if ca.UsedMinutes == cb.UsedMinutes {
+				continue // not raised by this shift
+			}
+			if res.Tightest.WindowStart.IsZero() || ca.RemainingMinutes < res.Tightest.Meter.RemainingMinutes {
+				res.Tightest = Tightest{WindowStart: wa.Start, WindowEnd: wa.End, Meter: ca}
+			}
+			if ca.Status == StatusOK {
+				continue // still comfortable
 			}
 			if ca.Rule == RuleVacationDailyCap {
 				if seenDaily[ca.Date] {

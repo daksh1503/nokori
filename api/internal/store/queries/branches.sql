@@ -1,5 +1,5 @@
 -- name: ListBranches :many
-SELECT * FROM branches WHERE job_id = @job_id AND user_id = @user_id ORDER BY archived, created_at, id;
+SELECT * FROM branches WHERE job_id = @job_id AND user_id = @user_id ORDER BY archived, created_at, name, id;
 
 -- name: GetBranch :one
 SELECT * FROM branches WHERE id = @id AND job_id = @job_id AND user_id = @user_id;

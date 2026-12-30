@@ -112,6 +112,7 @@ func (a *api) routes(r chi.Router) {
 
 		r.Get("/status", a.getStatus)
 		r.Get("/calendar", a.getCalendar)
+		r.Get("/calendar/fix", a.getFixOptions)
 		r.Post("/check-shift", a.checkShift)
 
 		r.Get("/settings/limits", a.getLimits)
