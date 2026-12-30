@@ -8,7 +8,7 @@ import { Road, roadPlanFor } from "@/lib/pixel/road";
 
 const FIRST = "2026-12-21"; // a Monday
 const TODAY = "2026-12-28";
-const phone = { wide: false, unit: 2, width: 195 };
+const phone = { unit: 2, width: 195 };
 const road = new Road(roadPlanFor(phone, FIRST, 28));
 
 const shop = (id: string, more: Partial<TownShop> = {}): TownShop => ({
@@ -19,7 +19,12 @@ const shop = (id: string, more: Partial<TownShop> = {}): TownShop => ({
   ...more,
 });
 
-function town(more: Partial<TownMapData> = {}, shops: Record<string, TownShop[]> = {}): TownMap {
+/** Four weeks; the first one is over, and `full` has no time left. */
+function town(
+  more: Partial<TownMapData> = {},
+  shops: Record<string, TownShop[]> = {},
+  [fullFrom, fullTo] = ["", ""],
+): TownMap {
   const days = Array.from({ length: 28 }, (_, i): TownDay => {
     const date = addDays(FIRST, i);
     const past = date < TODAY;
@@ -27,7 +32,7 @@ function town(more: Partial<TownMapData> = {}, shops: Record<string, TownShop[]>
       date,
       past,
       today: date === TODAY,
-      room: !past,
+      room: !past && !(fullFrom <= date && date <= fullTo),
       vacation: false,
       shops: shops[date] ?? [],
     };
@@ -41,7 +46,7 @@ function countAt(pic: Pic, y: number, names: string[], from = 0, to = pic.w): nu
   return pic.i.slice(y * pic.w + from, y * pic.w + to).filter((n) => wanted.includes(n)).length;
 }
 
-const KERB = ["curbO0", "curbO1"];
+const KERB = ["curbO0", "kerbWhite"];
 
 describe("the road", () => {
   it("has seven plots to a row", () => {
@@ -91,7 +96,7 @@ describe("shops on a plot", () => {
   const widths = [185, 195, 214, 256, 384, 400, 427, 480, 720];
 
   it.each(widths)("two on one day stay on their own plot, %i dots wide", (width) => {
-    const r = new Road(roadPlanFor({ wide: width > 400, unit: 2, width }, FIRST, 14));
+    const r = new Road(roadPlanFor({ unit: 2, width }, FIRST, 14));
     for (const plot of r.plots) {
       const [a, b] = placeShops(r, plot, [shop("a"), shop("b")]);
       expect(a.x).toBeGreaterThanOrEqual(plot.x - r.cell / 2);
@@ -165,11 +170,12 @@ describe("the frame of 7 days", () => {
 });
 
 describe("the town map", () => {
-  it("has snow where nothing is free and grass where there is time", () => {
-    const { ground } = town();
+  it("has snow where nothing is free, grass where there is time, bare earth when over", () => {
+    const { ground } = town({}, {}, ["2027-01-04", "2027-01-10"]);
     const floor = (r: number) => road.rowTop(r) + road.floor + 3;
-    expect(countAt(ground, floor(0), ["cloth0", "cloth1", "cloth2"])).toBeGreaterThan(150);
+    expect(countAt(ground, floor(0), ["pla1", "pla2", "pla3"])).toBeGreaterThan(150);
     expect(countAt(ground, floor(1), ["grn0", "grn1", "grn2"])).toBeGreaterThan(150);
+    expect(countAt(ground, floor(2), ["cloth0", "cloth1", "cloth2"])).toBeGreaterThan(150);
   });
 
   it("puts a sign on coming days without a shift only", () => {
@@ -206,5 +212,11 @@ describe("the town map", () => {
     expect(Math.abs(at - goal)).toBeLessThanOrEqual(1);
     expect(steps).toBeLessThan(20);
     expect(walkerStep(0, goal, true)).toEqual({ at: goal, walking: false });
+  });
+
+  it("walks as far in one slow picture as in three quick ones", () => {
+    let at = 0;
+    for (let i = 0; i < 3; i++) at = walkerStep(at, 400).at;
+    expect(walkerStep(0, 400, false, 0.1).at).toBeCloseTo(at);
   });
 });

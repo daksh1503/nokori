@@ -1,6 +1,9 @@
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { QueryCache } from "@/lib/query";
+import type { ApiClient } from "@/lib/api";
+import { DataProvider, QueryCache, useQuery } from "@/lib/query";
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -61,5 +64,26 @@ describe("QueryCache", () => {
     expect(c.snapshot("status")?.error).toBeInstanceOf(Error);
     c.clear();
     expect(c.snapshot("status")).toBeUndefined();
+  });
+});
+
+describe("useQuery", () => {
+  it("never keeps the answer for one range under another after invalidate", async () => {
+    const cache = new QueryCache();
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(DataProvider, { cache, api: {} as ApiClient } as never, children);
+    const { result, rerender } = renderHook(
+      ({ range }) => useQuery(`calendar:${range}`, async () => range),
+      { wrapper, initialProps: { range: "december" } },
+    );
+    await waitFor(() => expect(result.current.data).toBe("december"));
+    rerender({ range: "january" });
+    await waitFor(() => expect(result.current.data).toBe("january"));
+
+    act(() => cache.invalidate("calendar"));
+
+    await waitFor(() => expect(cache.snapshot("calendar:december")?.loading).toBe(false));
+    expect(cache.snapshot("calendar:december")?.data).toBe("december");
+    expect(cache.snapshot("calendar:january")?.data).toBe("january");
   });
 });

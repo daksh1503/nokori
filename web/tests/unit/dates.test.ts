@@ -3,10 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   addDays,
   addMinutesToTime,
-  addMonths,
   daysBetween,
   isValidTime,
-  monthGrid,
   spanMinutes,
   startOfWeek,
   todayIn,
@@ -30,14 +28,6 @@ describe("dates", () => {
     ["2026-12-20", "2026-12-14"], // Sunday belongs to the week before
     ["2027-01-01", "2026-12-28"], // across the year
   ])("startOfWeek(%s) = %s", (d, want) => expect(startOfWeek(d)).toBe(want));
-
-  it("lays out a month as 6 Monday-first weeks", () => {
-    const grid = monthGrid("2026-12-18");
-    expect(grid).toHaveLength(42);
-    expect(grid[0]).toBe("2026-11-30");
-    expect(grid).toContain("2026-12-31");
-    expect(addMonths("2026-12-18", 1)).toBe("2027-01-01");
-  });
 
   it.each([
     ["17:00", "22:00", 300],

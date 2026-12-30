@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { ApiError, createApiClient, overlapConflicts } from "@/lib/api";
+import { ApiError, createApiClient, overlapConflicts, READ_LIMIT_MS } from "@/lib/api";
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -153,5 +153,26 @@ describe("updateVacation", () => {
     expect(url).toBe("/api/vacations/v%201");
     expect(init?.method).toBe("PATCH");
     expect(JSON.parse(init?.body as string)).toEqual({ endDate: "2027-04-05" });
+  });
+});
+
+describe("a question without an answer", () => {
+  it("fails like a lost connection when the time is up; a change is never given up", async () => {
+    vi.useFakeTimers();
+    try {
+      const silent = vi.fn(() => new Promise<Response>(() => {}));
+      const api = createApiClient({ baseUrl: "http://api.test", fetch: silent });
+      const asked = vi.fn();
+      const changed = vi.fn();
+      api.status().catch(asked);
+      api.deleteShift("1").catch(changed);
+      await vi.advanceTimersByTimeAsync(READ_LIMIT_MS - 1);
+      expect(asked).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(asked.mock.calls[0]![0]).toBeInstanceOf(TypeError);
+      expect(changed).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

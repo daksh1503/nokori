@@ -1,0 +1,642 @@
+{
+  "about": "Answers of the rules engine, recorded as web/components/landing/sample.ts says.",
+  "today": {
+    "date": "2027-01-15",
+    "windowStart": "2027-01-09",
+    "windowEnd": "2027-01-15",
+    "binding": {
+      "rule": "class_window_cap",
+      "capMinutes": 1680,
+      "usedMinutes": 1320,
+      "remainingMinutes": 360,
+      "bufferLeftMinutes": 270,
+      "status": "ok"
+    }
+  },
+  "outlook": [
+    {
+      "date": "2027-01-10",
+      "kind": "class",
+      "minutes": 360,
+      "windowStart": "2027-01-04",
+      "window": {
+        "rule": "class_window_cap",
+        "capMinutes": 1680,
+        "usedMinutes": 1320,
+        "remainingMinutes": 360,
+        "bufferLeftMinutes": 270,
+        "status": "ok"
+      },
+      "binding": {
+        "rule": "class_window_cap",
+        "capMinutes": 1680,
+        "usedMinutes": 1320,
+        "remainingMinutes": 360,
+        "bufferLeftMinutes": 270,
+        "status": "ok"
+      }
+    },
+    {
+      "date": "2027-01-11",
+      "kind": "class",
+      "minutes": 240,
+      "windowStart": "2027-01-05",
+      "window": {
+        "rule": "class_window_cap",
+        "capMinutes": 1680,
+        "usedMinutes": 1560,
+        "remainingMinutes": 120,
+        "bufferLeftMinutes": 30,
+        "status": "ok"
+      },
+      "binding": {
+        "rule": "class_window_cap",
+        "capMinutes": 1680,
+        "usedMinutes": 1560,
+        "remainingMinutes": 120,
+        "bufferLeftMinutes": 30,
+        "status": "ok"
+      }
+    },
+    {
+      "date": "2027-01-12",
+      "kind": "class",
+      "minutes": 360,
+      "windowStart": "2027-01-06",
+      "window": {
+        "rule": "class_window_cap",
+        "capMinutes": 1680,
+        "usedMinutes": 1680,
+        "remainingMinutes": 0,
+        "bufferLeftMinutes": -90,
+        "status": "caution"
+      },
+      "binding": {
+        "rule": "class_window_cap",
+        "capMinutes": 1680,
+        "usedMinutes": 1680,
+        "remainingMinutes": 0,
+        "bufferLeftMinutes": -90,
+        "status": "caution"
+      }
+    },
+    {
+      "date": "2027-01-13",
+      "kind": "class",
+      "minutes": 180,
+      "windowStart": "2027-01-07",
+      "window": {
+        "rule": "class_window_cap",
+        "capMinutes": 1680,
+        "usedMinutes": 1860,
+        "remainingMinutes": -180,
+        "bufferLeftMinutes": -270,
+        "status": "over"
+      },
+      "binding": {
+        "rule": "class_window_cap",
+        "capMinutes": 1680,
+        "usedMinutes": 1860,
+        "remainingMinutes": -180,
+        "bufferLeftMinutes": -270,
+        "status": "over"
+      }
+    },
+    {
+      "date": "2027-01-14",
+      "kind": "class",
+      "minutes": 0,
+      "windowStart": "2027-01-08",
+      "window": {
+        "rule": "class_window_cap",
+        "capMinutes": 1680,
+        "usedMinutes": 1860,
+        "remainingMinutes": -180,
+        "bufferLeftMinutes": -270,
+        "status": "over"
+      },
+      "binding": {
+        "rule": "class_window_cap",
+        "capMinutes": 1680,
+        "usedMinutes": 1860,
+        "remainingMinutes": -180,
+        "bufferLeftMinutes": -270,
+        "status": "over"
+      }
+    },
+    {
+      "date": "2027-01-15",
+      "kind": "class",
+      "minutes": 240,
+      "windowStart": "2027-01-09",
+      "window": {
+        "rule": "class_window_cap",
+        "capMinutes": 1680,
+        "usedMinutes": 1740,
+        "remainingMinutes": -60,
+        "bufferLeftMinutes": -150,
+        "status": "over"
+      },
+      "binding": {
+        "rule": "class_window_cap",
+        "capMinutes": 1680,
+        "usedMinutes": 1740,
+        "remainingMinutes": -60,
+        "bufferLeftMinutes": -150,
+        "status": "over"
+      }
+    },
+    {
+      "date": "2027-01-16",
+      "kind": "class",
+      "minutes": 300,
+      "windowStart": "2027-01-10",
+      "window": {
+        "rule": "class_window_cap",
+        "capMinutes": 1680,
+        "usedMinutes": 1680,
+        "remainingMinutes": 0,
+        "bufferLeftMinutes": -90,
+        "status": "caution"
+      },
+      "binding": {
+        "rule": "class_window_cap",
+        "capMinutes": 1680,
+        "usedMinutes": 1680,
+        "remainingMinutes": 0,
+        "bufferLeftMinutes": -90,
+        "status": "caution"
+      }
+    },
+    {
+      "date": "2027-01-17",
+      "kind": "class",
+      "minutes": 0,
+      "windowStart": "2027-01-11",
+      "window": {
+        "rule": "class_window_cap",
+        "capMinutes": 1680,
+        "usedMinutes": 1320,
+        "remainingMinutes": 360,
+        "bufferLeftMinutes": 270,
+        "status": "ok"
+      },
+      "binding": {
+        "rule": "class_window_cap",
+        "capMinutes": 1680,
+        "usedMinutes": 1320,
+        "remainingMinutes": 360,
+        "bufferLeftMinutes": 270,
+        "status": "ok"
+      }
+    }
+  ],
+  "asks": [
+    {
+      "busiestAfter": {
+        "start": "2027-01-07",
+        "end": "2027-01-13",
+        "classMinutes": 1860,
+        "totalMinutes": 1860,
+        "isCrossover": false,
+        "status": "over",
+        "binding": {
+          "rule": "class_window_cap",
+          "capMinutes": 1680,
+          "usedMinutes": 1860,
+          "remainingMinutes": -180,
+          "bufferLeftMinutes": -270,
+          "status": "over"
+        },
+        "caps": [
+          {
+            "rule": "class_window_cap",
+            "capMinutes": 1680,
+            "usedMinutes": 1860,
+            "remainingMinutes": -180,
+            "bufferLeftMinutes": -270,
+            "status": "over"
+          }
+        ],
+        "days": [
+          {
+            "date": "2027-01-07",
+            "kind": "class",
+            "minutes": 0
+          },
+          {
+            "date": "2027-01-08",
+            "kind": "class",
+            "minutes": 360
+          },
+          {
+            "date": "2027-01-09",
+            "kind": "class",
+            "minutes": 360
+          },
+          {
+            "date": "2027-01-10",
+            "kind": "class",
+            "minutes": 360
+          },
+          {
+            "date": "2027-01-11",
+            "kind": "class",
+            "minutes": 240
+          },
+          {
+            "date": "2027-01-12",
+            "kind": "class",
+            "minutes": 360
+          },
+          {
+            "date": "2027-01-13",
+            "kind": "class",
+            "minutes": 180
+          }
+        ]
+      },
+      "busiestBefore": {
+        "start": "2027-01-07",
+        "end": "2027-01-13",
+        "classMinutes": 1680,
+        "totalMinutes": 1680,
+        "isCrossover": false,
+        "status": "caution",
+        "binding": {
+          "rule": "class_window_cap",
+          "capMinutes": 1680,
+          "usedMinutes": 1680,
+          "remainingMinutes": 0,
+          "bufferLeftMinutes": -90,
+          "status": "caution"
+        },
+        "caps": [
+          {
+            "rule": "class_window_cap",
+            "capMinutes": 1680,
+            "usedMinutes": 1680,
+            "remainingMinutes": 0,
+            "bufferLeftMinutes": -90,
+            "status": "caution"
+          }
+        ],
+        "days": [
+          {
+            "date": "2027-01-07",
+            "kind": "class",
+            "minutes": 0
+          },
+          {
+            "date": "2027-01-08",
+            "kind": "class",
+            "minutes": 360
+          },
+          {
+            "date": "2027-01-09",
+            "kind": "class",
+            "minutes": 360
+          },
+          {
+            "date": "2027-01-10",
+            "kind": "class",
+            "minutes": 360
+          },
+          {
+            "date": "2027-01-11",
+            "kind": "class",
+            "minutes": 240
+          },
+          {
+            "date": "2027-01-12",
+            "kind": "class",
+            "minutes": 360
+          },
+          {
+            "date": "2027-01-13",
+            "kind": "class",
+            "minutes": 0
+          }
+        ]
+      },
+      "issues": [
+        {
+          "rule": "class_window_cap",
+          "windowStart": "2027-01-07",
+          "windowEnd": "2027-01-13",
+          "capMinutes": 1680,
+          "usedMinutes": 1860,
+          "remainingMinutes": -180,
+          "status": "over",
+          "overByMinutes": 180,
+          "intoBufferMinutes": 270,
+          "preExisting": false
+        },
+        {
+          "rule": "class_window_cap",
+          "windowStart": "2027-01-08",
+          "windowEnd": "2027-01-14",
+          "capMinutes": 1680,
+          "usedMinutes": 1860,
+          "remainingMinutes": -180,
+          "status": "over",
+          "overByMinutes": 180,
+          "intoBufferMinutes": 270,
+          "preExisting": false
+        }
+      ],
+      "legalMaxMinutes": 0,
+      "maxSafeMinutes": 0,
+      "nextSafeDate": "2027-01-15",
+      "overlaps": [],
+      "proposedMinutes": 180,
+      "safe": false,
+      "safetyBufferMinutes": 90
+    },
+    {
+      "busiestAfter": {
+        "start": "2027-01-09",
+        "end": "2027-01-15",
+        "classMinutes": 1500,
+        "totalMinutes": 1500,
+        "isCrossover": false,
+        "status": "ok",
+        "binding": {
+          "rule": "class_window_cap",
+          "capMinutes": 1680,
+          "usedMinutes": 1500,
+          "remainingMinutes": 180,
+          "bufferLeftMinutes": 90,
+          "status": "ok"
+        },
+        "caps": [
+          {
+            "rule": "class_window_cap",
+            "capMinutes": 1680,
+            "usedMinutes": 1500,
+            "remainingMinutes": 180,
+            "bufferLeftMinutes": 90,
+            "status": "ok"
+          }
+        ],
+        "days": [
+          {
+            "date": "2027-01-09",
+            "kind": "class",
+            "minutes": 360
+          },
+          {
+            "date": "2027-01-10",
+            "kind": "class",
+            "minutes": 360
+          },
+          {
+            "date": "2027-01-11",
+            "kind": "class",
+            "minutes": 240
+          },
+          {
+            "date": "2027-01-12",
+            "kind": "class",
+            "minutes": 360
+          },
+          {
+            "date": "2027-01-13",
+            "kind": "class",
+            "minutes": 0
+          },
+          {
+            "date": "2027-01-14",
+            "kind": "class",
+            "minutes": 0
+          },
+          {
+            "date": "2027-01-15",
+            "kind": "class",
+            "minutes": 180
+          }
+        ]
+      },
+      "busiestBefore": {
+        "start": "2027-01-09",
+        "end": "2027-01-15",
+        "classMinutes": 1320,
+        "totalMinutes": 1320,
+        "isCrossover": false,
+        "status": "ok",
+        "binding": {
+          "rule": "class_window_cap",
+          "capMinutes": 1680,
+          "usedMinutes": 1320,
+          "remainingMinutes": 360,
+          "bufferLeftMinutes": 270,
+          "status": "ok"
+        },
+        "caps": [
+          {
+            "rule": "class_window_cap",
+            "capMinutes": 1680,
+            "usedMinutes": 1320,
+            "remainingMinutes": 360,
+            "bufferLeftMinutes": 270,
+            "status": "ok"
+          }
+        ],
+        "days": [
+          {
+            "date": "2027-01-09",
+            "kind": "class",
+            "minutes": 360
+          },
+          {
+            "date": "2027-01-10",
+            "kind": "class",
+            "minutes": 360
+          },
+          {
+            "date": "2027-01-11",
+            "kind": "class",
+            "minutes": 240
+          },
+          {
+            "date": "2027-01-12",
+            "kind": "class",
+            "minutes": 360
+          },
+          {
+            "date": "2027-01-13",
+            "kind": "class",
+            "minutes": 0
+          },
+          {
+            "date": "2027-01-14",
+            "kind": "class",
+            "minutes": 0
+          },
+          {
+            "date": "2027-01-15",
+            "kind": "class",
+            "minutes": 0
+          }
+        ]
+      },
+      "issues": [],
+      "legalMaxMinutes": 720,
+      "maxSafeMinutes": 270,
+      "nextSafeDate": null,
+      "overlaps": [],
+      "proposedMinutes": 180,
+      "safe": true,
+      "safetyBufferMinutes": 90
+    },
+    {
+      "busiestAfter": {
+        "start": "2027-01-09",
+        "end": "2027-01-15",
+        "classMinutes": 1620,
+        "totalMinutes": 1620,
+        "isCrossover": false,
+        "status": "caution",
+        "binding": {
+          "rule": "class_window_cap",
+          "capMinutes": 1680,
+          "usedMinutes": 1620,
+          "remainingMinutes": 60,
+          "bufferLeftMinutes": -30,
+          "status": "caution"
+        },
+        "caps": [
+          {
+            "rule": "class_window_cap",
+            "capMinutes": 1680,
+            "usedMinutes": 1620,
+            "remainingMinutes": 60,
+            "bufferLeftMinutes": -30,
+            "status": "caution"
+          }
+        ],
+        "days": [
+          {
+            "date": "2027-01-09",
+            "kind": "class",
+            "minutes": 360
+          },
+          {
+            "date": "2027-01-10",
+            "kind": "class",
+            "minutes": 360
+          },
+          {
+            "date": "2027-01-11",
+            "kind": "class",
+            "minutes": 240
+          },
+          {
+            "date": "2027-01-12",
+            "kind": "class",
+            "minutes": 360
+          },
+          {
+            "date": "2027-01-13",
+            "kind": "class",
+            "minutes": 0
+          },
+          {
+            "date": "2027-01-14",
+            "kind": "class",
+            "minutes": 0
+          },
+          {
+            "date": "2027-01-15",
+            "kind": "class",
+            "minutes": 300
+          }
+        ]
+      },
+      "busiestBefore": {
+        "start": "2027-01-09",
+        "end": "2027-01-15",
+        "classMinutes": 1320,
+        "totalMinutes": 1320,
+        "isCrossover": false,
+        "status": "ok",
+        "binding": {
+          "rule": "class_window_cap",
+          "capMinutes": 1680,
+          "usedMinutes": 1320,
+          "remainingMinutes": 360,
+          "bufferLeftMinutes": 270,
+          "status": "ok"
+        },
+        "caps": [
+          {
+            "rule": "class_window_cap",
+            "capMinutes": 1680,
+            "usedMinutes": 1320,
+            "remainingMinutes": 360,
+            "bufferLeftMinutes": 270,
+            "status": "ok"
+          }
+        ],
+        "days": [
+          {
+            "date": "2027-01-09",
+            "kind": "class",
+            "minutes": 360
+          },
+          {
+            "date": "2027-01-10",
+            "kind": "class",
+            "minutes": 360
+          },
+          {
+            "date": "2027-01-11",
+            "kind": "class",
+            "minutes": 240
+          },
+          {
+            "date": "2027-01-12",
+            "kind": "class",
+            "minutes": 360
+          },
+          {
+            "date": "2027-01-13",
+            "kind": "class",
+            "minutes": 0
+          },
+          {
+            "date": "2027-01-14",
+            "kind": "class",
+            "minutes": 0
+          },
+          {
+            "date": "2027-01-15",
+            "kind": "class",
+            "minutes": 0
+          }
+        ]
+      },
+      "issues": [
+        {
+          "rule": "class_window_cap",
+          "windowStart": "2027-01-09",
+          "windowEnd": "2027-01-15",
+          "capMinutes": 1680,
+          "usedMinutes": 1620,
+          "remainingMinutes": 60,
+          "status": "caution",
+          "overByMinutes": 0,
+          "intoBufferMinutes": 30,
+          "preExisting": false
+        }
+      ],
+      "legalMaxMinutes": 360,
+      "maxSafeMinutes": 270,
+      "nextSafeDate": "2027-01-16",
+      "overlaps": [],
+      "proposedMinutes": 300,
+      "safe": true,
+      "safetyBufferMinutes": 90
+    }
+  ]
+}

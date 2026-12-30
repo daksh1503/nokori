@@ -5,7 +5,10 @@ import {
   type Frame,
   FrameGate,
   Hero,
+  IRIS_MS,
   Keep,
+  MAX_FPS,
+  REST_FPS,
   Stage,
   type StageClock,
   type StageOptions,
@@ -141,16 +144,86 @@ describe("the frame gate", () => {
     expect(gate.isDue(5010)).toBe(false);
     expect(gate.isDue(5034)).toBe(true);
   });
+
+  it("changes its pace: a faster one is due at once, a slower one is not", () => {
+    const gate = new FrameGate(REST_FPS);
+    expect(gate.isDue(0)).toBe(true);
+    expect(gate.wait(40)).toBe(60);
+    gate.setPace(MAX_FPS);
+    expect(gate.wait(40)).toBe(0);
+    expect(gate.isDue(40)).toBe(true);
+    gate.setPace(REST_FPS);
+    expect(gate.isDue(50)).toBe(false);
+  });
 });
 
 describe("the loop", () => {
-  it("draws at once, then 30 pictures a second", async () => {
+  it.each([60, 120])(
+    "draws at once, then idles at 8 to 12 pictures a second (%i Hz)",
+    async (hz) => {
+      makeStage().start();
+      expect(seen).toHaveLength(1);
+      await clock.pass(10_000, hz);
+      expect(seen.length).toBeGreaterThanOrEqual(80);
+      expect(seen.length).toBeLessThanOrEqual(120);
+      // idle time is real time
+      expect(seen.at(-1)!.time).toBeGreaterThan(9500);
+    },
+  );
+
+  it("sleeps between two pictures at rest", async () => {
     makeStage().start();
-    expect(seen).toHaveLength(1);
-    await clock.pass(2000);
-    expect(seen.length).toBeGreaterThan(55);
-    expect(seen.length).toBeLessThanOrEqual(62);
-    expect(seen.at(-1)!.time).toBeGreaterThan(1800);
+    await clock.pass(20);
+    expect([clock.frames.size, clock.timers.size]).toEqual([0, 1]);
+  });
+
+  it("wakes at once when something stirs it, for as long as asked", async () => {
+    const stage = makeStage();
+    stage.start();
+    await clock.pass(1040);
+    const idle = seen.length;
+    stage.stir(1000);
+    await clock.pass(17);
+    expect(seen).toHaveLength(idle + 1);
+    await clock.pass(983);
+    const stirred = seen.length - idle;
+    expect(stirred).toBeGreaterThanOrEqual(27);
+    expect(stirred).toBeLessThanOrEqual(31);
+    await clock.pass(1000);
+    expect(seen.length - idle - stirred).toBeLessThanOrEqual(12);
+  });
+
+  it("does not begin a movement with a leap", async () => {
+    const stage = makeStage();
+    stage.start();
+    await clock.pass(1090);
+    const before = seen.length;
+    stage.stir(200);
+    await clock.pass(200);
+    expect(Math.max(...seen.slice(before).map((f) => f.dt))).toBeLessThan(0.06);
+  });
+
+  it("draws nothing under a sheet, and at once when it is gone", async () => {
+    const stage = makeStage();
+    stage.start();
+    stage.setCovered(true);
+    const covered = seen.length;
+    const wait = stage.whenSeen();
+    await clock.pass(5000);
+    expect(seen).toHaveLength(covered);
+    stage.setCovered(false);
+    expect(seen).toHaveLength(covered + 1);
+    expect(await wait).toBe(true);
+    expect(await stage.whenSeen()).toBe(true);
+  });
+
+  it("lets nobody wait for a picture that is gone", async () => {
+    const stage = makeStage();
+    stage.setCovered(true);
+    const wait = stage.whenSeen();
+    stage.destroy();
+    expect(await wait).toBe(false);
+    expect(await stage.whenSeen()).toBe(false);
   });
 
   it("stops while the tab is hidden and goes on without a jump", async () => {
@@ -159,7 +232,7 @@ describe("the loop", () => {
     await clock.pass(500);
     hidden.mockReturnValue(true);
     document.dispatchEvent(new Event("visibilitychange"));
-    expect(clock.frames.size).toBe(0);
+    expect(clock.frames.size + clock.timers.size).toBe(0);
     const { length } = seen;
     const { time } = seen.at(-1)!;
     await clock.pass(60_000, 10);
@@ -168,7 +241,7 @@ describe("the loop", () => {
     document.dispatchEvent(new Event("visibilitychange"));
     await clock.pass(100);
     expect(seen.length).toBeGreaterThan(length);
-    expect(seen.at(-1)!.time - time).toBeLessThan(200);
+    expect(seen.at(-1)!.time - time).toBeLessThan(260);
   });
 
   it("stops while the canvas is off screen", async () => {
@@ -244,6 +317,20 @@ describe("the student", () => {
     expect(hero.x).toBe(40);
   });
 
+  it("strolls without asking for more pictures, and no tap makes it jump", async () => {
+    const stage = makeStage();
+    stage.start();
+    const hero = new Hero(stage);
+    const done = hero.walk(44, { dotsASecond: 22, calm: true });
+    await clock.pass(1000);
+    expect(seen.length).toBeLessThanOrEqual(12);
+    stage.skip();
+    await clock.pass(100);
+    expect(hero.x).toBeLessThan(40);
+    await clock.pass(1000);
+    expect(await done).toBe(true);
+  });
+
   it("is there at once after a tap, and gives way to a new walk", async () => {
     const stage = makeStage();
     stage.start();
@@ -256,7 +343,7 @@ describe("the student", () => {
     expect(hero.x).toBe(500);
     const left = hero.walk(0);
     await clock.pass(100);
-    const right = hero.walk(500, 200);
+    const right = hero.walk(500, { maxMs: 200 });
     await clock.pass(300);
     expect(await left).toBe(false);
     expect(await right).toBe(true);
@@ -385,6 +472,19 @@ describe("small things", () => {
     iris(asPen(g), 20, 10, { x: 10, y: 5 }, 0);
     expect(g.fillRect.mock.calls).toEqual([[0, 0, 20, 10]]);
   });
+
+  it.each([60, 30, 12])(
+    "the wipe closes in time on a device with %i pictures a second",
+    async (hz) => {
+      const timers = new Timers(clock);
+      const g = pen();
+      let isOver = false;
+      const o = { width: 20, height: 10, centre: { x: 10, y: 5 }, timers };
+      void playIris(asPen(g), { ...o, to: "closed" }).then(() => (isOver = true));
+      await clock.pass(IRIS_MS.closed + 1000 / hz, hz);
+      expect(isOver).toBe(true);
+    },
+  );
 
   it("the wipe plays, can be skipped, and never leaves the canvas dark", async () => {
     const g = pen();

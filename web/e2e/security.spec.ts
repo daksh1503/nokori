@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fake-api";
 
-import { fakeApi } from "./fake-api";
+test.use({ signedIn: false });
 
 // The static server sends vercel.json's headers, so these tests run the app
 // under the production Content-Security-Policy.
@@ -45,10 +45,10 @@ test("the signed-in app runs under the CSP without violations", async ({ page })
       violations.push(msg.text());
     }
   });
-  await fakeApi(page);
   await page.goto("/en/");
   await page.getByRole("button", { name: "Try the demo" }).first().click();
-  for (const path of ["/en/home/", "/en/calendar/", "/en/settings/"]) {
+  await expect(page).toHaveURL(/\/en\/home\/$/);
+  for (const path of ["/en/home/", "/en/calendar/", "/en/settings/", "/en/onboarding/"]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   }

@@ -2,7 +2,15 @@ import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { CalendarDay, HoursLeft, Meter, Shift } from "@/lib/api";
-import { decidingDays, firstNoTime, isWorked, leftKind, nextWithTime, townDays } from "@/lib/facts";
+import {
+  decidingDays,
+  firstNoTime,
+  isWorked,
+  leftKind,
+  nextWithTime,
+  noTimeRuns,
+  townDays,
+} from "@/lib/facts";
 import { useWords } from "@/lib/words";
 
 import { renderWithIntl } from "../render";
@@ -65,6 +73,19 @@ describe("firstNoTime", () => {
   });
   it("is null when every day has time, and past days never count", () => {
     expect(firstNoTime([day("2026-12-27", null), day("2026-12-28", 0)])).toBeNull();
+  });
+  it("noTimeRuns names every run; the last one stays open when the days end inside it", () => {
+    const days = [
+      day("2026-12-27", null),
+      day("2026-12-28", 1620),
+      day("2026-12-29", 0),
+      day("2026-12-30", 1620),
+      day("2026-12-31", 1620),
+    ];
+    expect(noTimeRuns(days)).toMatchObject([
+      { from: "2026-12-28", to: "2026-12-28", again: { date: "2026-12-29" } },
+      { from: "2026-12-30", to: "2026-12-31", again: null },
+    ]);
   });
   it("nextWithTime skips today", () => {
     const days = [day("2026-12-28", 0), day("2026-12-29", 1590), day("2026-12-30", 60)];
@@ -155,5 +176,18 @@ describe("the words", () => {
       bufferLeftMinutes: -90,
     });
     expect(say(m)[1]).toBe("8h of 8h used on Sat 2 Jan, the limit for one vacation day.");
+  });
+  it("never gives an end to days without time when it does not know the end", () => {
+    function Range() {
+      const again = left("2027-01-11", meter(0));
+      const known = { from: "2026-12-28", to: "2027-01-10", again };
+      return (
+        <p>{useWords().noTime([known, { from: "2027-02-11", to: "2027-02-14", again: null }])}</p>
+      );
+    }
+    const { container } = renderWithIntl(<Range />);
+    expect(container.textContent!.replace(/\u00a0/g, " ")).toBe(
+      "No time left to add: 28 Dec–10 Jan and Thu 11 Feb and later",
+    );
   });
 });

@@ -215,7 +215,6 @@ describe("scenes", () => {
     ["house", () => houseWallPic(22, 180, 5, true), 22, 189],
     ["lit room", () => litRoomPic(20, 40, "#123"), 20, 40],
     ["back street", () => backStreetPic(300), 300, 66],
-    ["cork board", () => extra.corkPic(130, 282, 22), 130, 282],
     ["uniform", () => extra.uniformPic("#fff", "é"), 24, 32],
     ["jar", () => extra.plumJarPic(99), 28, 32],
     ["cloth", () => clothPic(130, 50), 130, 50],
@@ -232,5 +231,16 @@ describe("scenes", () => {
     expect(squarePic(130, colors).i).toEqual(squarePic(130, colors).i);
     const [a, b] = [seeded(7), seeded(7)];
     expect([a(), a(), a()]).toEqual([b(), b(), b()]);
+  });
+});
+
+describe("seeded", () => {
+  it.each([-5, 0, 7, 2147483647])("seed %i gives numbers from 0 to 1", (seed) => {
+    const next = seeded(seed);
+    for (let i = 0; i < 50; i++) {
+      const n = next();
+      expect(n).toBeGreaterThanOrEqual(0);
+      expect(n).toBeLessThanOrEqual(1);
+    }
   });
 });
