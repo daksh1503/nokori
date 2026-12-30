@@ -91,7 +91,7 @@ The product owner asked for a high-tech UI that makes people say "wow" on Home, 
 - **If checks are ever made required** in GitHub's branch rules: a skipped workflow never reports back, so such a pull request would wait for ever. Change how they skip first.
 
 ### Failed checks keep a push offline (2026-12-31, branch `ci/gate-deployments`)
-- **How:** on `main`, `checks.yml` starts the API, web and security checks. Its last job, "Ready to go live", passes only if all three did. Vercel (project `nokori-web`, Deployment Checks) builds a push at once and gives it the live address only after that job. **The Vercel part is set up by hand, shortly before the merge**; until `checks.yml` is on `main`, nothing could go live.
+- **How:** on `main`, `checks.yml` starts the API, web and security checks. Its last job, "Ready to go live", passes only if all three did. Vercel (project `nokori-web`, Deployment Checks) builds a push at once and gives it the live address only after that job. The Vercel check was added on 2026-12-31. The first push with it was built after 15 seconds, waited, and went live by itself after 115 seconds.
 - **Renaming the job** means changing it in Vercel too, or nothing goes live any more.
 - **When a push does not show up:** open its "Checks" run in GitHub Actions. If a check failed for no good reason, rerun the failed jobs. In an emergency, press "Force Promote" in Vercel.
 - **The weekly security run** has a concurrency group of its own. It runs on `main` too, and would otherwise cancel the checks a push is waiting for.
