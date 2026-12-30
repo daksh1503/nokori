@@ -141,7 +141,7 @@ Milestone 5: AI shift import (extractor interface, Gemini implementation, valida
 - **Proof that both agree:** the API's own tests also run on memstore (`memory_test.go`), and `demo-engine.test.ts` asks the committed file all 185 answers in `e2e/recorded`, which came from the real API on Postgres.
 - **After changing Go code run `make demo`** and commit `web/public/demo` and `web/scripts/demo-sources.json`; a web test fails until then. The file is committed because Vercel's build has no Go.
 - **A refresh ends the demo**, because shifts may not be kept in browser storage (SPEC §14). The visitor lands on the landing page and can start again. The sign over the screens says so.
-- **Size and speed:** 3.0 MB, downloaded on the tap. Measured from tap to Home on a Mac: about 0.4 s without a limit, 1.1 s at 30 Mbps, 2.9 s at 10 Mbps, 8.5 s at 3 Mbps. After that an answer takes 1 to 3 ms. Not measured on a real phone.
+- **Size and speed:** 3.0 MB. It is downloaded and started one second after the landing page has loaded (owner, 2026-12-31), but not for signed-in users, and with the browser's data saver on only on the tap. Measured from tap to Home on a Mac: about 0.3 s once it is there, which takes roughly 1 s at 30 Mbps, 3 s at 10 Mbps and 9 s at 3 Mbps; who taps earlier waits for the rest. After that an answer takes 1 to 3 ms. Not measured on a real phone.
 - `GET /api/me` answered with 404 counts as "not signed in": a site without an API behind it.
 
 ### UI redesign, stage 6 (2026-12-30)

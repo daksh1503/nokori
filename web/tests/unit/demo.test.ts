@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "@/lib/api";
-import { withDemo } from "@/lib/demo";
+import { prepareDemo, withDemo } from "@/lib/demo";
 
 type Message = { id: number; now: number; method: string; path: string; body: string };
 
@@ -101,6 +101,45 @@ describe("where requests go", () => {
     await api.startDemo();
     await api.startDemo();
     expect(FakeWorker.all.map((w) => w.isRunning)).toEqual([false, true]);
+  });
+});
+
+describe("a demo that is prepared before the tap", () => {
+  it("is the one that starts, and is prepared only once", async () => {
+    const { api, server } = open();
+    prepareDemo();
+    prepareDemo();
+    expect(FakeWorker.all.map((w) => w.asked)).toEqual([[]]);
+    expect((await api.startDemo()).id).toBe("demo");
+    expect(FakeWorker.all).toHaveLength(1);
+    expect(server).not.toHaveBeenCalled();
+  });
+
+  it("does not catch requests: until the tap they go to the server", async () => {
+    const { api, heard } = open();
+    prepareDemo();
+    expect((await api.me()).id).toBe("real");
+    expect(heard()).toEqual(["/api/me"]);
+    await api.signInWithGoogle("token");
+    expect(FakeWorker.all[0]!.isRunning).toBe(false);
+  });
+
+  it("is tried again on the tap when it could not be prepared", async () => {
+    const { api } = open();
+    prepareDemo();
+    FakeWorker.all[0]!.onmessage?.({ data: { failed: true } });
+    expect((await api.startDemo()).id).toBe("demo");
+    expect(FakeWorker.all).toHaveLength(2);
+  });
+
+  it("is not prepared when the browser saves data", () => {
+    Object.defineProperty(navigator, "connection", {
+      value: { saveData: true },
+      configurable: true,
+    });
+    prepareDemo();
+    Reflect.deleteProperty(navigator, "connection");
+    expect(FakeWorker.all).toEqual([]);
   });
 });
 

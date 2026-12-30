@@ -14,6 +14,7 @@ class DemoApi {
   private readonly worker = new Worker("/demo/worker.js");
   private readonly waiting = new Map<number, Waiting>();
   private asked = 0;
+  isClosed = false;
 
   constructor() {
     this.worker.onmessage = ({ data }: MessageEvent<Answer>) => {
@@ -35,10 +36,27 @@ class DemoApi {
 
   /** Whoever still waits hears the same as when a connection is lost. */
   close() {
+    this.isClosed = true;
     this.worker.terminate();
     for (const { reject } of this.waiting.values()) reject(new TypeError("the demo has stopped"));
     this.waiting.clear();
   }
+}
+
+/** A demo that nobody has asked for yet: downloaded and started, without any data. */
+let prepared: DemoApi | null = null;
+
+/** Gets the engine ready before the tap. Fails silently: the tap tries again. */
+export function prepareDemo() {
+  const { connection } = navigator as { connection?: { saveData?: boolean } };
+  if (connection?.saveData) return;
+  if (!prepared || prepared.isClosed) prepared = new DemoApi();
+}
+
+function takePrepared(): DemoApi | null {
+  const ready = prepared?.isClosed ? null : prepared;
+  prepared = null;
+  return ready;
 }
 
 /** Sends requests to the server, or to the demo while there is one. */
@@ -53,9 +71,10 @@ export function withDemo(server: FetchLike): FetchLike {
     const { pathname, search } = new URL(String(input), window.location.href);
     if (pathname === "/api/demo/session") {
       end();
-      demo = new DemoApi();
+      demo = takePrepared() ?? new DemoApi();
     } else if (pathname === "/api/auth/google") {
       end();
+      takePrepared()?.close();
     }
     if (!demo) return server(input, init);
 
