@@ -92,7 +92,7 @@ Milestone 5: AI shift import (extractor interface, Gemini implementation, valida
 
 - **gosec runs inside golangci-lint** (no new tool, under 1s). `math/rand` (G404) is allowed in `_test.go` files only.
 - **Separate `Security` workflow**, parallel to CI so the build isn't slower: `govulncheck` for Go, `npm audit --omit=dev --audit-level=high` for the web app (reads the lockfile only, no install). It also runs every Monday to catch new advisories against unchanged code.
-- **Dependabot** weekly, grouped to one PR per ecosystem (Go, npm prod, npm dev, Actions).
+- **Dependabot** monthly (weekly until 2026-12-31), routine updates grouped to one PR per ecosystem (Go, npm, Actions). Major npm updates come as separate PRs.
 - **Secret scanning and push protection** were already on in GitHub, so no gitleaks.
 - **Fixed now:** Postgres in docker-compose binds to 127.0.0.1 only; request logs record the chi route pattern (`/cal/{token}.ics`), never the raw path; security headers on every API response (nosniff, DENY framing, `default-src 'none'` CSP, no-referrer, `no-store`, HSTS); client `X-Request-Id` accepted only if it matches `[A-Za-z0-9._-]{1,64}`; production refuses to start without an explicit https `WEB_ORIGIN`, and any `WEB_ORIGIN` must be a bare origin (no `*`, path or credentials).
 - **SQL injection:** gosec (G201/G202/G701) fails the lint step on SQL built with `fmt.Sprintf` or `+`; verified with a probe file. All queries go through sqlc parameters from M3.
