@@ -23,9 +23,9 @@ type Deps struct {
 	// Now returns the current time; injected so handlers are testable.
 	Now func() time.Time
 
-	// Store is the database. When nil, only /healthz is served (used by the
+	// Store is where the data is kept. When nil, only /healthz is served (used by the
 	// middleware tests, which need no database).
-	Store *store.Store
+	Store store.Store
 	// Google verifies Google ID tokens; nil disables Google sign-in.
 	Google auth.GoogleVerifier
 	// WebOrigin is the only origin allowed to call the API from a browser.
