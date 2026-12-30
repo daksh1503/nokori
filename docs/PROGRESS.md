@@ -10,7 +10,8 @@ Milestone 4: Core UI (done, 2026-12-19, on `feat/core-ui`, branched from `feat/d
 
 - **Stage 3, the design system, is done (2026-12-29).** SPEC §12 and `docs/DESIGN.md` describe Pixel town. The parts are in `web/components/ui` and `web/components/town`, the drawings in `web/lib/pixel` (plain code, no packages), frames and icons are made by `web/scripts/draw-ui.mjs`, fonts by `web/scripts/fonts` (about 99 KB in all). A fresh critic reviewed it by day and by night; all 15 findings were fixed, among them two bugs: a tap on a message closed the open sheet and lost what was typed, and the keyboard focus was lost when a sheet closed.
 - **The API has four new facts, all from `internal/rules` (SPEC §11):** hours left for each day (`left`), whole stretches over the limit (`over`), what removing each shift would do (`GET /api/calendar/fix`) and the next safe day for the same times (`nextSafeDate`). The interface needs them so that it never works out hours itself.
-- **Next: Stage 4, the screens.** The old screens still run on the new parts through `web/app/legacy.css`, which goes away with the last of them. The Playwright tests describe the old screens and are updated at the end of Stage 4.
+- **Stage 4, the screens, is done (2026-12-30).** Landing, onboarding, Home, the notice board, the calendar (month, 7 days, Fix), the shift sheet, the check and Settings are rebuilt as Pixel town. Each part had a fresh critic and a second round. One motion pass went over all screens. The old screens, their style sheet (`legacy.css`) and their drawings are deleted; the tests describe the new screens. Every fact the old tests protected has a home in the new ones.
+- **Next: Stage 5, trying to break it** (cold readers, accessibility, truth, speed, code review), then Stage 6, the final checks and pictures.
 
 ## Done
 
@@ -125,6 +126,21 @@ Milestone 5: AI shift import (extractor interface, Gemini implementation, valida
 - **Dates are handled as plain calendar strings** (`lib/dates.ts`) and today's date comes from the user's IANA zone, so the browser's own zone never shifts a day.
 - **`scripts/serve-static.mjs` can proxy `/api/*`** to a local Go API (`API_PROXY=http://localhost:8080`), matching Vercel's rewrite, to try the static build end to end on one origin.
 - **Fixed from Milestone 3:** the shift response still carried an unused `overlapsWith` field (always null); removed here. PR #6's branch still has it until this branch is merged.
+
+### UI redesign, stage 4 (2026-12-30)
+
+- **A picture never says what the words have taken back.** After a change the hours are "known", "counting" or "old" (`lib/use-slow-refresh.ts`). While they are not known, the lunch box has its lid on, the map is bare earth without signs, a futon waits, and no old amount is shown. Snow only ever means "no time left"; past and unknown days are bare earth.
+- **Reading requests give up after 25 seconds** and then count as a lost connection, with "Try again". Saving never gives up by itself, because the server may have saved.
+- **The check** opens with "Which shift?" and "Check these times". When a check fails there is "Try again", and "Add it, not checked" for the shift sheet. Changing only the note or the branch needs no check.
+- **Yes, Risky, No:** exactly the recommended maximum is a "Yes", one minute more is "Risky".
+- **Problems are listed by date**, the first one first, on Home, the board and the calendar. A link to a problem names both ends (`/calendar?fix=…&to=…`), because a vacation day over 8h and the 7 days from it can begin on the same day.
+- **Onboarding** saves the permit and the buffer the moment they are picked. All steps stay in place, so "Back" loses nothing.
+- **Movement:** 10 pictures a second at rest, 30 while something moves, none under a full sheet or in a hidden tab. The walk to a near place takes 0.40 s, not the 0.3 s we aimed at: shorter, it cannot be seen. With the keyboard there is no walk. A slip taken off the notice board has no animation of its own; the message with "Undo" says it.
+- **Messages** stand at the foot of the picture on phones (Home, calendar), so they never cover the answer or the keys at the top.
+- **Jobs and branches come in a stable order** (`ORDER BY archived, created_at, name, id`): two made in the same moment used to change places. No change to the saved data.
+- **`lucide-react` is removed:** all icons are our own pixel drawings (SPEC §3).
+- **Browser tests** replay recorded answers of the real API (`web/e2e/recorded`). A question that was not recorded fails the test. To record again, delete the file and run `RECORD=http://127.0.0.1:8080 npx playwright test --workers=1` against a local API. They do not notice when the API itself changes; the Go tests cover that.
+- **Known:** late in the evening the answer can still say "24h+ left today": it is the limit's room, and a shift may run past midnight, but the day itself is nearly over.
 
 ### UI redesign, stage 2B (2026-12-28)
 

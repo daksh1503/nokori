@@ -18,6 +18,8 @@ A small 16-bit street in a Japanese town, in the winter of 1993. The student sta
 | A shop with its shutter down | A shift already worked |
 | Snow on the ground | No time left on that day |
 | Grass and a wooden sign | Time left on that day |
+| Bare earth | A past day, or hours that are not known right now |
+| The lid on the lunch box | The hours are being counted again |
 | The Big Futon, asleep on the road | These days are over the limit |
 | Orange and white kerb | The 7 days that decide the day you tapped |
 | Day and night | Light and dark theme |
@@ -105,7 +107,8 @@ Frames are drawn dot by dot by `web/scripts/draw-ui.mjs`, which writes them into
 | `Confirm` | A question and two keys | The last step before removing. Takes the place of the buttons that asked |
 | `Segmented` | Keys side by side, the picked one yellow and pressed | Native radio buttons |
 | `Sheet` | The text box, rising from the bottom; with `scene`, a drawing above it and the full screen on phones | Radix dialog. `unsaved` asks before closing. The focus goes back to where it came from |
-| `useToast()` | A small text box with the sparrow | Polite live region; Undo stays 8 seconds. At the bottom; at the top while a sheet is open |
+| `useToast()` | A small text box with the sparrow | Polite live region; Undo stays 8 seconds. On phones at the foot of the picture (the element marked `data-toasts-low`), else at the top; on wide screens at the bottom; at the top while a sheet is open |
+| `Counting`, `useFreshness()` | "Counting again" with the sparrow | While hours are reloading slowly, or after a failed reload, no old amount and no picture of one is shown |
 | `StatusWord` | Icon and word in the status colour | "Under the limit", "No time left", "1h over the limit" |
 | `EmptyState`, `ErrorState`, `Loading` | A small drawing, one sentence, one action | The sparrow hops while loading; never grey bars. A rice ball is never decoration: it means an hour |
 
@@ -164,16 +167,20 @@ export function ExampleScreen() {
 | Moment | What moves | Time |
 |-|-|-|
 | Opening the app | Signs swing in, the student walks in, the lid slides off the box | 1.6 s, once per page load |
-| Lunch box at rest | A rice ball hops now and then, a little steam | every few seconds |
+| The street at rest | One small thing at a time: birds, the cat, a neighbour, a rice ball, a stroll. Nothing rings or looks like news | every 3.5 to 11 s |
 | Adding a shift | The shop drops onto its plot; rice balls leave the box | 0.6 s |
 | Removing a shift | The shop goes up in dust; the sign comes back | 0.6 s |
 | "Yes" | The shutter rolls up, a rice ball is thrown over | 1.2 s |
-| "No" | The Big Futon drops in front of the door | 0.7 s |
-| Changing screens | The student walks to the thing; the picture closes to a circle and opens | 0.6 s at most, any tap skips it |
+| "Risky" | The shutter slips, the keeper catches it and holds it half open | 0.6 s |
+| "No" | The shutter closes, the Big Futon drops in front of it; the picture does not shake | 0.7 s |
+| A new question | "Checking…" takes the place of the word at once, the shutter goes to half | 0.3 s |
+| Hours are counted again | The lid goes on the lunch box and comes off with the new answer; on the map the signs go and the earth is bare | 0.2 s |
+| No time left today | Snow falls on Home. It never snows for another reason | at rest |
+| Changing screens | The student walks to the thing; the picture closes to a circle (160 ms) and opens (210 ms) | 0.6 s at most to the closed picture. A tap skips it; with the keyboard there is no walk and no circle |
 | Day and night | The sky turns in eight steps, lamps come on one by one | 1.2 s |
 
 - Movement is in steps (`steps(n)` or whole dots), like the machines of the time. Exits are quicker than entrances. Pressing answers within 100 ms.
-- Only `transform`, `opacity` and the canvas move. The canvas stops when it is off screen or the tab is hidden, and never runs faster than 30 pictures a second at rest.
+- Only `transform`, `opacity` and the canvas move. The canvas stops when it is off screen or the tab is hidden, draws 10 pictures a second at rest and 30 while something moves, and none under a sheet that fills the window.
 - No flashing: nothing changes brightness over a large area more than once a second. No glow; lamps are drawn light, not blur.
 - Movement off, or `prefers-reduced-motion`: the finished picture at once, no walking, no idle movement. Everything still works.
 
