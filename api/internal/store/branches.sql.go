@@ -95,7 +95,7 @@ func (q *Queries) GetBranch(ctx context.Context, arg GetBranchParams) (Branch, e
 }
 
 const listBranches = `-- name: ListBranches :many
-SELECT id, job_id, user_id, name, address, hourly_wage_yen, archived, created_at, updated_at FROM branches WHERE job_id = $1 AND user_id = $2 ORDER BY archived, created_at, id
+SELECT id, job_id, user_id, name, address, hourly_wage_yen, archived, created_at, updated_at FROM branches WHERE job_id = $1 AND user_id = $2 ORDER BY archived, created_at, name, id
 `
 
 type ListBranchesParams struct {

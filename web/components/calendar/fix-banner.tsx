@@ -5,8 +5,10 @@ import { useTranslations } from "next-intl";
 
 import { statusBg, statusText } from "@/components/status-pill";
 import { buttonClass } from "@/components/ui/button";
-import type { Meter, OutlookDay } from "@/lib/api";
+import type { FixView } from "@/components/calendar/fix";
+import type { Meter } from "@/lib/api";
 import { useFormat } from "@/lib/format";
+import type { ReactNode } from "react";
 
 const icons = { ok: CheckCircle2, caution: AlertTriangle, over: AlertOctagon };
 const words = {
@@ -17,32 +19,37 @@ const words = {
 } as const;
 
 /**
- * Shown when the calendar was opened from "Fix this week": follows that
- * 7-day window as shifts change (numbers come from the status endpoint, i.e.
- * the rules engine) and confirms once it is back under the limit.
+ * Shown when the calendar was opened to fix a week: names the exact days that
+ * are over (numbers come from the rules engine), holds the list of shifts that
+ * could go, and confirms once everything is back under the limit.
  */
 export function FixBanner({
-  day,
+  view,
   fixed,
   onClose,
+  children,
 }: {
-  day?: OutlookDay;
+  view?: FixView;
   /** The window needed fixing earlier in this visit. "Fixed" is only said then. */
   fixed: boolean;
   onClose: () => void;
+  /** Under the words, while the days are over. */
+  children?: ReactNode;
 }) {
   const t = useTranslations("Calendar");
   const f = useFormat();
   // Hold the banner's place while the window loads, so the grid doesn't jump.
-  if (!day) return <div className="skeleton mb-4 h-[72px] rounded-[20px]" aria-hidden="true" />;
-  // The binding meter is the tightest rule for that window.
-  const m = day.binding;
+  if (!view) return <div className="skeleton mb-4 h-[72px] rounded-[20px]" aria-hidden="true" />;
+  const { over, day } = view;
+  const m = over ? over.worst : day.binding;
   const Icon = icons[m.status];
   const values = {
     range:
       m.rule === "vacation_daily_cap" && m.date && m.status !== "ok"
         ? f.date(m.date, "weekday")
-        : f.rangeShort(day.windowStart, day.date),
+        : over
+          ? f.rangeShort(over.worstFrom, over.worstTo)
+          : f.rangeShort(day.windowStart, day.date),
     used: f.duration(m.usedMinutes),
     cap: f.duration(m.capMinutes),
     over: f.duration(-m.remainingMinutes),
@@ -55,24 +62,24 @@ export function FixBanner({
       ? (["fixDayTitle", "fixDayBody"] as const)
       : words[m.status === "ok" && fixed ? "fixed" : m.status];
   return (
-    <div
-      role="status"
-      className="mb-4 flex min-h-[72px] items-center gap-3 rounded-[20px] bg-card py-3 pr-2 pl-4 shadow-card"
-    >
-      <Icon className={`size-6 shrink-0 ${statusText[m.status]}`} aria-hidden="true" />
-      <p className="min-w-0 flex-1 text-sm leading-snug sm:text-base">
-        <strong className={`font-bold ${statusText[m.status]}`}>{t(title, values)}</strong>{" "}
-        <span>{t(body, values)}</span>
-      </p>
-      <Gauge meter={m} />
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label={t("fixClose")}
-        className={buttonClass("ghost", "icon", "shrink-0 text-muted")}
-      >
-        <X className="size-5" aria-hidden="true" />
-      </button>
+    <div className="mb-4 rounded-[20px] bg-card py-3 pr-2 pl-4 shadow-card">
+      <div className="flex min-h-12 items-center gap-3">
+        <Icon className={`size-6 shrink-0 ${statusText[m.status]}`} aria-hidden="true" />
+        <p role="status" className="min-w-0 flex-1 text-sm leading-snug sm:text-base">
+          <strong className={`font-bold ${statusText[m.status]}`}>{t(title, values)}</strong>{" "}
+          <span>{t(body, values)}</span>
+        </p>
+        <Gauge meter={m} />
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t("fixClose")}
+          className={buttonClass("ghost", "icon", "shrink-0 text-muted")}
+        >
+          <X className="size-5" aria-hidden="true" />
+        </button>
+      </div>
+      {over && children ? <div className="mt-3 pr-2">{children}</div> : null}
     </div>
   );
 }

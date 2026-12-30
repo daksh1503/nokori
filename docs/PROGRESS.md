@@ -55,7 +55,16 @@ The product owner asked for a high-tech UI that makes people say "wow" on Home, 
 - The owner picked this design again from a recording, likes the dark version, and asked for a landing page that matches and a better light mode. SPEC §9.1 and §9.2 updated first.
 - **Landing:** opens on the same sky as Home (it runs from midnight to the time in Tokyo), with the 残り LED digits reading out the hours left in the rolling 7-day window under them. The phone mockup and icon cards are gone; the rule is drawn as three pictures. The sample's figures (`web/lib/landing-sample.ts`) were worked out by `api/internal/rules`; a test catches them drifting from the shifts drawn.
 - **Light mode:** the same sky with its light turned up (`LIGHT` in `web/lib/sky.ts`), white rail, sky-tinted page, cleaner day strips, bright shift blocks with dark ink (`.shift-block`), cobalt for today and the selected day (`--pick`). Contrast is tested for all 1440 minutes in both themes. Dark mode keeps its colours.
-- **Not deployed yet.** The hosted demo needs either a hosted API or sample data in the frontend; `vercel.json` still has the placeholder API address.
+- **Live** at https://nokori-web-vert.vercel.app since PR #16. The hosted demo still needs either a hosted API or sample data in the frontend; `vercel.json` still has the placeholder API address.
+
+### Hours left by day, exact dates and the Fix list (2026-12-31, branch `feat/night-sky`)
+- **API:** identical to `api/` on `redesign/ui-v2`: `left` for each day and `over` in `GET /api/calendar`, `over` in `GET /api/status`, `GET /api/calendar/fix`, and `tightest` and `nextSafeDate` in `POST /api/check-shift` (SPEC §11). No migrations.
+- **Calendar:** today and later days show the hours left if work is added on only that day, with one sentence saying so; they are never added up. The chosen day names the limit and its 7 days. Stretches over the limit are listed with their exact dates, on Home too.
+- **Fix list** (`components/calendar/fix.tsx`): each shift that has not started, with what removing it alone would do, in date order and all drawn alike, so nothing is recommended. Remove asks first and has Undo. While figures are being fetched the rows say "Checking…".
+- **Can I take this shift?** A yes names the closest limit and its dates; a no offers the next day the same times are safe, or says there is none in the 6 weeks after.
+- **Bugs fixed:** words typed while a job, branch or vacation was being saved were lost (now the form stays open, says "Not saved yet." and the next save updates the same entry); Safari did not give the focus back to the button that opened a sheet; after following a link, focus could stay on the page's container when the new page was still loading.
+- **Checked:** Go tests and lint; 412 unit tests; 51 end-to-end tests (1 skipped); Safari's engine by hand for the focus fix; the Fix list with Undo against the real API and Postgres.
+- **Known:** axe notes that some calendar labels word the visible text differently ("Thursday, December 31" for "31 木") and that the week view skips a heading level. Both are older than this work.
 
 ## Next
 

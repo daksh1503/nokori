@@ -86,6 +86,7 @@ export async function fakeApi(page: Page, { elsewhere = 1110 } = {}): Promise<Fa
     },
   ];
   const shifts: Shift[] = [];
+  let made = 10;
   const mk = (id: string, date: string, start: string, end: string): Shift => {
     const [s, e] = span(date, start, end);
     return {
@@ -127,6 +128,22 @@ export async function fakeApi(page: Page, { elsewhere = 1110 } = {}): Promise<Fa
         end: b,
       }));
   };
+
+  const usedNow = (without?: string) =>
+    elsewhere + shifts.filter((s) => s.id !== without).reduce((a, s) => a + s.workedMinutes, 0);
+  /** One stretch around today while the fixture's total is over 28h. */
+  const overNow = (used: number) =>
+    used > 1680
+      ? [
+          {
+            from: plusDays(t, -6),
+            to: plusDays(t, 6),
+            worst: meter(used),
+            worstFrom: plusDays(t, -6),
+            worstTo: t,
+          },
+        ]
+      : [];
 
   await page.route("**/api/**", async (route) => {
     const req = route.request();
@@ -173,7 +190,7 @@ export async function fakeApi(page: Page, { elsewhere = 1110 } = {}): Promise<Fa
         },
       });
     if (path === "/api/status") {
-      const used = elsewhere + shifts.reduce((a, s) => a + s.workedMinutes, 0);
+      const used = usedNow();
       return json(route, 200, {
         status: {
           date: t,
@@ -190,6 +207,7 @@ export async function fakeApi(page: Page, { elsewhere = 1110 } = {}): Promise<Fa
             status: "ok",
           })),
           alerts: [],
+          over: overNow(used),
           // Fixture totals; the real ones come from internal/rules.
           outlook: Array.from({ length: 28 }, (_, i) => {
             const date = plusDays(t, i);
@@ -217,9 +235,23 @@ export async function fakeApi(page: Page, { elsewhere = 1110 } = {}): Promise<Fa
       ) {
         const date = new Date(d).toISOString().slice(0, 10);
         const m = shifts.filter((s) => s.date === date).reduce((a, s) => a + s.workedMinutes, 0);
-        days.push({ date, kind: "class", minutes: m, status: "ok" });
+        const left =
+          date < t
+            ? null
+            : { date, windowStart: plusDays(t, -6), windowEnd: t, binding: meter(usedNow()) };
+        days.push({ date, kind: "class", minutes: m, status: "ok", left });
       }
-      return json(route, 200, { days });
+      return json(route, 200, { days, over: overNow(usedNow()) });
+    }
+    if (path === "/api/calendar/fix") {
+      // Shifts from today count as not started, so the tests don't depend on the clock.
+      const options = shifts
+        .filter((s) => s.date >= t)
+        .map((s) => {
+          const stillOver = overNow(usedNow(s.id));
+          return { shiftId: s.id, clears: !stillOver.length, stillOver };
+        });
+      return json(route, 200, { options });
     }
     if (path === "/api/shifts" && method === "GET") {
       const from = url.searchParams.get("from")!;
@@ -236,11 +268,16 @@ export async function fakeApi(page: Page, { elsewhere = 1110 } = {}): Promise<Fa
             conflicts,
           },
         });
-      const s = mk(`s${shifts.length + 1}`, body.date, body.start, body.end);
+      const s = mk(`s${++made}`, body.date, body.start, body.end);
       shifts.push(s);
       return json(route, 201, { shift: s });
     }
     const one = path.match(/^\/api\/shifts\/([^/]+)$/);
+    if (one && method === "DELETE") {
+      const i = shifts.findIndex((s) => s.id === one[1]);
+      if (i >= 0) shifts.splice(i, 1);
+      return route.fulfill({ status: 204 });
+    }
     if (one && method === "PATCH") {
       const i = shifts.findIndex((s) => s.id === one[1]);
       if (i < 0)
@@ -261,6 +298,7 @@ export async function fakeApi(page: Page, { elsewhere = 1110 } = {}): Promise<Fa
     if (path === "/api/check-shift") {
       const [s, e] = span(body.date, body.start, body.end);
       const proposed = e - s - (body.breakMinutes ?? 0);
+      const clash = overlaps(body.date, body.start, body.end, body.excludeShiftId);
       return json(route, 200, {
         check: {
           safe: proposed <= 270,
@@ -287,7 +325,9 @@ export async function fakeApi(page: Page, { elsewhere = 1110 } = {}): Promise<Fa
               : [],
           busiestBefore: windowOf(t, 1410),
           busiestAfter: windowOf(t, 1410 + proposed),
-          overlaps: overlaps(body.date, body.start, body.end, body.excludeShiftId),
+          tightest: { windowStart: t, windowEnd: plusDays(t, 6), meter: meter(1410 + proposed) },
+          overlaps: clash,
+          nextSafeDate: proposed > 180 || clash.length ? plusDays(body.date, 3) : null,
         },
       });
     }

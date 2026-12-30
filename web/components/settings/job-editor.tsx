@@ -15,7 +15,8 @@ import { jobVars, pct } from "@/lib/track";
 
 import { ColorPicker } from "./color-picker";
 import { JOB_COLORS, nextColor } from "./job-colors";
-import { useFormOutcome } from "./saving";
+import { NotSavedYet, useFormOutcome } from "./saving";
+import { useTyped } from "./use-typed";
 
 export { JOB_COLORS, nextColor };
 
@@ -82,21 +83,27 @@ export function JobForm({ job, onDone }: { job?: Job; onDone: (j?: Job) => void 
   const cache = useCache();
   const toast = useToast();
   const jobs = useQuery("jobs", (a) => a.listJobs());
-  const [name, setName] = useState(job?.name ?? "");
-  const [color, setColor] = useState(job?.color ?? nextColor(jobs.data));
-  const [wage, setWage] = useState(job ? String(job.hourlyWageYen) : "");
-  const [transport, setTransport] = useState(
-    job?.transportYenPerShift ? String(job.transportYenPerShift) : "",
-  );
+  const { typed, change, isStill } = useTyped({
+    name: job?.name ?? "",
+    color: job?.color ?? nextColor(jobs.data),
+    wage: job ? String(job.hourlyWageYen) : "",
+    transport: job?.transportYenPerShift ? String(job.transportYenPerShift) : "",
+  });
+  const { name, color, wage, transport } = typed;
+  /** Made by this form while more was typed into it: the next save changes this one. */
+  const [made, setMade] = useState<Job>();
+  const [unsaved, setUnsaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const { done, failed } = useFormOutcome(setError);
+  const { done, failed, isHere } = useFormOutcome(setError);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError(undefined);
+    const sent = typed;
+    const target = job ?? made;
     const input = {
       name: name.trim(),
       color,
@@ -104,7 +111,7 @@ export function JobForm({ job, onDone }: { job?: Job; onDone: (j?: Job) => void 
       transportYenPerShift: Number(transport) || 0,
     };
     try {
-      const saved = job ? await api.updateJob(job.id, input) : await api.createJob(input);
+      const saved = target ? await api.updateJob(target.id, input) : await api.createJob(input);
       // In the list at once, so a second press can't add it twice.
       cache.update<Job[]>("jobs", (list) =>
         list.some((j) => j.id === saved.id)
@@ -112,6 +119,11 @@ export function JobForm({ job, onDone }: { job?: Job; onDone: (j?: Job) => void 
           : [...list, saved],
       );
       cache.invalidate("jobs");
+      if (isHere() && !isStill(sent)) {
+        setMade(saved);
+        setUnsaved(true);
+        return;
+      }
       toast({ kind: "success", message: t("jobSaved") });
       done(() => onDone(saved));
     } catch (err) {
@@ -162,9 +174,9 @@ export function JobForm({ job, onDone }: { job?: Job; onDone: (j?: Job) => void 
           required
           maxLength={100}
           autoComplete="off"
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => change({ name: e.target.value })}
         />
-        <ColorPicker value={color} onChange={setColor} />
+        <ColorPicker value={color} onChange={(c) => change({ color: c })} />
         <div className="grid grid-cols-2 items-end gap-4">
           <TextField
             id="job-wage"
@@ -174,7 +186,7 @@ export function JobForm({ job, onDone }: { job?: Job; onDone: (j?: Job) => void 
             label={t("wage")}
             value={wage}
             required
-            onChange={(e) => setWage(e.target.value)}
+            onChange={(e) => change({ wage: e.target.value })}
           />
           <TextField
             id="job-transport"
@@ -183,13 +195,15 @@ export function JobForm({ job, onDone }: { job?: Job; onDone: (j?: Job) => void 
             min={0}
             label={t("transport")}
             value={transport}
-            onChange={(e) => setTransport(e.target.value)}
+            onChange={(e) => change({ transport: e.target.value })}
           />
         </div>
         {error ? (
           <p role="alert" className="rounded-xl bg-over-soft p-3 text-sm font-medium text-over">
             {error}
           </p>
+        ) : unsaved ? (
+          <NotSavedYet />
         ) : null}
         <Button
           type="submit"
@@ -197,7 +211,7 @@ export function JobForm({ job, onDone }: { job?: Job; onDone: (j?: Job) => void 
           className="w-full"
           disabled={busy || !name.trim() || wage === ""}
         >
-          {busy ? tc("saving") : job ? t("saveJob") : t("addJob")}
+          {busy ? tc("saving") : job || made ? t("saveJob") : t("addJob")}
         </Button>
       </form>
       {job ? <Branches job={job} /> : null}
@@ -231,7 +245,7 @@ export function JobForm({ job, onDone }: { job?: Job; onDone: (j?: Job) => void 
   );
 }
 
-function Branches({ job }: { job: Job }) {
+export function Branches({ job }: { job: Job }) {
   const t = useTranslations("Settings");
   const branches = useQuery(`branches:${job.id}`, (api) => api.listBranches(job.id));
   const [editing, setEditing] = useState<Branch | "new" | null>(null);
@@ -304,23 +318,42 @@ function BranchForm({ job, branch, onDone }: { job: Job; branch?: Branch; onDone
   const api = useApi();
   const cache = useCache();
   const toast = useToast();
-  const [name, setName] = useState(branch?.name ?? "");
-  const [address, setAddress] = useState(branch?.address ?? "");
+  const { typed, change, isStill } = useTyped({
+    name: branch?.name ?? "",
+    address: branch?.address ?? "",
+  });
+  const { name, address } = typed;
+  /** Made by this form while more was typed into it: the next save changes this one. */
+  const [made, setMade] = useState<Branch>();
+  const [unsaved, setUnsaved] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const { done, failed } = useFormOutcome(setError);
+  const { done, failed, isHere } = useFormOutcome(setError);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
+    setBusy(true);
+    setError(undefined);
+    const sent = typed;
+    const target = branch ?? made;
     try {
       const input = { name: name.trim(), address: address.trim() || null };
-      if (branch) await api.updateBranch(job.id, branch.id, input);
-      else await api.createBranch(job.id, input);
+      const saved = target
+        ? await api.updateBranch(job.id, target.id, input)
+        : await api.createBranch(job.id, input);
       cache.invalidate(`branches:${job.id}`);
+      if (isHere() && !isStill(sent)) {
+        setMade(saved);
+        setUnsaved(true);
+        return;
+      }
       toast({ kind: "success", message: t("branchSaved") });
       done(onDone);
     } catch (err) {
       failed(err instanceof ApiError ? err.message : te("generic"));
+    } finally {
+      setBusy(false);
     }
   };
   const remove = async () => {
@@ -344,19 +377,21 @@ function BranchForm({ job, branch, onDone }: { job: Job; branch?: Branch; onDone
         value={name}
         required
         maxLength={100}
-        onChange={(e) => setName(e.target.value)}
+        onChange={(e) => change({ name: e.target.value })}
       />
       <TextField
         id="branch-address"
         label={t("branchAddress")}
         value={address}
         maxLength={300}
-        onChange={(e) => setAddress(e.target.value)}
+        onChange={(e) => change({ address: e.target.value })}
       />
       {error ? (
         <p role="alert" className="text-sm text-over">
           {error}
         </p>
+      ) : unsaved ? (
+        <NotSavedYet />
       ) : null}
       <div className="flex flex-wrap justify-end gap-2">
         {branch ? (
@@ -373,8 +408,8 @@ function BranchForm({ job, branch, onDone }: { job: Job; branch?: Branch; onDone
         <Button variant="ghost" onClick={onDone}>
           {tc("cancel")}
         </Button>
-        <Button type="submit" disabled={!name.trim()}>
-          {tc("save")}
+        <Button type="submit" disabled={busy || !name.trim()}>
+          {busy ? tc("saving") : tc("save")}
         </Button>
       </div>
     </form>

@@ -23,7 +23,7 @@ import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import type { User } from "@/lib/api";
 import { useClock } from "@/lib/clock";
 import { todayIn } from "@/lib/dates";
-import { landOnPage } from "@/lib/focus";
+import { landOnNewPage } from "@/lib/focus";
 import { useFormat } from "@/lib/format";
 import { useRefreshOnReturn } from "@/lib/query";
 import { useSession, useSignOut } from "@/lib/session";
@@ -366,7 +366,7 @@ function ShellInner({ children }: { children: ReactNode }) {
     if (shown.current === path) return;
     shown.current = path;
     const at = document.activeElement;
-    if (!at || at === document.body) landOnPage();
+    if (!at || at === document.body) return landOnNewPage();
   }, [path]);
   return (
     <SheetsProvider today={useToday()} timeZone={useUser().timezone}>

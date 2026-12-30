@@ -6,7 +6,7 @@ import { useRef, type TouchEvent } from "react";
 
 import { useSheets } from "@/components/sheets";
 import { Skeleton } from "@/components/ui/states";
-import type { DayStatus, Job, Shift, Status } from "@/lib/api";
+import type { CalendarDay, Job, OverStretch, Shift, Status } from "@/lib/api";
 import { dayDone, isDone, type Run } from "@/lib/calendar";
 import { useFormat } from "@/lib/format";
 import { useQuery } from "@/lib/query";
@@ -15,7 +15,9 @@ import type { Segment } from "@/lib/track";
 /** What every part of the calendar draws from. */
 export type CalendarData = {
   /** Undefined until loaded: the frame is already there, only its content is awaited. */
-  byDate?: Map<string, DayStatus>;
+  byDate?: Map<string, CalendarDay>;
+  /** Stretches over a limit in the days shown. */
+  over: OverStretch[];
   segments: Map<string, Segment[]>;
   jobs: Job[];
   today: string;
@@ -30,6 +32,56 @@ export type CalendarData = {
 export const isPending = (s: Shift) => s.id.startsWith("pending-");
 
 export const jobOf = (jobs: Job[], s: Segment) => jobs.find((j) => j.id === s.shift.jobId);
+
+const leftInk: Record<Status, string> = {
+  ok: "text-accent-strong",
+  caution: "text-caution",
+  over: "text-over",
+};
+
+/**
+ * The time left on a day, as the rules engine gives it: what could be added on
+ * that day alone. Nothing for past days. Never add these up: days close
+ * together share the same hours.
+ */
+export function useLeft(day: CalendarDay | undefined) {
+  const t = useTranslations("Calendar");
+  const f = useFormat();
+  if (!day?.left) return null;
+  const { binding: m, windowStart, windowEnd } = day.left;
+  const time = f.duration(m.remainingMinutes);
+  const over = m.remainingMinutes < 0;
+  return {
+    ink: leftInk[m.status],
+    text: t(over ? "leftOver" : "left", { time }),
+    /** For a phone's small squares. */
+    short: over ? t("leftOverShort", { time }) : time,
+    /** With the limit that decides it and its exact days. */
+    why:
+      // A vacation day's own limit is about the day that is already named here.
+      m.rule === "vacation_daily_cap" && m.date === day.date
+        ? t(over ? "leftOverWhyDay" : "leftWhyDay", { time, cap: f.duration(m.capMinutes) })
+        : t(over ? "leftOverWhy" : "leftWhy", {
+            time,
+            cap: f.duration(m.capMinutes),
+            range:
+              m.rule === "vacation_daily_cap" && m.date
+                ? f.date(m.date, "weekday")
+                : f.rangeShort(windowStart, windowEnd),
+          }),
+    spoken: t(over ? "leftOver" : m.status === "caution" ? "leftInBuffer" : "left", { time }),
+  };
+}
+
+/** The chosen day's time left, naming the limit and the days that decide it. */
+export function DayLeft({ date, data }: { date: string; data: CalendarData }) {
+  const left = useLeft(data.byDate?.get(date));
+  return left ? (
+    <p className={`text-sm leading-tight font-medium text-pretty tabular-nums ${left.ink}`}>
+      {left.why}
+    </p>
+  ) : null;
+}
 
 /** Words for one day: its hours ("5h planned" ahead, "5h worked" after) and its full label. */
 export function useDay(date: string, data: CalendarData) {
@@ -48,7 +100,8 @@ export function useDay(date: string, data: CalendarData) {
   const label = hours
     ? t("dayLabel", { date: long, hours, status: ts(status) })
     : t("dayLabelEmpty", { date: long, status: ts(status) });
-  // Everything the cell shows: whose shifts, vacation shading, the outline.
+  const left = useLeft(day);
+  // Everything the cell shows: whose shifts, the time left, vacation shading, the outline.
   const more = [
     ...segments.map((s) => {
       const job = jobOf(data.jobs, s)?.name ?? "";
@@ -56,6 +109,7 @@ export function useDay(date: string, data: CalendarData) {
         ? t("dayLabelNight", { job, end: s.shift.end })
         : t("dayLabelJob", { job, start: s.shift.start });
     }),
+    ...(left ? [left.spoken] : []),
     ...(day?.kind === "vacation" ? [t("dayLabelVacation")] : []),
     ...(data.fixing(date) ? [t("dayLabelFixing")] : []),
   ].join(", ");
@@ -64,6 +118,7 @@ export function useDay(date: string, data: CalendarData) {
     segments,
     status,
     hours,
+    left,
     long,
     /** "Mon, Dec 28", for a phone. */
     short: f.date(date, "weekday"),
@@ -145,10 +200,13 @@ const bandLook: Record<Status, string> = {
 export function Bands({
   runs,
   words = false,
+  overWords,
   className = "",
 }: {
   runs: Run<Status>[];
   words?: boolean;
+  /** What a red band says: how far over, and the exact days. */
+  overWords?: (r: Run<Status>) => string | undefined;
   className?: string;
 }) {
   const ts = useTranslations("Status");
@@ -169,13 +227,38 @@ export function Bands({
             }`}
           >
             {words && r.value !== "ok" ? (
-              <span className="px-2.5 max-lg:hidden">{ts(r.value)}</span>
+              <span className="px-2.5 max-lg:hidden">
+                {(r.value === "over" ? overWords?.(r) : undefined) ?? ts(r.value)}
+              </span>
             ) : null}
           </span>
         </span>
       ))}
     </div>
   );
+}
+
+/** A red band's words, when it is long enough to hold them: "1h over, Jan 4 – 10". */
+export function useOverWords(days: string[], over: OverStretch[]) {
+  const t = useTranslations("Calendar");
+  const f = useFormat();
+  return (r: Run<Status>) => {
+    if (r.to - r.from < 2) return undefined;
+    const [first, last] = [days[r.row * 7 + r.from]!, days[r.row * 7 + r.to]!];
+    const s = over
+      .filter((o) => o.worstFrom <= last && o.worstTo >= first)
+      .sort((a, b) => a.worst.remainingMinutes - b.worst.remainingMinutes)[0];
+    return (
+      s &&
+      t("bandOver", {
+        over: f.duration(s.worst.remainingMinutes),
+        range:
+          s.worstFrom === s.worstTo
+            ? f.date(s.worstFrom, "short")
+            : f.rangeShort(s.worstFrom, s.worstTo),
+      })
+    );
+  };
 }
 
 /** Vacation as one continuous shaded stretch per week row, behind the days. */

@@ -11,6 +11,7 @@ import {
   jobOf,
   useDay,
   useFlick,
+  useOverWords,
   VacationShade,
   type CalendarData,
 } from "@/components/calendar/shared";
@@ -48,6 +49,7 @@ export function MonthGrid({
 }) {
   const f = useFormat();
   const flick = useFlick(onFlick);
+  const overWords = useOverWords(days, data.over);
 
   const onKeyDown = (e: KeyboardEvent) => {
     const by = STEP[e.key];
@@ -105,7 +107,12 @@ export function MonthGrid({
                 data={data}
               />
             ))}
-            <Bands words runs={bands.filter((r) => r.row === row)} className="bottom-[3px]" />
+            <Bands
+              words
+              overWords={overWords}
+              runs={bands.filter((r) => r.row === row)}
+              className="bottom-[3px]"
+            />
             <FixOutline runs={outline.filter((r) => r.row === row)} status={data.fixStatus} />
           </div>
         ))}
@@ -141,7 +148,7 @@ function Day({
 }) {
   const t = useTranslations("Calendar");
   const f = useFormat();
-  const { day, segments, label } = useDay(date, data);
+  const { day, segments, label, left } = useDay(date, data);
   const today = date === data.today;
   const hours = day?.minutes ? f.duration(day.minutes) : null;
   return (
@@ -200,6 +207,17 @@ function Day({
           ) : null}
         </span>
 
+        {/* What could still be added on this day alone. */}
+        {left ? (
+          <span
+            className={`hidden text-xs leading-4 font-semibold whitespace-nowrap tabular-nums sm:block sm:pl-1 ${left.ink}`}
+          >
+            {left.text}
+          </span>
+        ) : (
+          <span className="hidden h-4 sm:block" />
+        )}
+
         {/* Phones: the day's hours in the colours of its jobs. */}
         {hours ? (
           <span
@@ -212,6 +230,14 @@ function Day({
 
         {!data.byDate && inMonth ? (
           <span className="skeleton mt-1 h-3.5 w-8 rounded-[5px] sm:hidden" />
+        ) : null}
+
+        {left ? (
+          <span
+            className={`mt-auto mb-2.5 text-[min(0.75rem,25cqi)] leading-none font-semibold tracking-[-0.03em] whitespace-nowrap tabular-nums sm:hidden ${left.ink}`}
+          >
+            {left.short}
+          </span>
         ) : null}
 
         {/* Wider: each shift's job and start. */}

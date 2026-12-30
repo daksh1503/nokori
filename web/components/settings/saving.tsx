@@ -134,7 +134,20 @@ export function useFormOutcome(setError: (message: string) => void) {
     if (here.current) setError(message);
     else toast({ kind: "error", message: te("saveFailed", { message }) });
   };
-  return { done, failed };
+  /** Whether the form is still on screen. */
+  const isHere = () => here.current;
+  return { done, failed, isHere };
+}
+
+/** Said in a form that stays open because words were typed while it was being saved. */
+export function NotSavedYet() {
+  const t = useTranslations("Settings");
+  return (
+    <p role="status" className="rounded-xl bg-caution-soft p-3 text-sm">
+      <strong className="font-semibold text-caution">{t("notSavedYet")}</strong>{" "}
+      {t("notSavedYetBody")}
+    </p>
+  );
 }
 
 /** "Saved", beside a section's title. The row it sits in never changes size. */

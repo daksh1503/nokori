@@ -329,13 +329,16 @@ const listed =
   "flex min-h-14 items-center gap-3.5 rounded-2xl bg-deck-fill px-4 py-2 ring-1 ring-white/16 ring-inset";
 const formCard = "rounded-[28px] bg-card p-5 text-foreground sm:p-7";
 
-function JobsStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
+export function JobsStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
   const t = useTranslations("Onboarding");
   const ts = useTranslations("Settings");
   const f = useFormat();
   const jobs = useQuery("jobs", (a) => a.listJobs());
-  const [adding, setAdding] = useState(false);
+  // Null until the jobs are known. The form then stays until it is done, also
+  // when the first job is already in the list but more was typed meanwhile.
+  const [adding, setAdding] = useState<boolean | null>(null);
   const list = jobs.data ?? [];
+  if (adding === null && !jobs.loading) setAdding(list.length === 0);
   return (
     <Step title={t("jobsTitle")} body={t("jobsBody")} onBack={onBack} onNext={onNext}>
       {list.length ? (
@@ -355,7 +358,7 @@ function JobsStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }
           ))}
         </ul>
       ) : null}
-      {jobs.loading ? null : adding || list.length === 0 ? (
+      {adding === null ? null : adding ? (
         <div className={formCard}>
           <JobForm onDone={() => setAdding(false)} />
         </div>

@@ -7,10 +7,12 @@ import { DayHours, daySky, HourAxis } from "@/components/calendar/hours";
 import {
   Bands,
   DayHoursText,
+  DayLeft,
   FixOutline,
   jobOf,
   useDay,
   useFlick,
+  useOverWords,
   VacationTag,
   type CalendarData,
 } from "@/components/calendar/shared";
@@ -31,10 +33,11 @@ function weekRuns(days: string[], data: CalendarData) {
 /** Seven days side by side, midnight to midnight, over the colours of the sky. */
 export function WeekGrid({ days, data }: { days: string[]; data: CalendarData }) {
   const { bands, outline } = weekRuns(days, data);
+  const overWords = useOverWords(days, data.over);
   return (
     <div
       aria-busy={!data.byDate}
-      className="flex h-(--frame) overflow-hidden rounded-[20px] bg-card shadow-card select-none [--top:6.25rem]"
+      className="flex h-(--frame) overflow-hidden rounded-[20px] bg-card shadow-card select-none [--top:7.375rem]"
     >
       <HourAxis
         minute={days.includes(data.today) ? data.minute : undefined}
@@ -46,7 +49,7 @@ export function WeekGrid({ days, data }: { days: string[]; data: CalendarData })
             <WeekDay key={d} date={d} data={data} />
           ))}
         </ol>
-        <Bands words runs={bands} className="top-[5.125rem] lg:top-[4.75rem]" />
+        <Bands words overWords={overWords} runs={bands} className="top-[6.5rem] lg:top-[6rem]" />
         <FixOutline runs={outline} status={data.fixStatus} />
       </div>
     </div>
@@ -58,7 +61,7 @@ function WeekDay({ date, data }: { date: string; data: CalendarData }) {
   const ts = useTranslations("Status");
   const f = useFormat();
   const sheets = useSheets();
-  const { hours, long, status } = useDay(date, data);
+  const { hours, long, status, left } = useDay(date, data);
   const today = date === data.today;
   return (
     <li className="flex min-w-0 flex-col border-l border-rule pb-2">
@@ -92,6 +95,13 @@ function WeekDay({ date, data }: { date: string; data: CalendarData }) {
           {hours}
           {status !== "ok" ? <span className="sr-only">{ts(status)}</span> : null}
         </p>
+        {left ? (
+          <p
+            className={`text-xs leading-[1.15] font-semibold tabular-nums lg:text-sm lg:leading-5 ${left.ink}`}
+          >
+            {left.text}
+          </p>
+        ) : null}
       </div>
       <div className="min-h-0 flex-1" style={daySky}>
         <HourLines>
@@ -143,7 +153,7 @@ export function WeekStrip({
     <div
       role="group"
       aria-label={t("dayPickerLabel")}
-      className="relative h-[6.25rem] touch-pan-y overflow-hidden rounded-[20px] bg-card shadow-card"
+      className="relative h-[7.25rem] touch-pan-y overflow-hidden rounded-[20px] bg-card shadow-card"
       {...flick}
     >
       <div className="grid h-full grid-cols-7">
@@ -178,7 +188,7 @@ function StripDay({
   data: CalendarData;
 }) {
   const f = useFormat();
-  const { segments, label, day } = useDay(date, data);
+  const { segments, label, day, left } = useDay(date, data);
   const today = date === data.today;
   return (
     <button
@@ -187,7 +197,7 @@ function StripDay({
       aria-pressed={selected}
       aria-current={today ? "date" : undefined}
       aria-label={label}
-      className="flex flex-col items-center pt-1.5 focus-visible:rounded-[14px] focus-visible:-outline-offset-6"
+      className="@container flex flex-col items-center pt-1.5 focus-visible:rounded-[14px] focus-visible:-outline-offset-6"
     >
       <span lang="ja" className="text-xs leading-none text-muted">
         {f.kanji(date)}
@@ -214,6 +224,13 @@ function StripDay({
           />
         ))}
       </span>
+      {left ? (
+        <span
+          className={`mt-1 text-[min(0.75rem,25cqi)] leading-none font-semibold tracking-[-0.03em] whitespace-nowrap tabular-nums ${left.ink}`}
+        >
+          {left.short}
+        </span>
+      ) : null}
     </button>
   );
 }
@@ -235,17 +252,20 @@ export function PhoneDay({
   return (
     <section
       aria-label={long}
-      className="flex h-[calc(var(--frame)-108px)] touch-pan-y flex-col overflow-hidden rounded-[20px] bg-card shadow-card"
+      className="flex h-[calc(var(--frame)-124px)] touch-pan-y flex-col overflow-hidden rounded-[20px] bg-card shadow-card"
       {...flick}
     >
-      <div className="flex min-h-14 items-center gap-x-2 pr-1.5 pl-4 max-[359px]:flex-wrap">
+      <div className="flex min-h-17 items-center gap-x-2 pr-1.5 pl-4 max-[359px]:flex-wrap">
         <div className="min-w-0 flex-1">
           <h3 className="truncate leading-tight font-bold">{short}</h3>
           <DayHoursText date={date} data={data} />
+          <DayLeft date={date} data={data} />
         </div>
         {status !== "ok" || day?.kind === "vacation" ? (
-          <span className="flex max-[359px]:order-last max-[359px]:w-full max-[359px]:pb-1">
-            {status !== "ok" ? <StatusPill status={status} /> : <VacationTag />}
+          <span
+            className={`flex ${status === "ok" ? "max-[359px]:order-last max-[359px]:w-full max-[359px]:pb-1" : ""}`}
+          >
+            {status !== "ok" ? <StatusPill status={status} short /> : <VacationTag />}
           </span>
         ) : null}
         <button
