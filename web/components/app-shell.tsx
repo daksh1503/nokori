@@ -10,6 +10,8 @@ import {
   useRef,
   useState,
   ViewTransition,
+  type MouseEvent,
+  type PointerEvent,
   type ReactNode,
 } from "react";
 
@@ -87,6 +89,30 @@ function useActive() {
   return (href: string) => path === href || path.startsWith(`${href}/`);
 }
 
+/**
+ * Where the highlight is: on the current page, or already on the one being
+ * pressed. A press shows at once, while the page behind it is made ready;
+ * letting go somewhere else takes it back.
+ */
+function useAim() {
+  const active = useActive();
+  const at = nav.findIndex(({ href }) => active(href));
+  // Remembers where it was pressed from, so arriving anywhere ends it.
+  const [press, setPress] = useState<{ from: number; to: number; sure: boolean } | null>(null);
+  const plain = (e: MouseEvent) =>
+    e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+  const undo = () => setPress((p) => (p?.sure ? p : null));
+  const aim = (to: number) => ({
+    onPointerDown: (e: PointerEvent) => {
+      if (plain(e)) setPress({ from: at, to, sure: false });
+    },
+    onClick: (e: MouseEvent) => setPress(plain(e) ? { from: at, to, sure: true } : null),
+    onPointerLeave: undo,
+    onPointerCancel: undo,
+  });
+  return { active, aim, shown: press && press.from === at ? press.to : at };
+}
+
 function useLeave() {
   const signOut = useSignOut();
   const router = useRouter();
@@ -137,8 +163,7 @@ const railItem =
 /** The desktop rail: dark at night, white in light mode. */
 function Rail() {
   const t = useTranslations("Nav");
-  const active = useActive();
-  const at = nav.findIndex(({ href }) => active(href));
+  const { active, aim, shown } = useAim();
   const { busy, leave } = useLeave();
   return (
     <aside className="z-30 hidden w-24 shrink-0 border-r border-rail-line bg-rail text-rail-ink forced-color-adjust-none lg:block">
@@ -154,13 +179,14 @@ function Rail() {
           {/* One highlight behind the icons, sliding to the page you open. */}
           <span
             aria-hidden="true"
-            style={{ transform: `translateY(calc(${Math.max(at, 0)} * (100% + 0.375rem)))` }}
-            className={`absolute inset-x-0 top-0 h-[calc((100%-0.75rem)/3)] rounded-2xl bg-rail-active transition-[transform,opacity] duration-200 ease-(--ease-out) ${at < 0 ? "opacity-0" : ""}`}
+            style={{ transform: `translateY(calc(${Math.max(shown, 0)} * (100% + 0.375rem)))` }}
+            className={`absolute inset-x-0 top-0 h-[calc((100%-0.75rem)/3)] rounded-2xl bg-rail-active transition-[transform,opacity] duration-200 ease-(--ease-out) ${shown < 0 ? "opacity-0" : ""}`}
           />
-          {nav.map(({ href, key, Icon }) => (
+          {nav.map(({ href, key, Icon }, i) => (
             <Link
               key={href}
               href={href}
+              {...aim(i)}
               aria-current={active(href) ? "page" : undefined}
               className={railItem}
             >
@@ -186,18 +212,23 @@ function Rail() {
 /** The phone dock: the rail, laid along the bottom. */
 function Dock() {
   const t = useTranslations("Nav");
-  const active = useActive();
+  const { active, aim, shown } = useAim();
   const sheets = useSheets();
   const item =
     "relative flex min-h-[60px] w-full flex-col items-center justify-center gap-1 rounded-2xl text-[min(0.75rem,3.6vw)] font-medium text-rail-muted transition-colors duration-150 focus-visible:outline-rail-ink aria-[current=page]:text-rail-ink";
-  const link = ({ href, key, Icon }: (typeof nav)[number]) => (
+  const link = ({ href, key, Icon }: (typeof nav)[number], i: number) => (
     <li key={href}>
-      <Link href={href} aria-current={active(href) ? "page" : undefined} className={item}>
+      <Link
+        href={href}
+        {...aim(i)}
+        aria-current={active(href) ? "page" : undefined}
+        className={item}
+      >
         <Icon className="size-[22px]" aria-hidden="true" />
         {t(key)}
         <span
           aria-hidden="true"
-          className={`absolute top-1 h-[3px] w-5 rounded-full bg-rail-mark transition-opacity duration-150 ${active(href) ? "opacity-100" : "opacity-0"}`}
+          className={`absolute top-1 h-[3px] w-5 rounded-full bg-rail-mark transition-opacity duration-150 ${shown === i ? "opacity-100" : "opacity-0"}`}
         />
       </Link>
     </li>
@@ -209,7 +240,7 @@ function Dock() {
       className="fixed inset-x-0 bottom-0 z-30 border-t border-rail-line bg-rail px-2 pb-[env(safe-area-inset-bottom)] text-rail-ink forced-color-adjust-none lg:hidden"
     >
       <ul className="mx-auto grid max-w-lg grid-cols-4 items-center">
-        {nav.slice(0, 2).map(link)}
+        {nav.slice(0, 2).map((x, i) => link(x, i))}
         <li>
           <button
             type="button"
@@ -222,7 +253,7 @@ function Dock() {
             {t("addShift")}
           </button>
         </li>
-        {nav.slice(2).map(link)}
+        {link(nav[2], 2)}
       </ul>
     </nav>
   );
@@ -301,7 +332,7 @@ function Screen({ children }: { children: ReactNode }) {
 function Words({ part, children }: { part: "sky" | "body"; children: ReactNode }) {
   const page = usePathname().replace(/\W/g, "");
   return (
-    <div data-vt="words" style={{ viewTransitionName: `words-${part}-${page}` }}>
+    <div data-vt="words" data-part={part} style={{ viewTransitionName: `words-${part}-${page}` }}>
       {children}
     </div>
   );

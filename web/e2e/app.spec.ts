@@ -354,6 +354,28 @@ test.describe("signed in with the demo", () => {
     ]);
   });
 
+  test("the menu answers a press at once, and takes it back", async ({ page, isMobile }) => {
+    test.skip(isMobile, "the rail is for wide screens");
+    await fakeApi(page);
+    await startDemo(page);
+    const rail = page.getByRole("navigation", { name: "Main" });
+    const item = async (name: string) => (await rail.getByRole("link", { name }).boundingBox())!;
+    const highlight = async () => Math.round((await rail.locator("> span").boundingBox())!.y);
+    const home = Math.round((await item("Home")).y);
+    const calendar = await item("Calendar");
+    expect(await highlight()).toBe(home);
+
+    await page.mouse.move(calendar.x + 20, calendar.y + 20);
+    await page.mouse.down();
+    await expect.poll(highlight).toBe(Math.round(calendar.y));
+    await expect(page).toHaveURL(/\/home\/$/);
+    // Letting go somewhere else is not a click.
+    await page.mouse.move(calendar.x + 400, calendar.y + 20);
+    await page.mouse.up();
+    await expect.poll(highlight).toBe(home);
+    await expect(page).toHaveURL(/\/home\/$/);
+  });
+
   test("settings lists jobs and the time zone", async ({ page }) => {
     await fakeApi(page);
     await startDemo(page);

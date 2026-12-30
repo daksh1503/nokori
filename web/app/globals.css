@@ -400,7 +400,9 @@ body {
   animation: breathe 1.4s ease-in-out infinite alternate;
 }
 
-::selection {
+/* Not plain ::selection: with variables in it, Chrome restyles every element
+   each time a page change starts. */
+body ::selection {
   background: color-mix(in srgb, var(--accent) 28%, transparent);
   color: var(--foreground);
 }
@@ -463,20 +465,6 @@ body {
 /* From page to page the sky stays and the horizon moves: the bare sheet glides
    to its new height, the old words leave, and the new ones drift in from the
    side their page lies on (along the rail, or along the phone's dock). */
-:root {
-  --drift: 18px 0;
-}
-:root[data-way="back"] {
-  --drift: -18px 0;
-}
-@media (min-width: 64rem) {
-  :root {
-    --drift: 0 18px;
-  }
-  :root[data-way="back"] {
-    --drift: 0 -18px;
-  }
-}
 ::view-transition-group(.screen),
 ::view-transition-old(.screen) {
   animation: none;
@@ -490,7 +478,8 @@ body {
 ::view-transition-group(sheet) {
   z-index: 1;
   animation-duration: 290ms;
-  animation-timing-function: var(--ease-out);
+  /* It may cross most of the screen: --ease-out would jump at the start. */
+  animation-timing-function: cubic-bezier(0.35, 0.3, 0.25, 1);
 }
 ::view-transition-old(sheet) {
   display: none;
@@ -502,6 +491,9 @@ body {
    then its words stay as they are. */
 [data-vt="words"] {
   view-transition-class: words;
+}
+[data-vt="words"][data-part="body"] {
+  view-transition-class: words words-body;
 }
 ::view-transition-group(.words) {
   z-index: 2;
@@ -519,28 +511,50 @@ body {
 }
 ::view-transition-new(.words):only-child {
   animation:
-    fade-in 190ms ease-out 60ms both,
-    drift-in 230ms var(--ease-out) 60ms both;
+    fade-in 180ms ease-out 50ms both,
+    from-next 240ms var(--ease-out) 50ms both;
 }
-@keyframes drift-in {
+/* The sheet's own words wait until the sheet is behind them. */
+::view-transition-new(.words-body):only-child {
+  animation-delay: 110ms;
+  animation-duration: 180ms;
+}
+/* The way is told by the animation's name and not by a variable on :root: that
+   would restyle every element of the page, just when it has to be quick. */
+:root[data-way="back"]::view-transition-new(.words):only-child {
+  animation-name: fade-in, from-previous;
+}
+@keyframes from-next {
   from {
-    translate: var(--drift);
+    translate: 18px 0;
   }
 }
-/* Chrome can drop a blurred bar from the picture it fades, buttons and all. */
-:root:active-view-transition .section-bar {
-  background: none;
-  backdrop-filter: none;
+@keyframes from-previous {
+  from {
+    translate: -18px 0;
+  }
+}
+@media (min-width: 64rem) {
+  @keyframes from-next {
+    from {
+      translate: 0 18px;
+    }
+  }
+  @keyframes from-previous {
+    from {
+      translate: 0 -18px;
+    }
+  }
 }
 /* First light along the horizon as a page opens. */
 .horizon-light {
   position: absolute;
-  inset: -1px 0 auto;
+  inset: -14px 0 auto;
   height: 28px;
-  border-top: 2px solid var(--dawn);
-  border-radius: 28px 28px 0 0;
-  filter: drop-shadow(0 -3px 10px var(--dawn));
-  mask-image: linear-gradient(to right, transparent, black 30% 70%, transparent);
+  background:
+    radial-gradient(50% 1.5px at 50% 14px, var(--dawn), transparent),
+    radial-gradient(42% 14px at 50% 14px, var(--dawn), transparent);
+  clip-path: inset(0 0 13px);
   opacity: 0;
   pointer-events: none;
   animation: first-light 290ms ease-out;

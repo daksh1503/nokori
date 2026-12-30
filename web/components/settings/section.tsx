@@ -175,7 +175,7 @@ export function SectionNav({
   return (
     <nav
       aria-label={t("sectionsNav")}
-      className="section-bar z-20 max-lg:sticky max-lg:top-0 max-lg:-mx-4 max-lg:mb-6 max-lg:bg-background/92 max-lg:backdrop-blur-md sm:max-lg:-mx-6"
+      className="z-20 max-lg:sticky max-lg:top-0 max-lg:-mx-4 max-lg:mb-6 max-lg:bg-background sm:max-lg:-mx-6"
     >
       <ul
         ref={bar}

@@ -34,7 +34,11 @@ col+=star*s*.7*(1.-smoothstep(.15,.6,y))*vec3(.85,.92,1.);
 col+=(h(gl_FragCoord.xy)-.5)/200.;
 gl_FragColor=vec4(col,1.);}`;
 
-type Painter = { paint: (minute: number, theme: Theme) => void };
+type Painter = {
+  paint: (minute: number, theme: Theme) => void;
+  /** Reads the size of the sky it is in: once per page, as it costs a layout. */
+  measure: () => void;
+};
 
 function createPainter(canvas: HTMLCanvasElement): Painter | null {
   const gl = canvas.getContext("webgl", {
@@ -69,14 +73,18 @@ function createPainter(canvas: HTMLCanvasElement): Painter | null {
   const rgb = (loc: WebGLUniformLocation, v: Rgb) =>
     gl.uniform3f(loc, v[0] / 255, v[1] / 255, v[2] / 255);
   let painted = "";
+  let size = { width: 0, height: 0 };
   return {
-    paint(minute, theme) {
+    measure() {
       const host = canvas.parentElement;
-      if (!host) return;
+      if (host) size = { width: host.clientWidth, height: host.clientHeight };
+    },
+    paint(minute, theme) {
+      if (!canvas.parentElement) return;
       // Half resolution is plenty for a sky and keeps phones cool.
       const scale = Math.min(window.devicePixelRatio || 1, 2) * 0.6;
-      const w = Math.max(1, Math.round(host.clientWidth * scale));
-      const h = Math.max(1, Math.round(host.clientHeight * scale));
+      const w = Math.max(1, Math.round(size.width * scale));
+      const h = Math.max(1, Math.round(size.height * scale));
       // Already on the canvas: a new page often has the sky of the last one.
       const wanted = [w, h, scale, minute, theme].join();
       if (wanted === painted) return;
@@ -161,6 +169,7 @@ export function Sky({
     const el = host.current!;
     const { canvas, painter } = sharedSky();
     el.append(canvas);
+    painter?.measure();
     const paintNow = (share = 1) =>
       shared?.painter?.paint(latest.current.minute * share, latest.current.theme);
     paintNow();
@@ -182,7 +191,10 @@ export function Sky({
     }
     const resize =
       typeof ResizeObserver === "function"
-        ? new ResizeObserver(() => !sweeping.current && paintNow())
+        ? new ResizeObserver(() => {
+            shared?.painter?.measure();
+            if (!sweeping.current) paintNow();
+          })
         : null;
     resize?.observe(el);
     return () => {
