@@ -24,7 +24,7 @@ const sessionCookie = "nokori_session"
 // api holds what the /api handlers share.
 type api struct {
 	log          *slog.Logger
-	store        *store.Store
+	store        store.Store
 	google       auth.GoogleVerifier // nil: Google sign-in disabled
 	now          func() time.Time
 	secureCookie bool
@@ -130,7 +130,7 @@ func sessionToken(r *http.Request) string {
 }
 
 // startSession stores a new session for userID and sets the cookie.
-func (a *api) startSession(ctx context.Context, w http.ResponseWriter, q *store.Queries, userID pgtype.UUID, ttl time.Duration) error {
+func (a *api) startSession(ctx context.Context, w http.ResponseWriter, q store.Querier, userID pgtype.UUID, ttl time.Duration) error {
 	token, hash, err := auth.NewSessionToken()
 	if err != nil {
 		return err

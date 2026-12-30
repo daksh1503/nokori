@@ -28,6 +28,7 @@ const types = {
   ".ico": "image/x-icon",
   ".webmanifest": "application/manifest+json",
   ".woff2": "font/woff2",
+  ".gz": "application/gzip",
 };
 
 /** True when file is root itself or inside it (not a sibling like out-old/). */

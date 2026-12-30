@@ -73,7 +73,7 @@ func (a *api) signInWithGoogle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var user store.User
-	err = a.store.InTx(r.Context(), func(q *store.Queries) error {
+	err = a.store.InTx(r.Context(), func(q store.Querier) error {
 		name := id.Name
 		if utf8.RuneCountInString(name) > maxNameRunes {
 			name = string([]rune(name)[:maxNameRunes])
@@ -104,7 +104,7 @@ func (a *api) signInWithGoogle(w http.ResponseWriter, r *http.Request) {
 func (a *api) startDemo(w http.ResponseWriter, r *http.Request) {
 	now := a.now()
 	var user store.User
-	err := a.store.InTx(r.Context(), func(q *store.Queries) error {
+	err := a.store.InTx(r.Context(), func(q store.Querier) error {
 		if _, err := q.DeleteExpiredDemoUsers(r.Context(), now.Add(-a.demoTTL)); err != nil {
 			return err
 		}

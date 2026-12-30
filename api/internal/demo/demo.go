@@ -110,7 +110,7 @@ func clock(day rules.Date, hhmm string) (time.Time, error) {
 
 // Seed inserts plan for userID, relative to now. Call it inside the
 // transaction that creates the demo user.
-func Seed(ctx context.Context, q *store.Queries, userID pgtype.UUID, now time.Time, plan Plan) error {
+func Seed(ctx context.Context, q store.Querier, userID pgtype.UUID, now time.Time, plan Plan) error {
 	today := rules.DateOf(now)
 	type ids struct {
 		job      pgtype.UUID

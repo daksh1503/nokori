@@ -61,4 +61,10 @@ describe("vercel.json security headers", () => {
       "style-src https://accounts.google.com/gsi/style",
     ]);
   });
+
+  it("lets the WebAssembly of the demo run, only in scripts", () => {
+    const allowing = Object.keys(csp).filter((name) => csp[name]!.includes("'wasm-unsafe-eval'"));
+    expect(allowing).toEqual(["script-src"]);
+    expect(csp["worker-src"]).toEqual(["'self'"]);
+  });
 });
