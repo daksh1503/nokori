@@ -15,6 +15,7 @@ import { useApi, useCache, useQuery } from "@/lib/query";
 import { Refused, SaveRow, SavedNote, goToProblem } from "./box-parts";
 import { useRowFocus } from "./use-row-focus";
 import { useSaving } from "./use-saving";
+import { useTyped } from "./use-typed";
 
 /** The places of one job. */
 export function Branches({ job, onUnsaved }: { job: Job; onUnsaved: (unsaved: boolean) => void }) {
@@ -86,9 +87,11 @@ export function Branches({ job, onUnsaved }: { job: Job; onUnsaved: (unsaved: bo
   );
 }
 
+const wordsOf = (b: Branch | undefined) => ({ name: b?.name ?? "", address: b?.address ?? "" });
+
 function BranchForm({
   job,
-  branch,
+  branch: opened,
   onClose,
   onUnsaved,
 }: {
@@ -102,11 +105,14 @@ function BranchForm({
   const api = useApi();
   const cache = useCache();
   const saving = useSaving();
-  const [name, setName] = useState(branch?.name ?? "");
-  const [address, setAddress] = useState(branch?.address ?? "");
+  // As the server has it: a new one is known here once it is saved.
+  const [branch, setBranch] = useState(opened);
+  const { typed, change, isStill } = useTyped(wordsOf(opened));
+  const { name, address } = typed;
   const [missing, setMissing] = useState(false);
   const [asking, setAsking] = useState(false);
-  const unsaved = name !== (branch?.name ?? "") || address !== (branch?.address ?? "");
+  const known = wordsOf(branch);
+  const unsaved = name !== known.name || address !== known.address;
   useEffect(() => onUnsaved(unsaved), [unsaved, onUnsaved]);
 
   const noName = name.trim() === "";
@@ -117,12 +123,16 @@ function BranchForm({
     if (noName) return goToProblem(form);
     const input = { name: name.trim(), address: address.trim() || null };
     const done = await saving.run(async () => {
-      if (branch) await api.updateBranch(job.id, branch.id, input);
-      else await api.createBranch(job.id, input);
+      setBranch(
+        branch
+          ? await api.updateBranch(job.id, branch.id, input)
+          : await api.createBranch(job.id, input),
+      );
       cache.invalidate(`branches:${job.id}`);
     });
-    if (done) onClose(true);
-    else goToProblem(form);
+    if (!done) return goToProblem(form);
+    // What was typed in the meantime is not saved: the form stays.
+    if (isStill(typed)) onClose(true);
   };
   const remove = async () => {
     if (!branch) return;
@@ -145,7 +155,7 @@ function BranchForm({
         error={missing && noName ? t("branchNameMissing") : saving.at("name")}
         onChange={(e) => {
           saving.touch();
-          setName(e.target.value);
+          change({ name: e.target.value });
         }}
       />
       <TextField
@@ -156,7 +166,7 @@ function BranchForm({
         error={saving.at("address")}
         onChange={(e) => {
           saving.touch();
-          setAddress(e.target.value);
+          change({ address: e.target.value });
         }}
       />
       {asking && branch ? (
@@ -171,7 +181,7 @@ function BranchForm({
           <p>{t("removeBranchBody")}</p>
         </Confirm>
       ) : (
-        <SaveRow saved={false} busy={saving.busy}>
+        <SaveRow saved={false} unsaved={!!branch && unsaved} busy={saving.busy}>
           {branch ? (
             <Button variant="ghost" onClick={() => setAsking(true)}>
               {t("remove")}

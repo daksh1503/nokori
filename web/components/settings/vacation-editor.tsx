@@ -13,12 +13,19 @@ import { Refused, SaveRow, goToProblem } from "./box-parts";
 import { useTryOn } from "./room-box";
 import { useAsking } from "./use-asking";
 import { useSaving } from "./use-saving";
+import { useTyped } from "./use-typed";
+
+const wordsOf = (v: VacationPeriod | undefined) => ({
+  label: v?.label ?? "",
+  start: v?.startDate ?? "",
+  end: v?.endDate ?? "",
+});
 
 const byStart = (a: VacationPeriod, b: VacationPeriod) => a.startDate.localeCompare(b.startDate);
 
 /** Adds, changes or removes one vacation. The hours of every day in it change with it. */
 export function VacationForm({
-  vacation,
+  vacation: opened,
   onDone,
   onUnsaved,
 }: {
@@ -30,15 +37,14 @@ export function VacationForm({
   const api = useApi();
   const cache = useCache();
   const saving = useSaving();
-  const [label, setLabel] = useState(vacation?.label ?? "");
-  const [start, setStart] = useState(vacation?.startDate ?? "");
-  const [end, setEnd] = useState(vacation?.endDate ?? "");
+  // As the server has it: a new one is known here once it is saved.
+  const [vacation, setVacation] = useState(opened);
+  const { typed, change, isStill } = useTyped(wordsOf(opened));
+  const { label, start, end } = typed;
   const [tried, setTried] = useState(false);
   const { asking, trigger, ask, drop } = useAsking();
-  const unsaved =
-    label !== (vacation?.label ?? "") ||
-    start !== (vacation?.startDate ?? "") ||
-    end !== (vacation?.endDate ?? "");
+  const known = wordsOf(vacation);
+  const unsaved = label !== known.label || start !== known.start || end !== known.end;
   useEffect(() => onUnsaved?.(unsaved), [unsaved, onUnsaved]);
 
   // The calendar on the wall turns to the month and marks the days.
@@ -49,12 +55,12 @@ export function VacationForm({
 
   const backwards = !!start && !!end && end < start;
   /** The list is right at once, so the wall does not show the old dates for a moment. */
-  const show = (change: (all: VacationPeriod[]) => VacationPeriod[]) =>
-    cache.update<VacationPeriod[]>("vacations", change);
+  const show = (next: (all: VacationPeriod[]) => VacationPeriod[]) =>
+    cache.update<VacationPeriod[]>("vacations", next);
   const HOURS = ["vacations", "status", "calendar"];
-  const typed = (set: (value: string) => void) => (e: { target: { value: string } }) => {
+  const write = (field: keyof typeof typed) => (e: { target: { value: string } }) => {
     saving.touch();
-    set(e.target.value);
+    change({ [field]: e.target.value });
   };
 
   const save = async (e: FormEvent<HTMLFormElement>) => {
@@ -69,10 +75,13 @@ export function VacationForm({
           ? await api.updateVacation(vacation.id, input)
           : await api.createVacation(input);
         show((all) => [...all.filter((v) => v.id !== now.id), now].sort(byStart));
+        setVacation(now);
       }),
     );
-    if (done) onDone();
-    else goToProblem(form);
+    if (!done) return goToProblem(form);
+    setTried(false);
+    // What was typed in the meantime is not saved: the form stays.
+    if (isStill(typed)) onDone();
   };
   const remove = async () => {
     if (!vacation) return;
@@ -100,7 +109,7 @@ export function VacationForm({
         value={label}
         maxLength={100}
         error={saving.at("label")}
-        onChange={typed(setLabel)}
+        onChange={write("label")}
       />
       <div className="grid gap-4 @min-[21rem]:grid-cols-2">
         <TextField
@@ -109,7 +118,7 @@ export function VacationForm({
           value={start}
           required
           error={tried && !start ? t("dateMissing") : undefined}
-          onChange={typed(setStart)}
+          onChange={write("start")}
         />
         <TextField
           type="date"
@@ -118,7 +127,7 @@ export function VacationForm({
           min={start || undefined}
           required
           error={endError}
-          onChange={typed(setEnd)}
+          onChange={write("end")}
         />
       </div>
       {asking && vacation ? (

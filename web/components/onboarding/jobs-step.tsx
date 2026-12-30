@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { JobName } from "@/components/job-name";
 import { PixelIcon } from "@/components/pixel-icon";
@@ -40,6 +40,12 @@ export function JobsStep({
   const isOpen = isAdding || job !== undefined;
   useEffect(() => onForm({ isOpen, unsaved }), [isOpen, unsaved, onForm]);
 
+  // The form of the very first job stays when that job comes into the list.
+  const onNewUnsaved = useCallback((isUnsaved: boolean) => {
+    setFormUnsaved(isUnsaved);
+    if (isUnsaved) setOpen("new");
+  }, []);
+
   const { box, giveBack } = useRowFocus<HTMLDivElement>(list?.map((j) => j.id));
   const close = (id: string | null) => {
     setFormUnsaved(false);
@@ -76,7 +82,7 @@ export function JobsStep({
               takesFocus={open === "new"}
               onDone={(added) => close(added.id)}
               onCancel={list.length ? () => close(null) : undefined}
-              onUnsaved={setFormUnsaved}
+              onUnsaved={onNewUnsaved}
             />
           ) : null}
         </>

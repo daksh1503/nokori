@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Confirm } from "@/components/ui/confirm";
@@ -54,7 +54,7 @@ const isSame = (a: Draft, b: Draft) =>
 
 /** Adds or changes one job. `justAdded` says "Saved" for a job that was new a moment ago. */
 export function JobForm({
-  job,
+  job: opened,
   justAdded = false,
   onDone,
   onUnsaved,
@@ -70,8 +70,12 @@ export function JobForm({
   const cache = useCache();
   const saving = useSaving();
   const jobs = useQuery("jobs", (a) => a.listJobs());
+  // A new job is known here once it is saved, also while the form stays open.
+  const [added, setAdded] = useState<Job>();
+  const job = opened ?? added;
   // A new job gets the first free colour until the student picks one.
   const [typed, setTyped] = useState<Partial<Draft>>({});
+  const latest = useRef(typed);
   const [tried, setTried] = useState(false);
   // Kept on offer after another one was saved, for a change of mind.
   const [firstColor] = useState(job?.color);
@@ -87,7 +91,8 @@ export function JobForm({
 
   const change = (patch: Partial<Draft>) => {
     saving.touch();
-    setTyped((d) => ({ ...d, ...patch }));
+    latest.current = { ...latest.current, ...patch };
+    setTyped(latest.current);
   };
   const faults = jobFaults(draft);
   const shown: Partial<typeof faults> = tried ? faults : {};
@@ -107,12 +112,12 @@ export function JobForm({
       );
       cache.invalidate("jobs");
       // What was typed in the meantime is not saved: it stays.
-      setTyped((now) => {
-        const kept = Object.entries(now).filter(([k, v]) => v !== draft[k as keyof Draft]);
-        return Object.fromEntries(kept);
-      });
+      const kept = Object.entries(latest.current).filter(([k, v]) => v !== draft[k as keyof Draft]);
+      latest.current = Object.fromEntries(kept);
+      setTyped(latest.current);
       setTried(false);
-      onDone(done);
+      if (kept.length) setAdded(done);
+      else onDone(done);
     });
     if (!isSaved) goToProblem(form);
   };
