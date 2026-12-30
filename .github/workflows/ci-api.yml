@@ -1,0 +1,60 @@
+name: CI API
+
+# Skipped only when a change cannot affect the Go code. GitHub uses the workflow
+# files of the branch that is pushed, and paths-ignore counts for every branch
+# listed under push. So `main` is not listed here: it has its own copy, which
+# runs everything. Should this branch ever be merged, keep the copy of main.
+on:
+  pull_request:
+    paths-ignore: ["docs/**", "*.md", "web/**"]
+  push:
+    branches: [redesign/ui-v2]
+    paths-ignore: ["docs/**", "*.md", "web/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-api-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: api
+
+# The jobs run side by side, so the slowest one decides how long it takes.
+jobs:
+  lint:
+    name: API lint and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: api/go.mod
+          cache-dependency-path: api/go.sum
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.16
+          working-directory: api
+      - name: Build
+        run: CGO_ENABLED=0 go build -o bin/server ./cmd/server
+
+  test:
+    name: API tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: api/go.mod
+          # Other files than the lint job, so that this job has a cache of its own:
+          # code compiled with -race can't be shared with code compiled without.
+          cache-dependency-path: |
+            api/go.mod
+            api/go.sum
+      # -count=1: the cache is for compiled code, never for test results.
+      - run: go test -race -count=1 ./...

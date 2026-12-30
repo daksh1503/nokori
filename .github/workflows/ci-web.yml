@@ -1,0 +1,92 @@
+name: CI web
+
+# Skipped only when nothing but documents changed. Go code counts too: the demo in
+# the browser is made from it. Why `main` is not listed: see ci-api.yml.
+on:
+  pull_request:
+    paths-ignore: ["docs/**", "*.md"]
+  push:
+    branches: [redesign/ui-v2]
+    paths-ignore: ["docs/**", "*.md"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-web-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: web
+
+# The jobs run side by side, so the slowest one decides how long it takes. GitHub
+# runs at most 20 jobs at once for a free account: with the API and the security
+# checks these are 19.
+jobs:
+  code:
+    name: Web lint, format and types
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --prefer-offline --no-audit
+      - name: Lint, format check and typecheck at the same time
+        run: |
+          npm run lint > "$RUNNER_TEMP/lint.log" 2>&1 & lint=$!
+          npm run format:check > "$RUNNER_TEMP/format.log" 2>&1 & format=$!
+          npm run typecheck > "$RUNNER_TEMP/types.log" 2>&1 & types=$!
+          failed=0
+          wait "$lint" || { failed=1; echo "::error::lint failed"; }
+          wait "$format" || { failed=1; echo "::error::format check failed"; }
+          wait "$types" || { failed=1; echo "::error::typecheck failed"; }
+          cat "$RUNNER_TEMP"/{lint,format,types}.log
+          exit "$failed"
+
+  unit:
+    name: Web unit tests (${{ matrix.part }}/2)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --prefer-offline --no-audit
+      - run: npm test -- --shard=${{ matrix.part }}/2
+
+  e2e:
+    name: Web browser tests (${{ matrix.part }}/12)
+    runs-on: ubuntu-latest
+    strategy:
+      # One failure does not hide the others.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # The browser takes longest, so it does not wait for the packages: npx gets
+      # the same Playwright version, in a folder that npm ci does not touch.
+      - name: Install the test browser, and the packages and the build meanwhile
+        run: |
+          version=$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")
+          (cd "$RUNNER_TEMP" && npx --yes "playwright@$version" install --with-deps --only-shell chromium) &
+          browser=$!
+          npm ci --prefer-offline --no-audit
+          npm run build
+          wait "$browser"
+      - run: npm run test:e2e -- --shard=${{ matrix.part }}/12

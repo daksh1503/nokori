@@ -132,7 +132,7 @@ Do **not** introduce other paid services. Everything must run on free tiers.
 nokori/
 ├── README.md
 ├── docker-compose.yml          # local Postgres
-├── .github/workflows/ci.yml
+├── .github/workflows/          # ci-api.yml, ci-web.yml, security.yml
 ├── web/                        # Next.js PWA
 │   ├── app/[locale]/...
 │   ├── components/
@@ -515,7 +515,8 @@ Every page needs a loading picture, empty states with a helpful next action, and
 - `api/Dockerfile` for Cloud Run; document `gcloud run deploy` commands, env vars and Cloud Scheduler job setup in `docs/deploy.md`.
 - `web/vercel.json` with the `/api/*` rewrite to the Cloud Run URL.
 - Neon connection via `DATABASE_URL`; migrations run on deploy via a Make target.
-- GitHub Actions: on PR run lint + tests for both apps; on main, build both.
+- GitHub Actions: on every push to `redesign/ui-v2` and on every PR run lint, tests and build for both apps, in jobs side by side; the browser and unit tests are split over several machines. A run may skip only what the change cannot affect: documents alone (`docs/**`, `*.md` in the root) skip both apps, and changes under `web/` alone also skip the Go checks. Go changes always run the web checks too, because the demo is built from the Go code (§9.4). The security checks are never skipped. Pushes to `main` run everything; `main` has its own copy of these files.
+- The checks run beside the Vercel deployment and do not hold it back.
 
 ---
 

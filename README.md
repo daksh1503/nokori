@@ -142,7 +142,7 @@ cd web && npm test               # frontend unit tests (Vitest)
 cd web && npm run build && npm run test:e2e   # Playwright E2E on mobile + desktop viewports
 ```
 
-CI (`.github/workflows/ci.yml`) runs lint, tests and builds for both apps on every pull request and on `main`.
+CI (`.github/workflows/ci-api.yml` and `ci-web.yml`) runs lint, tests and builds for both apps on every push to `redesign/ui-v2` and on every pull request. It skips only what a change cannot affect: documents alone skip both, and changes under `web/` alone skip the Go checks. `security.yml` always runs. Pushes to `main` run everything (`main` has its own copy of these files).
 
 ## Extraction accuracy
 
