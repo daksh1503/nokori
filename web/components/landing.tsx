@@ -21,10 +21,32 @@ import { gutter } from "@/components/ui/gutter";
 import { useRouter } from "@/i18n/navigation";
 import { ApiError, type User } from "@/lib/api";
 import { useClock } from "@/lib/clock";
+import { prepareDemo } from "@/lib/demo";
 import { splitMinutes } from "@/lib/duration";
 import { SAMPLE_WINDOWS } from "@/lib/landing-sample";
 import { useApi, useCache } from "@/lib/query";
 import { useSession } from "@/lib/session";
+
+/** The page itself comes first: its sky, its digits and its first moves. */
+const PREPARE_AFTER_MS = 1000;
+
+/**
+ * Downloads the demo while the page is read, so that it opens at once when it is
+ * tapped. `wanted` only while nobody is signed in and nothing is starting.
+ */
+function usePreparedDemo(wanted: boolean) {
+  useEffect(() => {
+    if (!wanted) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const soon = () => (timer = setTimeout(prepareDemo, PREPARE_AFTER_MS));
+    if (document.readyState === "complete") soon();
+    else window.addEventListener("load", soon, { once: true });
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("load", soon);
+    };
+  }, [wanted]);
+}
 
 /** Starts a demo or a Google session, then opens the app. */
 function useStart() {
@@ -79,6 +101,7 @@ export function Landing() {
   const session = useSession();
   const router = useRouter();
   const start = useStart();
+  usePreparedDemo(session.status === "signedOut" && start.busy === null);
   const clock = useClock("Asia/Tokyo");
   // The page is built ahead of time: it opens at midnight, and the sky runs on to now.
   const minute = clock.now ? clock.minute : 0;

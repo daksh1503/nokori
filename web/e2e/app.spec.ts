@@ -41,7 +41,7 @@ test.describe("signed in with the demo", () => {
     // A 24-hour track for each of the next 7 days.
     const days = page.getByRole("region", { name: "Next 7 days" });
     await expect(days.getByRole("list").getByRole("link")).toHaveCount(7);
-    await expect(page.getByText("Demo mode: data resets in 24 hours.")).toBeVisible();
+    await expect(page.getByText("Demo mode: resets when you refresh.")).toBeVisible();
     await noHorizontalScroll(page);
   });
 

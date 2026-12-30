@@ -34,7 +34,7 @@ function span(date: string, start: string, end: string): [number, number] {
   return [s, e];
 }
 
-const plusDays = (date: string, n: number) =>
+export const plusDays = (date: string, n: number) =>
   new Date(Date.parse(`${date}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 
 export function today(): string {
@@ -69,6 +69,16 @@ const windowOf = (start: string, used: number) => ({
 export type FakeApi = { requests: { method: string; path: string; body: unknown }[] };
 
 /** `elsewhere`: minutes already in every 7-day window besides the shifts the test can touch. */
+/**
+ * In place of the demo engine (public/demo/worker.js): asks under /api, where the
+ * answers of this file are. demo.spec.ts is about the engine itself.
+ */
+const FAKE_DEMO = `self.onmessage = async ({ data: { id, method, path, body } }) => {
+  const headers = { "Content-Type": "application/json" };
+  const answer = await fetch(path, { method, headers, body: body || undefined });
+  self.postMessage({ id, status: answer.status, body: await answer.text() });
+};`;
+
 export async function fakeApi(page: Page, { elsewhere = 1110 } = {}): Promise<FakeApi> {
   const t = today();
   let user: Record<string, unknown> | null = null;
@@ -145,6 +155,9 @@ export async function fakeApi(page: Page, { elsewhere = 1110 } = {}): Promise<Fa
         ]
       : [];
 
+  await page.route("**/demo/worker.js", (route) =>
+    route.fulfill({ contentType: "text/javascript", body: FAKE_DEMO }),
+  );
   await page.route("**/api/**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());

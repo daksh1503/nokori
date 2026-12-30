@@ -1,6 +1,6 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Landing } from "@/components/landing";
 import { ApiError, type User } from "@/lib/api";
@@ -10,6 +10,11 @@ import { SAMPLE_WINDOWS } from "@/lib/landing-sample";
 
 import { renderApp } from "../render";
 
+const prepareDemo = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/demo", async (original) => ({
+  ...(await original<typeof import("@/lib/demo")>()),
+  prepareDemo,
+}));
 const router = { push: vi.fn(), replace: vi.fn() };
 vi.mock("@/i18n/navigation", () => ({ useRouter: () => router }));
 
@@ -33,6 +38,7 @@ describe("Landing", () => {
   beforeEach(() => {
     router.push.mockReset();
     router.replace.mockReset();
+    prepareDemo.mockReset();
   });
 
   it("shows the headline, the 28-hour rule and the disclaimer", () => {
@@ -102,6 +108,49 @@ describe("Landing", () => {
     renderApp(<Landing />, api);
     await userEvent.click(screen.getAllByRole("button", { name: "Try the demo" })[0]!);
     expect(await screen.findByRole("alert")).toHaveTextContent(messages.Auth.demoFailed);
+  });
+
+  describe("getting the demo ready while the page is read", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+    it("begins a second after the page, once", async () => {
+      renderApp(<Landing />, signedOut());
+      await pass(0);
+      await pass(999);
+      expect(prepareDemo).not.toHaveBeenCalled();
+      await pass(1);
+      expect(prepareDemo).toHaveBeenCalledOnce();
+      await pass(10_000);
+      expect(prepareDemo).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      ["somebody is signed in", async () => demoUser],
+      ["it is not known yet who is", () => new Promise<User>(() => {})],
+      [
+        "it cannot be known",
+        async () => {
+          throw new ApiError(500, "http_error", "");
+        },
+      ],
+    ])("does not begin when %s", async (_, me) => {
+      renderApp(<Landing />, { me: vi.fn(me) });
+      await pass(5000);
+      expect(prepareDemo).not.toHaveBeenCalled();
+    });
+
+    it("does not begin while a demo is starting", async () => {
+      renderApp(<Landing />, {
+        ...signedOut(),
+        startDemo: vi.fn(() => new Promise<User>(() => {})),
+      });
+      await pass(500);
+      fireEvent.click(screen.getAllByRole("button", { name: "Try the demo" })[0]!);
+      await pass(5000);
+      expect(prepareDemo).not.toHaveBeenCalled();
+    });
   });
 
   it("sends a signed-in visitor straight to the app", async () => {

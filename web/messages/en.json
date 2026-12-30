@@ -76,7 +76,7 @@
     "shortcutCheck": "C"
   },
   "Demo": {
-    "banner": "Demo mode: data resets in 24 hours.",
+    "banner": "Demo mode: resets when you refresh.",
     "leave": "Leave demo"
   },
   "Auth": {

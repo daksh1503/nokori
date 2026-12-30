@@ -47,6 +47,7 @@ cd api && make lint       # golangci-lint (includes gosec security rules)
 cd api && make sec        # govulncheck: known vulnerabilities in deps + stdlib
 cd api && make build      # binary in api/bin/server
 cd api && make migrate    # apply DB migrations (make migrate-down rolls back one)
+cd api && make demo       # recompile the browser demo (web/public/demo) after changing Go code or its dependencies
 cd api && make sqlc       # regenerate internal/store from queries (needs Docker)
 
 # frontend (Node 22+)

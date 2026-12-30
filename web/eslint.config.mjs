@@ -68,6 +68,7 @@ const eslintConfig = defineConfig([
     "playwright-report/**",
     "test-results/**",
     "next-env.d.ts",
+    "public/demo/wasm_exec.js", // part of Go
   ]),
 ]);
 

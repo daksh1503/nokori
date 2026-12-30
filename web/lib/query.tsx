@@ -21,6 +21,7 @@ import {
 } from "react";
 
 import { createApiClient, type ApiClient } from "./api";
+import { withDemo } from "./demo";
 
 type Entry = {
   data?: unknown;
@@ -102,6 +103,9 @@ export class QueryCache {
 
 type DataContextValue = { api: ApiClient; cache: QueryCache };
 
+/** The real API client. While there is a demo, it answers instead of the server. */
+const ownClient = () => createApiClient({ fetch: withDemo((...request) => fetch(...request)) });
+
 const DataContext = createContext<DataContextValue | null>(null);
 
 export function DataProvider({
@@ -113,9 +117,11 @@ export function DataProvider({
   api?: ApiClient;
   cache?: QueryCache;
 }) {
+  // State, not a memo that React may forget: the client holds the running demo.
+  const [own] = useState(() => ({ api: ownClient(), cache: new QueryCache() }));
   const value = useMemo(
-    () => ({ api: api ?? createApiClient(), cache: cache ?? new QueryCache() }),
-    [api, cache],
+    () => ({ api: api ?? own.api, cache: cache ?? own.cache }),
+    [api, cache, own],
   );
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }

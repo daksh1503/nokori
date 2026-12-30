@@ -300,7 +300,7 @@ export class ApiError extends Error {
   }
 }
 
-type FetchLike = typeof fetch;
+export type FetchLike = typeof fetch;
 
 export type ApiClientOptions = {
   baseUrl?: string;

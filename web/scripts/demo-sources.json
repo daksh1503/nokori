@@ -1,0 +1,14 @@
+{
+  "packages": [
+    "cmd/demo",
+    "internal/auth",
+    "internal/demo",
+    "internal/demoapi",
+    "internal/http",
+    "internal/memstore",
+    "internal/ratelimit",
+    "internal/rules",
+    "internal/store"
+  ],
+  "hash": "9e5bb0a1bb7a08d641c9c59cbb4e0698edc0d9dbba21c339518463012eed3c08"
+}
