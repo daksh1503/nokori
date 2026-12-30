@@ -7,6 +7,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -16,7 +17,15 @@ import type { ShiftFormValues } from "@/components/shift-form";
 import { ShiftSheet, toInput, type ShiftSheetState } from "@/components/shift-sheet";
 import { useToast } from "@/components/ui/toast";
 import { ApiError, overlapConflicts, type Shift } from "@/lib/api";
-import { shiftToInput, useShiftMutations } from "@/lib/shifts";
+import { clockAt } from "@/lib/clock";
+import { addDays } from "@/lib/dates";
+import { useQuery } from "@/lib/query";
+import { firstFreeDay, PAST } from "@/lib/rolling";
+import { shiftsKey, shiftToInput, useShiftMutations } from "@/lib/shifts";
+import { minuteOf } from "@/lib/track";
+
+/** What a new shift starts from: a usual evening shift. */
+const USUAL = { start: "17:00", end: "22:00" };
 
 type Sheets = {
   /** Opens the add-shift sheet (optionally on a date or prefilled) or edits a shift. */
@@ -51,28 +60,54 @@ function typing(e: KeyboardEvent) {
   return !!el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
 }
 
-export function SheetsProvider({ today, children }: { today: string; children: ReactNode }) {
+export function SheetsProvider({
+  today,
+  timeZone,
+  children,
+}: {
+  today: string;
+  timeZone: string;
+  children: ReactNode;
+}) {
   const t = useTranslations("Shift");
   const te = useTranslations("Errors");
   const tc = useTranslations("Common");
   const toast = useToast();
   const mutations = useShiftMutations();
   const [shift, setShift] = useState<ShiftSheetState | null>(null);
+  // A sheet can reopen while its last copy is still sliding away; the count
+  // makes each opening a fresh one.
+  const openings = useRef(0);
   const [check, setCheck] = useState<CheckValues | null>(null);
+
+  // The same shifts Home reads. A new shift starts on the first day it fits,
+  // not on a warning that you already work then.
+  const from = addDays(today, -PAST - 1);
+  const to = addDays(today, 27);
+  const { data: shifts } = useQuery(shiftsKey(from, to), (api) => api.listShifts(from, to));
+  const freeDay = useCallback(
+    () =>
+      firstFreeDay(shifts ?? [], today, clockAt(Date.now(), timeZone).minute, {
+        from: minuteOf(USUAL.start),
+        to: minuteOf(USUAL.end),
+      }),
+    [shifts, today, timeZone],
+  );
 
   const openShift: Sheets["openShift"] = useCallback(
     (opts = {}) => {
       setCheck(null);
+      const opening = ++openings.current;
       setShift(
         opts.shift
-          ? { editing: opts.shift, values: valuesOf(opts.shift) }
+          ? { opening, editing: opts.shift, values: valuesOf(opts.shift) }
           : {
+              opening,
               values: {
                 jobId: "",
                 branchId: "",
-                date: opts.date ?? today,
-                start: "17:00",
-                end: "22:00",
+                date: opts.date ?? freeDay(),
+                ...USUAL,
                 breakMinutes: "",
                 note: "",
                 ...opts.prefill,
@@ -80,21 +115,22 @@ export function SheetsProvider({ today, children }: { today: string; children: R
             },
       );
     },
-    [today],
+    [freeDay],
   );
 
   const openCheck: Sheets["openCheck"] = useCallback(
     (opts = {}) => {
       setShift(null);
-      setCheck({ date: opts.date ?? today, start: "17:00", end: "22:00", breakMinutes: "" });
+      setCheck({ date: opts.date ?? freeDay(), ...USUAL, breakMinutes: "" });
     },
-    [today],
+    [freeDay],
   );
 
   // Desktop shortcuts (SPEC §13): N = new shift, C = check a shift.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || typing(e) || shift || check) return;
+      if (document.querySelector("[role=dialog]")) return;
       if (e.key === "n" || e.key === "N") {
         e.preventDefault();
         openShift();
@@ -107,6 +143,11 @@ export function SheetsProvider({ today, children }: { today: string; children: R
     return () => window.removeEventListener("keydown", onKey);
   }, [openShift, openCheck, shift, check]);
 
+  const busy = useRef(false);
+  useEffect(() => {
+    busy.current = !!shift || !!check;
+  }, [shift, check]);
+
   const save = async (values: ShiftFormValues, editing?: Shift) => {
     setShift(null); // optimistic: the calendar already shows the change
     try {
@@ -115,11 +156,23 @@ export function SheetsProvider({ today, children }: { today: string; children: R
       toast({ kind: "success", message: t("saved") });
     } catch (err) {
       const message = err instanceof ApiError ? err.message : te("generic");
-      setShift({
-        editing,
-        values,
-        serverError: { message, conflicts: overlapConflicts(err) ?? undefined },
-      });
+      const reopen = () => {
+        setCheck(null);
+        setShift({
+          opening: ++openings.current,
+          editing,
+          values,
+          serverError: { message, conflicts: overlapConflicts(err) ?? undefined },
+        });
+      };
+      // Another sheet may be open by now, with something typed into it.
+      if (!busy.current) reopen();
+      else
+        toast({
+          kind: "error",
+          message: te("saveFailed", { message }),
+          action: { label: t("reopen"), run: reopen },
+        });
     }
   };
 

@@ -16,9 +16,9 @@ export function StatusPill({ status, className = "" }: { status: Status; classNa
   const Icon = icons[status];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status]} ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-full py-1 pr-3 pl-2 text-xs font-semibold whitespace-nowrap ${styles[status]} ${className}`}
     >
-      <Icon className="size-3.5" aria-hidden="true" />
+      <Icon className="size-3.5 shrink-0" aria-hidden="true" />
       {t(status)}
     </span>
   );

@@ -1,23 +1,28 @@
 "use client";
 
-import {
-  CalendarDays,
-  CalendarRange,
-  Layers,
-  ShieldQuestion,
-  Smartphone,
-  Sun,
-  Zap,
-} from "lucide-react";
+import { AlertOctagon, Smartphone } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
+import { Led } from "@/components/dot-digits";
 import { GoogleSignIn } from "@/components/google-sign-in";
+import { DayRows, RulePicture } from "@/components/landing-pictures";
 import { Logo } from "@/components/logo";
-import { RollingWindow, SceneMotionToggle, useSceneMotion } from "@/components/scene";
+import {
+  RollingWindow,
+  SceneMotionToggle,
+  useIntro,
+  useRolling,
+  useSceneMotion,
+} from "@/components/scene";
+import { Sky } from "@/components/sky";
 import { Button } from "@/components/ui/button";
+import { gutter } from "@/components/ui/gutter";
 import { useRouter } from "@/i18n/navigation";
 import { ApiError, type User } from "@/lib/api";
+import { useClock } from "@/lib/clock";
+import { splitMinutes } from "@/lib/duration";
+import { SAMPLE_WINDOWS } from "@/lib/landing-sample";
 import { useApi, useCache } from "@/lib/query";
 import { useSession } from "@/lib/session";
 
@@ -63,6 +68,10 @@ function useStart() {
   };
 }
 
+/**
+ * The landing page (SPEC §9.2): the same sky, LED digits and rolling window
+ * as Home, on sample shifts, then the rule in pictures on the page's sheet.
+ */
 export function Landing() {
   const t = useTranslations("Landing");
   const ta = useTranslations("Auth");
@@ -70,246 +79,166 @@ export function Landing() {
   const session = useSession();
   const router = useRouter();
   const start = useStart();
+  const clock = useClock("Asia/Tokyo");
+  // The page is built ahead of time: it opens at midnight, and the sky runs on to now.
+  const minute = clock.now ? clock.minute : 0;
 
   // Already signed in: go straight to the app.
   useEffect(() => {
     if (session.status === "signedIn") router.replace("/home");
   }, [session.status, router]);
 
-  const actions = (
-    <div className="flex flex-col items-start gap-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <Button size="lg" onClick={start.demo} disabled={start.busy !== null}>
-          <Zap className="size-5" aria-hidden="true" />
-          {start.busy === "demo" ? ta("startingDemo") : ta("tryDemo")}
-        </Button>
-        <GoogleSignIn onToken={start.google} />
-      </div>
-      {start.error ? (
-        <p role="alert" className="text-sm font-medium text-over">
-          {start.error}
-        </p>
-      ) : null}
-    </div>
+  const demo = (
+    <Button variant="sky" size="lg" onClick={start.demo} disabled={start.busy !== null}>
+      {start.busy === "demo" ? ta("startingDemo") : ta("tryDemo")}
+    </Button>
   );
 
   const rules = [
-    { Icon: CalendarRange, title: t("rule1Title"), body: t("rule1Body") },
-    { Icon: Layers, title: t("rule2Title"), body: t("rule2Body") },
-    { Icon: Sun, title: t("rule3Title"), body: t("rule3Body") },
-  ];
-  const features = [
-    { Icon: Zap, body: t("feature1") },
-    { Icon: ShieldQuestion, body: t("feature2") },
-    { Icon: CalendarDays, body: t("feature3") },
-  ];
+    { picture: "any7", title: t("rule1Title"), body: t("rule1Body") },
+    { picture: "jobs", title: t("rule2Title"), body: t("rule2Body") },
+    { picture: "vacation", title: t("rule3Title"), body: t("rule3Body") },
+  ] as const;
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <section className="relative overflow-hidden">
-        <header className="relative mx-auto flex w-full max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
+    <div className="app flex min-h-dvh flex-1 flex-col bg-background text-foreground">
+      <div className="relative isolate overflow-x-clip pb-7 text-deck-ink forced-color-adjust-none">
+        <Sky minute={minute} scene="landing" className="absolute! inset-0 -z-10" />
+        <header className={`${gutter} flex min-h-16 items-center lg:min-h-20`}>
           <Logo />
         </header>
-        <div className="relative mx-auto grid w-full max-w-6xl items-center gap-10 px-5 pt-4 pb-12 sm:px-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:pt-8 lg:pb-16">
-          <div className="min-w-0">
-            <h1 className="text-4xl leading-[1.05] font-extrabold tracking-[-0.03em] text-balance sm:text-5xl lg:text-6xl">
-              {t("headline")}
-            </h1>
-            <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted">{t("intro")}</p>
-            <div className="mt-8 rounded-3xl bg-card p-4 text-foreground shadow-card sm:inline-block sm:p-5">
-              {actions}
-            </div>
+        <Instrument>
+          <h1 className="text-[2.75rem] leading-[0.98] font-extrabold tracking-[-0.035em] text-balance sm:text-6xl xl:text-7xl">
+            {t("headline")}
+          </h1>
+          <p className="mt-5 max-w-xl text-lg leading-relaxed text-pretty text-deck-muted">
+            {t("intro")}
+          </p>
+          <div className="mt-7 flex flex-wrap items-center gap-x-4 gap-y-3">
+            {demo}
+            <GoogleSignIn onToken={start.google} />
           </div>
-          <PhoneMockup />
-        </div>
-      </section>
-      <HeroScene />
+          {start.error ? (
+            <p
+              role="alert"
+              className="mt-4 inline-flex items-center gap-2 rounded-2xl bg-deck-fill px-4 py-3 text-sm font-semibold"
+            >
+              <AlertOctagon className="size-4 shrink-0 text-deck-over" aria-hidden="true" />
+              {start.error}
+            </p>
+          ) : null}
+        </Instrument>
+      </div>
 
-      <main id="main" className="flex-1">
-        <section aria-labelledby="rules" className="mx-auto w-full max-w-6xl px-5 py-14 sm:px-8">
-          <h2 id="rules" className="text-3xl font-semibold tracking-tight">
+      <main id="main" className="relative z-10 -mt-7 flex-1 rounded-[28px] bg-background">
+        <section aria-labelledby="rules" className={`${gutter} pt-14 pb-16 lg:pt-20 lg:pb-24`}>
+          <h2 id="rules" className={heading}>
             {t("ruleTitle")}
           </h2>
-          <div className="mt-8 grid gap-5 md:grid-cols-3">
-            {rules.map(({ Icon, title, body }) => (
-              <div key={title} className="rounded-3xl border border-border bg-card p-6 shadow-card">
-                <span
-                  className="mb-4 flex size-11 items-center justify-center rounded-2xl bg-accent-soft text-accent"
-                  aria-hidden="true"
-                >
-                  <Icon className="size-5" />
-                </span>
-                <h3 className="text-lg font-semibold">{title}</h3>
-                <p className="mt-2 text-muted">{body}</p>
-              </div>
+          <ul className="mt-8 grid gap-x-8 gap-y-12 md:grid-cols-3 lg:mt-10">
+            {rules.map(({ picture, title, body }) => (
+              <li key={picture}>
+                <RulePicture kind={picture} />
+                <h3 className="mt-5 text-xl font-bold tracking-tight">{title}</h3>
+                <p className="mt-1.5 max-w-prose text-pretty text-muted">{body}</p>
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
 
-        <section aria-labelledby="features" className="bg-card">
-          <div className="mx-auto grid w-full max-w-6xl gap-8 px-5 py-14 sm:px-8 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-            <h2 id="features" className="text-3xl font-semibold tracking-tight">
+        <section
+          aria-labelledby="features"
+          className={`${gutter} grid items-center gap-x-16 gap-y-10 pb-20 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:pb-28`}
+        >
+          <div>
+            <h2 id="features" className={heading}>
               {t("featuresTitle")}
             </h2>
-            <ul className="grid gap-4">
-              {features.map(({ Icon, body }) => (
-                <li key={body} className="flex items-start gap-4">
-                  <span
-                    className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground"
-                    aria-hidden="true"
-                  >
-                    <Icon className="size-5" />
-                  </span>
-                  <p className="pt-2 text-lg">{body}</p>
+            <ul className="mt-6 divide-y divide-border">
+              {[t("feature1"), t("feature2"), t("feature3")].map((body) => (
+                <li key={body} className="py-4 text-lg text-pretty">
+                  {body}
                 </li>
               ))}
             </ul>
           </div>
-        </section>
-
-        <section aria-labelledby="cta" className="mx-auto w-full max-w-6xl px-5 py-14 sm:px-8">
-          <div className="flex flex-col gap-6 rounded-3xl bg-accent-soft p-6 sm:p-10 lg:flex-row lg:items-center lg:justify-between">
-            <div className="max-w-xl">
-              <h2 id="cta" className="text-2xl font-semibold tracking-tight text-accent-strong">
-                {t("ctaTitle")}
-              </h2>
-              <p className="mt-2 text-foreground">{t("ctaBody")}</p>
-            </div>
-            <Button size="lg" onClick={start.demo} disabled={start.busy !== null}>
-              <Zap className="size-5" aria-hidden="true" />
-              {start.busy === "demo" ? ta("startingDemo") : ta("tryDemo")}
-            </Button>
-          </div>
+          <DayRows />
         </section>
       </main>
 
-      <footer className="border-t border-border">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-5 py-8 text-sm text-muted sm:px-8">
-          <p className="flex items-center gap-2">
-            <Smartphone className="size-4 shrink-0" aria-hidden="true" />
-            {t("installHint")}
-          </p>
-          <p className="font-medium text-foreground">{tc("disclaimer")}</p>
-        </div>
-      </footer>
+      {/* The page ends where it began: on the sky. */}
+      <div className="-mt-7 bg-[linear-gradient(to_bottom,var(--pane-top),var(--pane-mid)_60%,var(--pane-low))] text-deck-ink forced-color-adjust-none">
+        <section
+          aria-labelledby="cta"
+          className={`${gutter} flex flex-col gap-7 pt-23 pb-16 lg:flex-row lg:items-center lg:justify-between lg:pt-27 lg:pb-20`}
+        >
+          <div className="max-w-xl">
+            <h2 id="cta" className={heading}>
+              {t("ctaTitle")}
+            </h2>
+            <p className="mt-3 text-lg text-pretty text-deck-muted">{t("ctaBody")}</p>
+          </div>
+          <div className="shrink-0">{demo}</div>
+        </section>
+        <footer className={gutter}>
+          <div className="flex flex-col gap-3 border-t border-deck-line py-7 text-sm text-deck-muted lg:flex-row lg:justify-between lg:gap-8">
+            <p className="font-medium text-deck-ink">{tc("disclaimer")}</p>
+            <p className="flex items-center gap-2">
+              <Smartphone className="size-4 shrink-0" aria-hidden="true" />
+              {t("installHint")}
+            </p>
+          </div>
+        </footer>
+      </div>
     </div>
   );
 }
 
-/** The rolling-window ribbon under the hero, with its words and pause button. */
-function HeroScene() {
-  const t = useTranslations("Landing");
-  const [paused, toggle] = useSceneMotion();
-  return (
-    <section aria-labelledby="window" className="border-y border-border bg-card">
-      <div className="mx-auto w-full max-w-6xl px-5 pt-12 sm:px-8">
-        <div className="flex items-start justify-between gap-4">
-          <div className="max-w-2xl">
-            <h2 id="window" className="text-3xl font-semibold tracking-tight text-balance">
-              {t("windowTitle")}
-            </h2>
-            <p className="mt-3 text-lg leading-relaxed text-muted">{t("windowBody")}</p>
-          </div>
-          <SceneMotionToggle
-            paused={paused}
-            onToggle={toggle}
-            className="shrink-0 border border-border text-foreground hover:bg-surface"
-          />
-        </div>
-      </div>
-      <div className="mx-auto max-w-[1600px] pb-8">
-        <RollingWindow paused={paused} />
-      </div>
-    </section>
-  );
-}
+const heading = "text-3xl font-extrabold tracking-[-0.03em] sm:text-4xl";
 
-/** A static picture of Home on a phone, in the train-line style (text from messages). */
-function PhoneMockup() {
+const ledInk = { ok: "text-deck-ok", caution: "text-deck-caution", over: "text-deck-over" };
+
+/**
+ * The words beside the LED digits, over the window both of them read from:
+ * each day it rolls on, the hours left in it light up. All of it is a picture
+ * of the words beside it, so it is hidden from assistive tech.
+ */
+function Instrument({ children }: { children: React.ReactNode }) {
   const t = useTranslations("Landing");
-  const stations = [
-    {
-      range: t("mockupS1Range"),
-      hours: "20",
-      note: t("mockupS1Note"),
-      color: "var(--accent)",
-      fill: 71,
-    },
-    {
-      range: t("mockupS2Range"),
-      hours: "27",
-      note: t("mockupS2Note"),
-      color: "var(--caution-mark)",
-      fill: 96,
-    },
-    {
-      range: t("mockupS3Range"),
-      hours: "18",
-      note: t("mockupS3Note"),
-      color: "var(--accent)",
-      fill: 64,
-    },
-    {
-      range: t("mockupS4Range"),
-      hours: "12",
-      note: t("mockupS4Note"),
-      color: "var(--accent)",
-      fill: 43,
-    },
-  ];
+  const td = useTranslations("Dashboard");
+  const [paused, toggle] = useSceneMotion();
+  const roll = useRolling(paused);
+  const intro = useIntro("landing");
+  const { left, status } = SAMPLE_WINDOWS[roll.day]!;
+  const { h, m } = splitMinutes(left);
   return (
-    <figure
-      className="relative z-10 mx-auto w-full max-w-[300px]"
-      aria-label={t("mockupLabel")}
-      role="img"
-    >
-      <div className="rounded-[2.75rem] bg-[#101214] p-3 shadow-[0_30px_80px_-20px_rgb(0_0_0/0.45)] ring-1 ring-black/10">
-        <div className="overflow-hidden rounded-[2.2rem] bg-[#fbfbfa] text-[#101214]">
-          <div className="mx-auto mt-2 h-5 w-24 rounded-full bg-[#101214]" />
-          <div className="space-y-3 p-3">
-            <div className="rounded-2xl bg-[#101214] p-4 text-white">
-              <p className="text-[10px] text-[#a3abb1]">{t("mockupBoard")}</p>
-              <p className="mt-1 text-lg leading-tight font-extrabold">{t("mockupAnswer")}</p>
-              <p className="mt-2 inline-block rounded-md bg-[#23272b] px-2 py-1 text-[10px] font-bold text-[#f6c45a] ring-1 ring-[#f6c45a]/40">
-                {t("mockupChip")}
-              </p>
-            </div>
-            <div className="px-1">
-              <p className="mb-1 text-xs font-bold">{t("mockupLine")}</p>
-              <ol className="relative">
-                {stations.map((s, i) => (
-                  <li key={s.range} className="relative flex items-center gap-2.5 py-1">
-                    {i < stations.length - 1 ? (
-                      <span
-                        className="absolute top-1/2 left-[13px] h-full w-1.5 rounded-full"
-                        style={{
-                          background: `linear-gradient(${s.color} 0 50%, ${stations[i + 1]!.color} 50%)`,
-                        }}
-                      />
-                    ) : null}
-                    <span
-                      className="relative z-10 grid size-8 shrink-0 place-items-center rounded-full border-4 bg-white text-[10px] font-extrabold"
-                      style={{ borderColor: s.color }}
-                    >
-                      {s.hours}
-                    </span>
-                    <span className="min-w-0 flex-1 leading-tight">
-                      <span className="block text-[11px] font-semibold">{s.range}</span>
-                      <span className="block text-[10px] text-[#5c646b]">{s.note}</span>
-                    </span>
-                    <span className="h-1.5 w-12 overflow-hidden rounded-full bg-[#eef0f0]">
-                      <span
-                        className="block h-full rounded-full"
-                        style={{ width: `${s.fill}%`, background: s.color }}
-                      />
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          </div>
+    <>
+      <div
+        className={`${gutter} grid items-center gap-x-16 gap-y-12 pt-6 pb-10 lg:grid-cols-2 lg:pt-8 lg:pb-12`}
+      >
+        <div className="min-w-0">{children}</div>
+        <div aria-hidden="true" className="min-w-0">
+          <p className="mb-4 text-lg font-semibold">
+            {t(status === "over" ? "ledOver" : "ledLeft")}
+          </p>
+          <Led
+            text={td("flapTime", { h: String(h).padStart(2, "_"), m: String(m).padStart(2, "0") })}
+            intro={intro && roll.day === 0}
+            className={`transition-colors duration-300 ${ledInk[status]}`}
+          />
+          <p className="mt-5 text-deck-muted">{t("ledSample")}</p>
         </div>
       </div>
-    </figure>
+      <div className={`${gutter} flex items-end justify-between gap-4`}>
+        <p className="max-w-md text-sm text-pretty text-deck-muted">{t("stripHint")}</p>
+        <SceneMotionToggle
+          paused={paused}
+          onToggle={toggle}
+          className="-my-1 shrink-0 bg-black/25 text-white ring-1 ring-white/20 hover:bg-black/40 focus-visible:outline-white"
+        />
+      </div>
+      <RollingWindow {...roll} status={status} />
+      <div className="h-6" />
+    </>
   );
 }

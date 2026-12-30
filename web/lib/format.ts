@@ -7,7 +7,8 @@ import type { DateString, Meter, Rule } from "./api";
 import { formatDate, parseDate } from "./dates";
 import { splitMinutes } from "./duration";
 
-export type DateStyle = "short" | "long" | "weekday" | "dayMonth" | "monthYear" | "weekdayShort";
+export type DateStyle =
+  "short" | "long" | "weekday" | "dayMonth" | "monthYear" | "weekdayShort" | "weekdayNarrow";
 
 const dateOpts: Record<DateStyle, Intl.DateTimeFormatOptions> = {
   short: { month: "short", day: "numeric" },
@@ -16,6 +17,7 @@ const dateOpts: Record<DateStyle, Intl.DateTimeFormatOptions> = {
   dayMonth: { day: "numeric", month: "short" },
   monthYear: { month: "long", year: "numeric" },
   weekdayShort: { weekday: "short" },
+  weekdayNarrow: { weekday: "narrow" },
 };
 
 /** Formatting helpers bound to the current locale and messages. */
@@ -35,6 +37,8 @@ export function useFormat() {
     };
     const date = (d: DateString, style: DateStyle = "short") =>
       formatDate(locale, d, dateOpts[style]);
+    /** The weekday in Japanese, one character: 月. */
+    const kanji = (d: DateString) => formatDate("ja-JP", d, { weekday: "short" });
     /** "Dec 15 – 21" (Intl collapses the shared month). */
     const range = (from: DateString, to: DateString) => {
       const f = new Intl.DateTimeFormat(locale, { ...dateOpts.short, timeZone: "UTC" });
@@ -68,6 +72,6 @@ export function useFormat() {
     const rule = (r: Rule, capMinutes: number) => tRules(r, { cap: duration(capMinutes) });
     const meterRule = (m: Pick<Meter, "rule" | "capMinutes">) => rule(m.rule, m.capMinutes);
     const yen = (n: number) => new Intl.NumberFormat(locale).format(n);
-    return { duration, date, range, rangeShort, rule, meterRule, yen, locale };
+    return { duration, date, kanji, range, rangeShort, rule, meterRule, yen, locale };
   }, [locale, tDur, tRules, tCommon]);
 }

@@ -4,12 +4,18 @@ import { Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
+import { useToday } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/field";
 import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import { ApiError, type VacationPeriod } from "@/lib/api";
+import { daysBetween } from "@/lib/dates";
+import { useFormat } from "@/lib/format";
 import { useApi, useCache } from "@/lib/query";
+
+import { useFormOutcome } from "./saving";
+import { YearStrip } from "./year-strip";
 
 export function VacationSheet({
   vacation,
@@ -53,8 +59,13 @@ export function VacationForm({
   const [end, setEnd] = useState(vacation?.endDate ?? "");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const f = useFormat();
+  const today = useToday();
   const endBeforeStart = !!start && !!end && end < start;
+  const placed = start && end && !endBeforeStart;
 
+  const { done, failed } = useFormOutcome(setError);
   const refresh = () => cache.invalidate("vacations", "status", "calendar");
 
   const save = async (e: React.FormEvent) => {
@@ -67,9 +78,9 @@ export function VacationForm({
       else await api.createVacation(input);
       refresh();
       toast({ kind: "success", message: t("vacationSaved") });
-      onDone();
+      done(onDone);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : te("generic"));
+      failed(err instanceof ApiError ? err.message : te("generic"));
     } finally {
       setBusy(false);
     }
@@ -80,14 +91,29 @@ export function VacationForm({
       await api.deleteVacation(vacation.id);
       refresh();
       toast({ kind: "success", message: t("vacationDeleted") });
-      onDone();
+      done(onDone);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : te("generic"));
+      failed(err instanceof ApiError ? err.message : te("generic"));
     }
   };
 
   return (
-    <form onSubmit={save} className="grid gap-4">
+    <form onSubmit={save} className="grid gap-5">
+      {/* The period, placed on the academic year as the dates are chosen. */}
+      <div className="rounded-2xl border border-border p-4">
+        <YearStrip
+          today={today}
+          periods={placed ? [{ id: "draft", label, startDate: start, endDate: end }] : []}
+        />
+        <p className="mt-4 text-sm font-semibold tabular-nums" aria-live="polite">
+          {placed
+            ? t("vacationPlaced", {
+                range: f.range(start, end),
+                count: daysBetween(start, end) + 1,
+              })
+            : t("vacationUnplaced")}
+        </p>
+      </div>
       <TextField
         id="vacation-label"
         label={t("vacationLabel")}
@@ -96,7 +122,7 @@ export function VacationForm({
         maxLength={100}
         onChange={(e) => setLabel(e.target.value)}
       />
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid gap-4 min-[400px]:grid-cols-2">
         <TextField
           id="vacation-start"
           type="date"
@@ -117,20 +143,29 @@ export function VacationForm({
         />
       </div>
       {error ? (
-        <p role="alert" className="rounded-xl bg-over-soft p-3 text-sm text-over">
+        <p role="alert" className="rounded-xl bg-over-soft p-3 text-sm font-medium text-over">
           {error}
         </p>
       ) : null}
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className="flex flex-wrap gap-2">
         {vacation ? (
-          <Button variant="danger" onClick={remove}>
+          <Button
+            variant="danger"
+            size="lg"
+            onClick={() => (confirmDelete ? remove() : setConfirmDelete(true))}
+            onBlur={() => setConfirmDelete(false)}
+          >
             <Trash2 className="size-4" aria-hidden="true" />
-            {tc("delete")}
+            {confirmDelete ? t("deleteConfirm") : tc("delete")}
           </Button>
         ) : null}
-        <span className="flex-1" />
-        <Button type="submit" disabled={busy || !start || !end || endBeforeStart}>
-          {busy ? tc("saving") : tc("save")}
+        <Button
+          type="submit"
+          size="lg"
+          className="flex-1"
+          disabled={busy || !start || !end || endBeforeStart}
+        >
+          {busy ? tc("saving") : vacation ? t("saveVacation") : t("addVacation")}
         </Button>
       </div>
     </form>

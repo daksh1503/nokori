@@ -1,62 +1,54 @@
 "use client";
 
-import { Archive, ArchiveRestore, Check, MapPin, Pencil, Plus, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, MapPin, Pencil, Plus, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/field";
 import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import { ApiError, type Branch, type Job } from "@/lib/api";
+import { land } from "@/lib/focus";
 import { useApi, useCache, useQuery } from "@/lib/query";
+import { jobVars, pct } from "@/lib/track";
 
-/** Job colours: each passes 3:1 against white and the dark card for graphics. */
-export const JOB_COLORS = [
-  "#0F766E",
-  "#C2410C",
-  "#1D4ED8",
-  "#7E22CE",
-  "#BE185D",
-  "#15803D",
-  "#B45309",
-  "#475569",
-];
+import { ColorPicker } from "./color-picker";
+import { JOB_COLORS, nextColor } from "./job-colors";
+import { useFormOutcome } from "./saving";
 
-export function nextColor(jobs: Job[] = []): string {
-  const used = new Set(jobs.map((j) => j.color.toUpperCase()));
-  return JOB_COLORS.find((c) => !used.has(c)) ?? JOB_COLORS[jobs.length % JOB_COLORS.length]!;
-}
+export { JOB_COLORS, nextColor };
 
-function ColorPicker({ value, onChange }: { value: string; onChange: (c: string) => void }) {
+/** An example evening, in minutes from midnight, for the preview. */
+const PREVIEW = { from: 900, to: 1320 };
+
+/** The job as it will look on a day, updated as the form is filled in. */
+function JobPreview({ name, color }: { name: string; color: string }) {
   const t = useTranslations("Settings");
   return (
-    <fieldset>
-      <legend className="mb-1.5 text-sm font-medium">{t("jobColor")}</legend>
-      <div className="flex flex-wrap gap-2">
-        {JOB_COLORS.map((c) => (
-          <label key={c} className="relative cursor-pointer">
-            <input
-              type="radio"
-              name="job-color"
-              value={c}
-              checked={value.toUpperCase() === c}
-              onChange={() => onChange(c)}
-              className="peer sr-only"
-              aria-label={t("jobColorOption", { color: c })}
-            />
-            <span
-              className="flex size-11 items-center justify-center rounded-full ring-offset-2 ring-offset-card peer-checked:ring-3 peer-checked:ring-foreground peer-focus-visible:outline-3 peer-focus-visible:outline-accent"
-              style={{ background: c }}
-            >
-              {value.toUpperCase() === c ? (
-                <Check className="size-5 text-white" aria-hidden="true" />
-              ) : null}
-            </span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
+    <div
+      aria-hidden="true"
+      className="relative h-14 overflow-hidden rounded-2xl"
+      style={{ background: "var(--strip-x)" }}
+    >
+      {[360, 720, 1080].map((m) => (
+        <span
+          key={m}
+          className="absolute inset-y-0 w-px bg-foreground/8"
+          style={{ left: pct(m) }}
+        />
+      ))}
+      <span
+        className="shift-block absolute inset-y-1.5 flex items-center overflow-hidden rounded-xl px-2.5 transition-colors duration-200"
+        style={{
+          left: pct(PREVIEW.from),
+          width: pct(PREVIEW.to - PREVIEW.from),
+          ...jobVars(color),
+        }}
+      >
+        <span className="truncate text-sm font-bold">{name.trim() || t("jobPreview")}</span>
+      </span>
+    </div>
   );
 }
 
@@ -99,6 +91,7 @@ export function JobForm({ job, onDone }: { job?: Job; onDone: (j?: Job) => void 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const { done, failed } = useFormOutcome(setError);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -112,11 +105,17 @@ export function JobForm({ job, onDone }: { job?: Job; onDone: (j?: Job) => void 
     };
     try {
       const saved = job ? await api.updateJob(job.id, input) : await api.createJob(input);
+      // In the list at once, so a second press can't add it twice.
+      cache.update<Job[]>("jobs", (list) =>
+        list.some((j) => j.id === saved.id)
+          ? list.map((j) => (j.id === saved.id ? { ...j, ...saved } : j))
+          : [...list, saved],
+      );
       cache.invalidate("jobs");
       toast({ kind: "success", message: t("jobSaved") });
-      onDone(saved);
+      done(() => onDone(saved));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : te("generic"));
+      failed(err instanceof ApiError ? err.message : te("generic"));
     } finally {
       setBusy(false);
     }
@@ -128,9 +127,9 @@ export function JobForm({ job, onDone }: { job?: Job; onDone: (j?: Job) => void 
       await api.updateJob(job.id, { archived });
       cache.invalidate("jobs");
       toast({ kind: "success", message: archived ? t("jobArchived") : t("jobRestored") });
-      onDone();
+      done(onDone);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : te("generic"));
+      failed(err instanceof ApiError ? err.message : te("generic"));
     }
   };
 
@@ -140,9 +139,9 @@ export function JobForm({ job, onDone }: { job?: Job; onDone: (j?: Job) => void 
       await api.deleteJob(job.id);
       cache.invalidate("jobs", "shifts", "status", "calendar");
       toast({ kind: "success", message: t("jobDeleted") });
-      onDone();
+      done(onDone);
     } catch (err) {
-      setError(
+      failed(
         err instanceof ApiError && err.code === "job_has_shifts"
           ? t("jobHasShifts")
           : te("generic"),
@@ -152,8 +151,9 @@ export function JobForm({ job, onDone }: { job?: Job; onDone: (j?: Job) => void 
   };
 
   return (
-    <div className="grid gap-6">
-      <form onSubmit={save} className="grid gap-4">
+    <div className="grid gap-7">
+      <form onSubmit={save} className="grid gap-5">
+        <JobPreview name={name} color={color} />
         <TextField
           id="job-name"
           label={t("jobName")}
@@ -161,10 +161,11 @@ export function JobForm({ job, onDone }: { job?: Job; onDone: (j?: Job) => void 
           value={name}
           required
           maxLength={100}
+          autoComplete="off"
           onChange={(e) => setName(e.target.value)}
         />
         <ColorPicker value={color} onChange={setColor} />
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-2 items-end gap-4">
           <TextField
             id="job-wage"
             type="number"
@@ -186,37 +187,46 @@ export function JobForm({ job, onDone }: { job?: Job; onDone: (j?: Job) => void 
           />
         </div>
         {error ? (
-          <p role="alert" className="rounded-xl bg-over-soft p-3 text-sm text-over">
+          <p role="alert" className="rounded-xl bg-over-soft p-3 text-sm font-medium text-over">
             {error}
           </p>
         ) : null}
-        <div className="flex flex-wrap justify-end gap-2">
-          {job ? (
-            <>
-              <Button variant="ghost" onClick={() => setArchived(!job.archived)}>
-                {job.archived ? (
-                  <ArchiveRestore className="size-4" aria-hidden="true" />
-                ) : (
-                  <Archive className="size-4" aria-hidden="true" />
-                )}
-                {job.archived ? t("unarchive") : t("archive")}
-              </Button>
-              <Button
-                variant="danger"
-                onClick={() => (confirmDelete ? remove() : setConfirmDelete(true))}
-              >
-                <Trash2 className="size-4" aria-hidden="true" />
-                {confirmDelete ? t("deleteConfirm") : tc("delete")}
-              </Button>
-            </>
-          ) : null}
-          <span className="flex-1" />
-          <Button type="submit" disabled={busy || !name.trim() || wage === ""}>
-            {busy ? tc("saving") : tc("save")}
-          </Button>
-        </div>
+        <Button
+          type="submit"
+          size="lg"
+          className="w-full"
+          disabled={busy || !name.trim() || wage === ""}
+        >
+          {busy ? tc("saving") : job ? t("saveJob") : t("addJob")}
+        </Button>
       </form>
       {job ? <Branches job={job} /> : null}
+      {job ? (
+        <section aria-labelledby="job-end-title" className="border-t border-rule pt-5">
+          <h3 id="job-end-title" className="text-lg font-bold">
+            {t("jobEndTitle")}
+          </h3>
+          <p className="mt-0.5 text-sm text-pretty text-muted">{t("jobEndBody")}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => setArchived(!job.archived)}>
+              {job.archived ? (
+                <ArchiveRestore className="size-4" aria-hidden="true" />
+              ) : (
+                <Archive className="size-4" aria-hidden="true" />
+              )}
+              {job.archived ? t("unarchive") : t("archive")}
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => (confirmDelete ? remove() : setConfirmDelete(true))}
+              onBlur={() => setConfirmDelete(false)}
+            >
+              <Trash2 className="size-4" aria-hidden="true" />
+              {confirmDelete ? t("deleteConfirm") : tc("delete")}
+            </Button>
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }
@@ -225,28 +235,41 @@ function Branches({ job }: { job: Job }) {
   const t = useTranslations("Settings");
   const branches = useQuery(`branches:${job.id}`, (api) => api.listBranches(job.id));
   const [editing, setEditing] = useState<Branch | "new" | null>(null);
+  const list = useRef<HTMLElement>(null);
+  // The form replaces the button that opened it: go back to that button after.
+  const close = () => {
+    const from = editing === "new" ? "add" : (editing?.id ?? "");
+    setEditing(null);
+    requestAnimationFrame(() => {
+      const button = list.current?.querySelector(`[data-branch="${from}"]`);
+      if (!land(button)) land(list.current?.querySelector("h3"));
+    });
+  };
   return (
-    <section aria-labelledby="branches-title" className="border-t border-border pt-5">
-      <div className="mb-3 flex items-center justify-between">
-        <h3 id="branches-title" className="font-semibold">
+    <section ref={list} aria-labelledby="branches-title" className="border-t border-rule pt-5">
+      <div className="mb-2 flex min-h-11 items-center justify-between gap-3">
+        <h3 id="branches-title" className="text-lg font-bold">
           {t("branches")}
         </h3>
         {editing === null ? (
-          <Button variant="secondary" onClick={() => setEditing("new")}>
+          <Button variant="secondary" data-branch="add" onClick={() => setEditing("new")}>
             <Plus className="size-4" aria-hidden="true" />
             {t("addBranch")}
           </Button>
         ) : null}
       </div>
-      {editing === "new" ? <BranchForm job={job} onDone={() => setEditing(null)} /> : null}
+      {editing === "new" ? <BranchForm job={job} onDone={close} /> : null}
       <ul className="grid gap-2">
         {(branches.data ?? []).map((b) =>
           editing !== "new" && editing?.id === b.id ? (
             <li key={b.id}>
-              <BranchForm job={job} branch={b} onDone={() => setEditing(null)} />
+              <BranchForm job={job} branch={b} onDone={close} />
             </li>
           ) : (
-            <li key={b.id} className="flex items-center gap-3 rounded-xl bg-surface px-3 py-2">
+            <li
+              key={b.id}
+              className="flex items-center gap-3 rounded-2xl bg-surface py-1.5 pr-1.5 pl-4"
+            >
               <MapPin className="size-4 shrink-0 text-muted" aria-hidden="true" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{b.name}</span>
@@ -257,6 +280,7 @@ function Branches({ job }: { job: Job }) {
               <Button
                 variant="ghost"
                 size="icon"
+                data-branch={b.id}
                 aria-label={`${t("editBranch")}: ${b.name}`}
                 onClick={() => setEditing(b)}
               >
@@ -283,6 +307,8 @@ function BranchForm({ job, branch, onDone }: { job: Job; branch?: Branch; onDone
   const [name, setName] = useState(branch?.name ?? "");
   const [address, setAddress] = useState(branch?.address ?? "");
   const [error, setError] = useState<string>();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const { done, failed } = useFormOutcome(setError);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -292,9 +318,9 @@ function BranchForm({ job, branch, onDone }: { job: Job; branch?: Branch; onDone
       else await api.createBranch(job.id, input);
       cache.invalidate(`branches:${job.id}`);
       toast({ kind: "success", message: t("branchSaved") });
-      onDone();
+      done(onDone);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : te("generic"));
+      failed(err instanceof ApiError ? err.message : te("generic"));
     }
   };
   const remove = async () => {
@@ -303,16 +329,17 @@ function BranchForm({ job, branch, onDone }: { job: Job; branch?: Branch; onDone
       await api.deleteBranch(job.id, branch.id);
       cache.invalidate(`branches:${job.id}`, "shifts");
       toast({ kind: "success", message: t("branchDeleted") });
-      onDone();
+      done(onDone);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : te("generic"));
+      failed(err instanceof ApiError ? err.message : te("generic"));
     }
   };
 
   return (
-    <form onSubmit={save} className="mb-2 grid gap-3 rounded-2xl border border-border p-3">
+    <form onSubmit={save} className="mb-2 grid gap-4 rounded-2xl bg-surface p-4">
       <TextField
         id="branch-name"
+        autoFocus
         label={t("branchName")}
         value={name}
         required
@@ -333,9 +360,13 @@ function BranchForm({ job, branch, onDone }: { job: Job; branch?: Branch; onDone
       ) : null}
       <div className="flex flex-wrap justify-end gap-2">
         {branch ? (
-          <Button variant="danger" onClick={remove}>
+          <Button
+            variant="danger"
+            onClick={() => (confirmDelete ? remove() : setConfirmDelete(true))}
+            onBlur={() => setConfirmDelete(false)}
+          >
             <Trash2 className="size-4" aria-hidden="true" />
-            {tc("delete")}
+            {confirmDelete ? t("deleteConfirm") : tc("delete")}
           </Button>
         ) : null}
         <span className="flex-1" />

@@ -68,7 +68,8 @@ const windowOf = (start: string, used: number) => ({
 
 export type FakeApi = { requests: { method: string; path: string; body: unknown }[] };
 
-export async function fakeApi(page: Page): Promise<FakeApi> {
+/** `elsewhere`: minutes already in every 7-day window besides the shifts the test can touch. */
+export async function fakeApi(page: Page, { elsewhere = 1110 } = {}): Promise<FakeApi> {
   const t = today();
   let user: Record<string, unknown> | null = null;
   const jobs = [
@@ -97,8 +98,8 @@ export async function fakeApi(page: Page): Promise<FakeApi> {
       endsNextDay: end <= start,
       breakMinutes: 0,
       workedMinutes: e - s,
-      startAt: "",
-      endAt: "",
+      startAt: new Date(`${date}T${start}:00+09:00`).toISOString(),
+      endAt: new Date(Date.parse(`${date}T${start}:00+09:00`) + (e - s) * 60_000).toISOString(),
       source: "manual",
       note: "",
       createdAt: "",
@@ -172,7 +173,7 @@ export async function fakeApi(page: Page): Promise<FakeApi> {
         },
       });
     if (path === "/api/status") {
-      const used = 1410;
+      const used = elsewhere + shifts.reduce((a, s) => a + s.workedMinutes, 0);
       return json(route, 200, {
         status: {
           date: t,

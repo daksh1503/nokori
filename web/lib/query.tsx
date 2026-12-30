@@ -15,6 +15,7 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
@@ -133,6 +134,24 @@ export function useCache(): QueryCache {
   return useData().cache;
 }
 
+/**
+ * Asks again for what may have changed while the page was in the background
+ * for a while. What is on screen stays until the answer is there.
+ */
+export function useRefreshOnReturn(prefixes: readonly string[], afterMs = 5 * 60_000) {
+  const cache = useCache();
+  const list = prefixes.join(" ");
+  useEffect(() => {
+    let left = 0;
+    const onChange = () => {
+      if (document.visibilityState === "hidden") left = Date.now();
+      else if (left && Date.now() - left > afterMs) cache.invalidate(...list.split(" "));
+    };
+    document.addEventListener("visibilitychange", onChange);
+    return () => document.removeEventListener("visibilitychange", onChange);
+  }, [cache, list, afterMs]);
+}
+
 export type QueryResult<T> = {
   data: T | undefined;
   error: unknown;
@@ -175,4 +194,26 @@ export function useQuery<T>(
     loading: key !== null && (entry === undefined || (entry.loading && entry.data === undefined)),
     refetch,
   };
+}
+
+/**
+ * Loads a key ahead of time (the next month, say) so opening it is instant.
+ * Does nothing when it is already loaded or loading.
+ */
+export function usePrefetch(): (
+  key: string,
+  fetcher: (api: ApiClient) => Promise<unknown>,
+) => void {
+  const { api, cache } = useData();
+  return useCallback((key, fetcher) => cache.ensure(key, () => fetcher(api)), [api, cache]);
+}
+
+/**
+ * Holds on to the last defined value, so a screen keeps showing what it had
+ * while the next period loads instead of collapsing to a placeholder.
+ */
+export function useLatest<T>(value: T | undefined): T | undefined {
+  const [kept, setKept] = useState(value);
+  if (value !== undefined && value !== kept) setKept(value);
+  return value ?? kept;
 }

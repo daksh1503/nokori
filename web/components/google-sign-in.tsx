@@ -78,7 +78,7 @@ export function GoogleSignIn({ onToken }: { onToken: (idToken: string) => void }
   }, [clientId, locale]);
 
   if (!clientId || failed) {
-    return <p className="max-w-xs text-sm text-muted">{t("googleUnavailable")}</p>;
+    return <p className="max-w-xs text-sm text-deck-muted">{t("googleUnavailable")}</p>;
   }
   return <div ref={ref} className="min-h-11" aria-label={t("signInGoogle")} />;
 }

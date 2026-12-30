@@ -15,8 +15,8 @@ function isComplete(input: ShiftCheckInput | null): input is ShiftCheckInput {
 
 /**
  * Runs "Can I take this shift?" as the user types, debounced. Only the answer
- * for the latest input counts; while a newer one is on its way the previous
- * answer stays on screen (marked loading) to avoid flicker. Incomplete input
+ * for the exact input counts: while it is on its way there is no answer, so
+ * "safe" is never shown for times that haven't been checked. Incomplete input
  * gives no answer.
  */
 export function useLiveCheck(input: ShiftCheckInput | null, delay = 300): LiveCheck {
@@ -42,5 +42,5 @@ export function useLiveCheck(input: ShiftCheckInput | null, delay = 300): LiveCh
 
   if (!key) return { loading: false };
   const fresh = answer.key === key;
-  return { check: answer.check, loading: !fresh, error: fresh ? answer.error : undefined };
+  return fresh ? { check: answer.check, loading: false, error: answer.error } : { loading: true };
 }
