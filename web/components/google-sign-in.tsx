@@ -1,7 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 type CredentialResponse = { credential?: string };
 type GoogleId = {
@@ -35,39 +35,44 @@ function loadScript(): Promise<void> {
   });
 }
 
+const CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "";
+
 /**
  * Google Identity Services button (SPEC §3). Google gives us an ID token,
  * which we send to the API once; the API sets its own httpOnly session
- * cookie. The ID token is never stored.
+ * cookie. The ID token is never stored. Without a client ID there is no button.
  */
-export function GoogleSignIn({ onToken }: { onToken: (idToken: string) => void }) {
-  const t = useTranslations("Auth");
+export function GoogleSignIn({
+  onToken,
+  busy = false,
+}: {
+  onToken: (idToken: string) => void;
+  /** The token is on its way to the API. */
+  busy?: boolean;
+}) {
+  const t = useTranslations("Landing");
   const locale = useLocale();
   const ref = useRef<HTMLDivElement>(null);
-  const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "";
   const [failed, setFailed] = useState(false);
-  const onTokenRef = useRef(onToken);
-  useEffect(() => {
-    onTokenRef.current = onToken;
-  });
+  const onNewToken = useEffectEvent(onToken);
 
   useEffect(() => {
-    if (!clientId) return;
+    if (!CLIENT_ID) return;
     let live = true;
     loadScript()
       .then(() => {
         if (!live || !ref.current || !window.google) return;
         window.google.accounts.id.initialize({
-          client_id: clientId,
+          client_id: CLIENT_ID,
           ux_mode: "popup",
-          callback: (r) => r.credential && onTokenRef.current(r.credential),
+          callback: (r) => r.credential && onNewToken(r.credential),
         });
         window.google.accounts.id.renderButton(ref.current, {
           theme: "outline",
           size: "large",
-          shape: "pill",
+          shape: "rectangular",
           text: "signin_with",
-          width: 260,
+          width: 220,
           locale,
         });
       })
@@ -75,10 +80,23 @@ export function GoogleSignIn({ onToken }: { onToken: (idToken: string) => void }
     return () => {
       live = false;
     };
-  }, [clientId, locale]);
+  }, [locale]);
 
-  if (!clientId || failed) {
-    return <p className="max-w-xs text-sm text-muted">{t("googleUnavailable")}</p>;
-  }
-  return <div ref={ref} className="min-h-11" aria-label={t("signInGoogle")} />;
+  if (!CLIENT_ID) return null;
+  if (failed) return <p className="basis-full text-tight">{t("googleBlocked")}</p>;
+  return (
+    <>
+      {/* Google draws its own button; the room for it is kept free. */}
+      <div
+        ref={ref}
+        className="grid min-h-11 min-w-[220px] flex-1 place-items-center"
+        hidden={busy}
+      />
+      {busy ? (
+        <p role="status" className="flex-1 text-center font-bold">
+          {t("signingIn")}
+        </p>
+      ) : null}
+    </>
+  );
 }

@@ -66,14 +66,6 @@ export function fitCanvas(
   return g;
 }
 
-/** A new canvas for a scene; it is decoration, so screen readers skip it. */
-export function createPixelCanvas(width: number, height: number, unit: number): HTMLCanvasElement {
-  const canvas = document.createElement("canvas");
-  canvas.setAttribute("aria-hidden", "true");
-  fitCanvas(canvas, width, height, unit);
-  return canvas;
-}
-
 // ---- time ------------------------------------------------------------------------------
 
 /** Where a stage gets its time from. Tests pass their own. */
@@ -99,6 +91,10 @@ export class Timers {
   private closed = false;
 
   constructor(private readonly clock: StageClock) {}
+
+  get now(): number {
+    return this.clock.now();
+  }
 
   /** Runs something later. Returns a function that calls it off. */
   after(ms: number, run: () => void, whenCancelled: () => void = () => {}): () => void {
@@ -141,15 +137,30 @@ export class Timers {
   }
 }
 
+/** Pictures a second while something moves. */
 export const MAX_FPS = 30;
+/** Pictures a second at rest: breathing, steam and snow need no more. */
+export const REST_FPS = 10;
 
 /** Lets at most `fps` pictures a second through, however fast the screen is. */
 export class FrameGate {
-  private readonly period: number;
+  private period: number;
   private next = -Infinity;
 
   constructor(fps = MAX_FPS) {
     this.period = 1000 / fps;
+  }
+
+  /** Another speed from now on. When it gets faster, the next picture is due at once. */
+  setPace(fps: number): void {
+    const period = 1000 / fps;
+    if (period < this.period) this.next = -Infinity;
+    this.period = period;
+  }
+
+  /** Milliseconds until the next picture. */
+  wait(now: number): number {
+    return Math.max(0, this.next - now);
   }
 
   /** Is it time for a picture? A frame may come 1 ms early: screens are not exact. */
@@ -221,10 +232,16 @@ export type StageOptions = {
   clock?: StageClock;
 };
 
+/** Asked for again with every picture, so a movement stays at full speed to its end. */
+const STIR_MS = 100;
 const SKY_STEPS = 8;
 const SKY_STEP_MS = 62;
 const LAMP_STEPS = [0.12, 0.3, 0.45, 0.62, 0.8, 1];
 const LAMP_STEP_MS = 85;
+/** Longest step of idle time between two pictures: at rest they are 100 ms apart. */
+const LONGEST_STEP_S = 0.25;
+/** A frame of the screen comes this much earlier or later than a timer. */
+const ONE_FRAME_MS = 17;
 
 /** Lamps are lit left of this dot, in a picture of this width. */
 export const lampsTo = (lamps: number, width: number): number =>
@@ -233,7 +250,8 @@ export const lampsTo = (lamps: number, width: number): number =>
 /**
  * One canvas with its loop. Create it, call start(), and destroy() at the end.
  * The loop runs only while the canvas can be seen, and never in still mode:
- * there, call redraw() after a change.
+ * there, call redraw() after a change. It idles at REST_FPS until something
+ * stirs it: progress(), a walk and flying things do that by themselves.
  */
 export class Stage {
   readonly timers: Timers;
@@ -245,12 +263,18 @@ export class Stage {
   private readonly canvas: HTMLCanvasElement;
   private readonly clock: StageClock;
   private readonly drawFrame: (frame: Frame) => void;
-  private readonly gate = new FrameGate();
+  private readonly gate = new FrameGate(REST_FPS);
   private readonly pics = new Keep<Pic>(60);
   private readonly layers = new Keep<HTMLCanvasElement>(32);
   private g: CanvasRenderingContext2D | null;
   private observer: IntersectionObserver | null = null;
   private frameId: number | null = null;
+  /** At rest the loop sleeps between two pictures instead of asking for every frame. */
+  private napId: number | null = null;
+  private stirredUntil = -Infinity;
+  private wasStirred = false;
+  private covered = false;
+  private waiting: ((isSeen: boolean) => void)[] = [];
   private started = false;
   private destroyed = false;
   private onScreen = true;
@@ -294,6 +318,7 @@ export class Stage {
     this.destroyed = true;
     this.timers.close();
     this.cancelFrame();
+    this.tellWaiting(false);
     this.observer?.disconnect();
     this.observer = null;
     this.canvas.ownerDocument.removeEventListener("visibilitychange", this.update);
@@ -336,10 +361,44 @@ export class Stage {
     return this.clock.now();
   }
 
+  /** Something moves for so long: until then the pictures come at full speed. */
+  stir(ms: number): void {
+    this.stirredUntil = Math.max(this.stirredUntil, this.now + ms);
+    if (this.napId === null) return;
+    this.cancelFrame();
+    this.update();
+  }
+
+  /**
+   * A sheet lies over the whole picture: nothing is drawn until it is gone.
+   * What must be seen happening waits for whenSeen().
+   */
+  setCovered(covered: boolean): void {
+    if (this.destroyed || covered === this.covered) return;
+    this.covered = covered;
+    if (!covered) {
+      this.redraw();
+      this.tellWaiting(true);
+    }
+    this.update();
+  }
+
+  /** True at once, or as soon as no sheet lies over the picture; false if the stage ends first. */
+  whenSeen(): Promise<boolean> {
+    if (this.destroyed || !this.covered) return Promise.resolve(!this.destroyed);
+    return new Promise((resolve) => this.waiting.push(resolve));
+  }
+
+  private tellWaiting(isSeen: boolean): void {
+    for (const tell of this.waiting.splice(0)) tell(isSeen);
+  }
+
   /** How much of a movement is done, 0 to 1. In still mode it is always done. */
   progress(startedAt: number, ms: number): number {
     if (this.isStill) return 1;
-    return Math.max(0, Math.min(1, (this.now - startedAt) / ms));
+    const done = Math.max(0, Math.min(1, (this.now - startedAt) / ms));
+    if (done < 1) this.stir(STIR_MS);
+    return done;
   }
 
   /** A tap: walks and wipes that are on their way end at once. */
@@ -383,7 +442,10 @@ export class Stage {
       this.redraw();
       return true;
     }
-    const waited = async (ms: number) => (await this.timers.wait(ms)) && count === this.turnCount;
+    const waited = (ms: number) => {
+      this.stir(ms + STIR_MS);
+      return this.timers.wait(ms).then((passed) => passed && count === this.turnCount);
+    };
     if (dark) this.lamps = 0;
     for (let step = Math.round(this.night * SKY_STEPS); step !== goal * SKY_STEPS;) {
       step += dark ? 1 : -1;
@@ -405,7 +467,7 @@ export class Stage {
   }
 
   private get shouldRun(): boolean {
-    const seen = this.onScreen && !this.canvas.ownerDocument.hidden;
+    const seen = this.onScreen && !this.covered && !this.canvas.ownerDocument.hidden;
     return this.started && !this.destroyed && !this.isStill && seen;
   }
 
@@ -414,15 +476,32 @@ export class Stage {
     if (!this.shouldRun) {
       this.cancelFrame();
       this.lastPicture = null;
-    } else if (this.frameId === null) {
-      this.frameId = this.clock.requestFrame(this.onFrame);
+      return;
     }
+    if (this.frameId !== null || this.napId !== null) return;
+    this.gate.setPace(this.isStirred ? MAX_FPS : REST_FPS);
+    const nap = this.isStirred ? 0 : this.gate.wait(this.now) - ONE_FRAME_MS;
+    if (nap <= 0) {
+      this.frameId = this.clock.requestFrame(this.onFrame);
+      return;
+    }
+    this.napId = this.clock.setTimer(() => {
+      this.napId = null;
+      if (this.shouldRun) this.frameId = this.clock.requestFrame(this.onFrame);
+    }, nap);
   };
+
+  private get isStirred(): boolean {
+    return this.now < this.stirredUntil || this.particles.hasFast;
+  }
 
   private readonly onFrame = (now: number): void => {
     this.frameId = null;
+    const stirred = this.isStirred;
+    this.gate.setPace(stirred ? MAX_FPS : REST_FPS);
     if (this.gate.isDue(now)) {
-      const dt = this.lastPicture === null ? 0 : Math.min(0.1, (now - this.lastPicture) / 1000);
+      const dt = this.stepSince(now, stirred);
+      this.wasStirred = stirred;
       this.lastPicture = now;
       this.time += dt * 1000;
       this.particles.update(dt);
@@ -431,9 +510,18 @@ export class Stage {
     this.update();
   };
 
+  /** Seconds since the last picture. A movement that begins now does not begin with a leap. */
+  private stepSince(now: number, stirred: boolean): number {
+    if (this.lastPicture === null) return 0;
+    const longest = stirred && !this.wasStirred ? 1 / MAX_FPS : LONGEST_STEP_S;
+    return Math.max(0, Math.min(longest, (now - this.lastPicture) / 1000));
+  }
+
   private cancelFrame(): void {
     if (this.frameId !== null) this.clock.cancelFrame(this.frameId);
+    if (this.napId !== null) this.clock.clearTimer(this.napId);
     this.frameId = null;
+    this.napId = null;
   }
 
   private paint(dt: number): void {
@@ -517,6 +605,11 @@ export class Particles {
   get size(): number {
     return this.flying.length;
   }
+
+  /** Something flies that is not just steam: it needs every picture. */
+  get hasFast(): boolean {
+    return this.flying.some((p) => p.look !== "puff");
+  }
 }
 
 function drawParticle(
@@ -556,6 +649,15 @@ export type HeroAct =
 const HERO_STEP_MS = 28;
 const DOTS_A_SECOND = 60;
 
+/** How somebody walks. */
+export type Walk = {
+  /** The walk takes no longer than this. */
+  maxMs?: number;
+  dotsASecond?: number;
+  /** A stroll at rest: it does not ask for more pictures than the idle ones. */
+  calm?: boolean;
+};
+
 /** Starts and stops softly: 0 to 1. */
 function softStep(a: number): number {
   if (a < 0.15) return (a * a) / 0.255;
@@ -581,18 +683,22 @@ export class Hero {
     this.moveCount++;
   }
 
-  /** Walks to x, in at most maxMs. True on arrival; false if something else came between. */
-  walk(to: number, maxMs = Infinity): Promise<boolean> {
+  /** Walks to x. True on arrival; false if something else came between. */
+  walk(
+    to: number,
+    { maxMs = Infinity, dotsASecond = DOTS_A_SECOND, calm = false }: Walk = {},
+  ): Promise<boolean> {
     const from = this.x;
     const way = Math.abs(to - from);
     if (!this.stage.still && way >= 1) {
       this.act = "walk";
       this.flip = to < from;
     }
-    const ms = way < 1 ? 0 : Math.min(maxMs, (way / DOTS_A_SECOND) * 1000);
-    return this.move(ms, (a) => {
+    const ms = way < 1 ? 0 : Math.min(maxMs, (way / dotsASecond) * 1000);
+    const place = (a: number) => {
       this.x = from + (to - from) * softStep(a);
-    });
+    };
+    return this.move(ms, place, calm);
   }
 
   /** Jumps to a place, `up` dots high. */
@@ -608,13 +714,15 @@ export class Hero {
     });
   }
 
-  private async move(ms: number, place: (a: number) => void): Promise<boolean> {
+  private async move(ms: number, place: (a: number) => void, calm = false): Promise<boolean> {
     const count = ++this.moveCount;
-    const skipped = this.stage.watchSkip();
+    // a tap ends what is in the way; a stroll is not
+    const skipped = calm ? () => this.stage.still : this.stage.watchSkip();
     const start = this.stage.now;
+    if (ms > 0 && !calm) this.stage.stir(ms + STIR_MS);
     while (ms > 0 && !skipped()) {
       if (!(await this.stage.timers.wait(HERO_STEP_MS)) || count !== this.moveCount) return false;
-      const a = this.stage.progress(start, ms);
+      const a = (this.stage.now - start) / ms;
       if (a >= 1) break;
       if (!skipped()) place(a);
     }
@@ -687,12 +795,14 @@ export function iris(
 }
 
 const IRIS_STEPS = 8;
-const IRIS_STEP_MS = 26;
+/** Closing is quicker than opening: the way out must not be felt as waiting. */
+export const IRIS_MS = { closed: 160, open: 210 };
 
 /**
- * Plays the wipe on a canvas in eight steps. The last step is drawn at once
- * when isSkipped says so (Stage.watchSkip). False if the timers ended first;
- * then the canvas is cleared, so that it can never stay dark.
+ * Plays the wipe on a canvas in eight steps; a slow device leaves steps out and
+ * is not later. The last step is drawn at once when isSkipped says so
+ * (Stage.watchSkip). False if the timers ended first; then the canvas is
+ * cleared, so that it can never stay dark.
  */
 export async function playIris(
   g: CanvasRenderingContext2D,
@@ -706,10 +816,13 @@ export async function playIris(
   },
 ): Promise<boolean> {
   const show = (open: number) => iris(g, o.width, o.height, o.centre, open);
-  for (let step = 1; step < IRIS_STEPS && !o.isSkipped?.(); step++) {
+  const ms = IRIS_MS[o.to];
+  const start = o.timers.now;
+  const stepNow = () => 1 + Math.floor(((o.timers.now - start) / ms) * IRIS_STEPS);
+  for (let step = 1; step < IRIS_STEPS && !o.isSkipped?.(); step = stepNow()) {
     const t = step / IRIS_STEPS;
     show((o.to === "open" ? t : 1 - t) ** 1.6);
-    if (!(await o.timers.wait(IRIS_STEP_MS))) {
+    if (!(await o.timers.wait(ms / IRIS_STEPS))) {
       show(1);
       return false;
     }

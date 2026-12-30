@@ -1,265 +1,273 @@
 "use client";
 
-import { BadgeCheck, Briefcase, CircleSlash, GraduationCap, Palmtree, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { AuthGate, useUser } from "@/components/app-shell";
-import { Logo } from "@/components/logo";
-import { JobForm } from "@/components/settings/job-editor";
-import { VacationForm } from "@/components/settings/vacation-editor";
+import { BufferStep } from "@/components/onboarding/buffer-step";
+import type { FormState } from "@/components/onboarding/form-state";
+import { JobsStep } from "@/components/onboarding/jobs-step";
+import {
+  movingPlace,
+  MovingRoom,
+  PHONE_ROOM,
+  type RoomThings,
+} from "@/components/onboarding/moving-scene";
+import { PermitStep } from "@/components/onboarding/permit-step";
+import { LeaveQuestion, StepNav } from "@/components/onboarding/step-nav";
+import { useBufferAnswer, usePermitAnswer } from "@/components/onboarding/use-answer";
+import { STEPS, useStep } from "@/components/onboarding/use-step";
+import { useWaysOn } from "@/components/onboarding/use-ways-on";
+import { VacationsStep } from "@/components/onboarding/vacations-step";
+import { PixelIcon } from "@/components/pixel-icon";
+import { SceneBox, useScene } from "@/components/town/scene";
+import { TownText } from "@/components/town/town-text";
+import { useDoor, useTown } from "@/components/town/town";
 import { Button } from "@/components/ui/button";
-import { useRouter } from "@/i18n/navigation";
-import type { PermitStatus, User } from "@/lib/api";
-import { useFormat } from "@/lib/format";
-import { useApi, useCache, useQuery } from "@/lib/query";
+import { Panel, Plate } from "@/components/ui/panel";
+import type { Job, PermitStatus, VacationPeriod } from "@/lib/api";
+import { useQuery } from "@/lib/query";
 
-const STEPS = 4;
+const TITLES = ["permitTitle", "jobsTitle", "vacationsTitle", "bufferTitle"] as const;
 
-/** First sign-in: permit → classes → jobs → vacations. Every step can be skipped. */
+/**
+ * The first sign-in, in four short steps: the student moves into their room, and
+ * each answer becomes a thing in it. Every step can be skipped.
+ */
 export function Onboarding() {
   return (
     <AuthGate>
-      <Steps />
+      <MovingIn />
     </AuthGate>
   );
 }
 
-function Steps() {
+const CLOSED: FormState = { isOpen: false, unsaved: false };
+const PERMIT_STEP = 1;
+const JOBS_STEP = 2;
+const VACATIONS_STEP = 3;
+const BUFFER_STEP = 4;
+
+function MovingIn() {
   const t = useTranslations("Onboarding");
   const tc = useTranslations("Common");
-  const router = useRouter();
-  const [step, setStep] = useState(1);
-  const finish = () => router.replace("/home");
-  const next = () => (step < STEPS ? setStep(step + 1) : finish());
+  const town = useTown();
+  const { step, go, back } = useStep();
+  const jobs = useQuery("jobs", (api) => api.listJobs());
+  const vacations = useQuery("vacations", (api) => api.listVacations());
+  const limits = useQuery("limits", (api) => api.getLimits());
+  const permit = usePermitAnswer();
+  const buffer = useBufferAnswer(limits.data);
+  const [isMissing, setMissing] = useState(false);
+  const [jobForm, setJobForm] = useState(CLOSED);
+  const [vacationForm, setVacationForm] = useState(CLOSED);
+  const [isFinished, setFinished] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  // "Not yet" can only have been said by the student; the other is also what everyone begins with.
+  const isWithout = useUser().permitStatus === "none";
+  const hasPermit = permit.picked ?? (isWithout ? "none" : null);
+  const things = useThings({
+    permit: hasPermit,
+    buffer: buffer.picked ?? limits.data?.safetyBufferMinutes ?? null,
+    jobs: jobs.data,
+    vacations: vacations.data,
+    showJar: step === STEPS,
+  });
+  const scene = useMovingRoom(things, panelRef);
+  const titleRef = useTitleFocus(step);
+
+  const ways = useWaysOn({
+    step,
+    go,
+    answers: [
+      { step: PERMIT_STEP, answer: permit },
+      { step: BUFFER_STEP, answer: buffer },
+    ],
+    unsaved: [
+      ...(jobForm.unsaved ? [JOBS_STEP] : []),
+      ...(vacationForm.unsaved ? [VACATIONS_STEP] : []),
+    ],
+    isSaving: () => !!panelRef.current?.querySelector('form [aria-busy="true"]'),
+    onRefused: () => showProblem(panelRef.current),
+    onLeave: () => {
+      setFinished(true);
+      town.go("/home");
+    },
+  });
+  const form = step === JOBS_STEP ? jobForm : step === VACATIONS_STEP ? vacationForm : CLOSED;
+  const isEmpty =
+    (step === PERMIT_STEP && hasPermit === null) ||
+    (step === JOBS_STEP && !jobs.data?.some((j) => !j.archived)) ||
+    (step === VACATIONS_STEP && !vacations.data?.length);
+  const next = () => {
+    if (step === STEPS) void ways.leave("on");
+    else if (step === PERMIT_STEP && isEmpty) setMissing(true);
+    else void ways.next();
+  };
+  const stay = (of: number) => {
+    ways.closeQuestion();
+    if (of !== step) go(of);
+    else focusForm(panelRef.current, of);
+  };
+
+  const steps = [
+    <PermitStep
+      key="permit"
+      value={hasPermit}
+      answer={permit}
+      isMissing={isMissing}
+      onPick={(value) => {
+        setMissing(false);
+        permit.pick(value);
+      }}
+    />,
+    <JobsStep key="jobs" jobs={jobs} onForm={setJobForm} />,
+    <VacationsStep
+      key="vacations"
+      limits={limits.data}
+      vacations={vacations}
+      onForm={setVacationForm}
+    />,
+    <BufferStep key="buffer" limits={limits} answer={buffer} />,
+  ];
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="mx-auto flex w-full max-w-2xl items-center justify-between px-5 pt-5">
-        <span className="text-accent-strong">
-          <Logo />
-        </span>
-        <Button variant="ghost" onClick={finish}>
-          {tc("skip")}
+    <SceneBox
+      boxRef={scene.boxRef}
+      canvasRef={scene.canvasRef}
+      className="min-h-svh min-[1000px]:flex min-[1000px]:flex-col"
+    >
+      <header className="absolute inset-x-0 top-0 flex flex-wrap items-center gap-2 p-2 pt-[max(8px,env(safe-area-inset-top))] max-[359px]:gap-0.5 max-[359px]:px-1">
+        {step > 1 ? (
+          <Button variant="secondary" onClick={back}>
+            <PixelIcon name="back" />
+            {tc("back")}
+          </Button>
+        ) : null}
+        <Plate className="font-bold">{t("progress", { step, total: STEPS })}</Plate>
+        <span className="flex-1" />
+        <Button
+          variant="secondary"
+          busy={ways.waiting === "later" ? tc("saving") : undefined}
+          onClick={() => void ways.leave("later")}
+        >
+          {t("later")}
         </Button>
       </header>
-      <main id="main" className="mx-auto w-full max-w-2xl flex-1 px-5 py-6">
-        <p className="mb-2 text-sm font-medium text-muted">
-          {t("progress", { step, total: STEPS })}
-        </p>
-        <div className="mb-8 grid grid-cols-4 gap-1.5" aria-hidden="true">
-          {Array.from({ length: STEPS }, (_, i) => (
-            <span
-              key={i}
-              className={`h-1.5 rounded-full ${i < step ? "bg-accent" : "bg-surface"}`}
-            />
-          ))}
-        </div>
-        {step === 1 ? <PermitStep onNext={next} /> : null}
-        {step === 2 ? (
-          <Step
-            icon={<GraduationCap className="size-6" />}
-            title={t("classesTitle")}
-            body={t("classesBody")}
-          >
-            <Nav onBack={() => setStep(1)} onNext={next} />
-          </Step>
-        ) : null}
-        {step === 3 ? <JobsStep onBack={() => setStep(2)} onNext={next} /> : null}
-        {step === 4 ? <VacationsStep onBack={() => setStep(3)} onNext={finish} /> : null}
-      </main>
-    </div>
-  );
-}
-
-function Step({
-  icon,
-  title,
-  body,
-  children,
-}: {
-  icon: ReactNode;
-  title: string;
-  body: string;
-  children: ReactNode;
-}) {
-  return (
-    <section aria-labelledby="step-title" className="animate-fade">
-      <span
-        className="rounded-2xl mb-4 flex size-12 items-center justify-center bg-accent-soft text-accent"
-        aria-hidden="true"
+      <main
+        id="main"
+        className="px-2 pb-[max(12px,env(safe-area-inset-bottom))] min-[1000px]:mr-[calc(var(--u)*6)] min-[1000px]:flex min-[1000px]:w-[34rem] min-[1000px]:flex-1 min-[1000px]:flex-col min-[1000px]:justify-center min-[1000px]:self-end min-[1000px]:px-0 min-[1000px]:pt-20"
+        style={{ paddingTop: scene.grid?.wide ? undefined : `calc(var(--u) * ${PHONE_ROOM})` }}
       >
-        {icon}
-      </span>
-      <h1 id="step-title" className="text-3xl font-semibold tracking-tight">
-        {title}
-      </h1>
-      <p className="mt-2 mb-6 text-muted">{body}</p>
-      {children}
-    </section>
-  );
-}
-
-function Nav({
-  onBack,
-  onNext,
-  nextLabel,
-}: {
-  onBack?: () => void;
-  onNext: () => void;
-  nextLabel?: string;
-}) {
-  const tc = useTranslations("Common");
-  return (
-    <div className="mt-8 flex gap-2">
-      {onBack ? (
-        <Button variant="ghost" size="lg" onClick={onBack}>
-          {tc("back")}
-        </Button>
-      ) : null}
-      <span className="flex-1" />
-      <Button size="lg" onClick={onNext}>
-        {nextLabel ?? tc("next")}
-      </Button>
-    </div>
-  );
-}
-
-function PermitStep({ onNext }: { onNext: () => void }) {
-  const t = useTranslations("Onboarding");
-  const user = useUser();
-  const api = useApi();
-  const cache = useCache();
-  const [value, setValue] = useState<PermitStatus>(user.permitStatus);
-  const options: { v: PermitStatus; title: string; hint: string; Icon: typeof BadgeCheck }[] = [
-    { v: "comprehensive", title: t("permitYes"), hint: t("permitYesHint"), Icon: BadgeCheck },
-    { v: "none", title: t("permitNo"), hint: t("permitNoHint"), Icon: CircleSlash },
-  ];
-  return (
-    <Step icon={<BadgeCheck className="size-6" />} title={t("permitTitle")} body={t("permitBody")}>
-      <fieldset className="grid gap-3">
-        <legend className="sr-only">{t("permitTitle")}</legend>
-        {options.map(({ v, title, hint, Icon }) => (
-          <label
-            key={v}
-            className="rounded-2xl flex cursor-pointer items-start gap-3 border-2 border-border bg-card p-4 has-checked:border-accent has-checked:bg-accent-soft has-focus-visible:outline-3 has-focus-visible:outline-accent"
-          >
-            <input
-              type="radio"
-              name="permit"
-              className="sr-only"
-              checked={value === v}
-              onChange={() => setValue(v)}
-            />
-            <Icon className="mt-0.5 size-5 shrink-0 text-accent" aria-hidden="true" />
-            <span>
-              <span className="block font-semibold">{title}</span>
-              <span className="text-sm text-muted">{hint}</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
-      <Nav
-        onNext={async () => {
-          if (value !== user.permitStatus) {
-            const u = await api.updateMe({ permitStatus: value }).catch(() => null);
-            if (u) cache.update<User>("me", () => u);
-          }
-          onNext();
-        }}
-      />
-    </Step>
-  );
-}
-
-function JobsStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
-  const t = useTranslations("Onboarding");
-  const ts = useTranslations("Settings");
-  const f = useFormat();
-  const jobs = useQuery("jobs", (a) => a.listJobs());
-  const [adding, setAdding] = useState(false);
-  const list = jobs.data ?? [];
-  return (
-    <Step icon={<Briefcase className="size-6" />} title={t("jobsTitle")} body={t("jobsBody")}>
-      {list.length ? (
-        <ul className="mb-4 grid gap-2">
-          {list.map((j) => (
-            <li
-              key={j.id}
-              className="rounded-2xl flex items-center gap-3 border border-border bg-card px-3 py-2"
-            >
-              <span
-                className="rounded-lg size-8"
-                style={{ background: j.color }}
-                aria-hidden="true"
+        <div ref={panelRef} className="mx-auto w-full max-w-[34rem]" inert={isFinished}>
+          <Panel className="flex flex-col gap-3">
+            <h1 ref={titleRef} tabIndex={-1} className="text-balance outline-none">
+              <TownText>{t(TITLES[step - 1]!)}</TownText>
+            </h1>
+            {/* All steps stay, so nothing typed is lost on the way back. */}
+            {steps.map((body, i) => (
+              <div
+                key={body.key}
+                data-step={i + 1}
+                hidden={i + 1 !== step}
+                className="flex flex-col gap-3"
+              >
+                {body}
+              </div>
+            ))}
+            {ways.question ? (
+              <LeaveQuestion question={ways.question} onStay={stay} />
+            ) : (
+              <StepNav
+                isLast={step === STEPS}
+                isBusy={ways.waiting === "on"}
+                formOpen={form.isOpen}
+                onSkip={isEmpty ? () => void ways.next() : undefined}
+                onNext={isEmpty && step !== PERMIT_STEP ? undefined : next}
               />
-              <span className="flex-1 font-semibold">{j.name}</span>
-              <span className="text-sm text-muted">
-                {ts("wageValue", { amount: f.yen(j.hourlyWageYen) })}
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="mb-4 text-sm text-muted">{t("jobsEmpty")}</p>
-      )}
-      {adding || list.length === 0 ? (
-        <div className="rounded-3xl border border-border bg-card p-5">
-          <JobForm onDone={() => setAdding(false)} />
+            )}
+          </Panel>
         </div>
-      ) : (
-        <Button variant="secondary" onClick={() => setAdding(true)}>
-          <Plus className="size-4" aria-hidden="true" />
-          {ts("addJob")}
-        </Button>
-      )}
-      <Nav onBack={onBack} onNext={onNext} />
-    </Step>
+      </main>
+    </SceneBox>
   );
 }
 
-function VacationsStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
-  const t = useTranslations("Onboarding");
-  const ts = useTranslations("Settings");
-  const f = useFormat();
-  const vacations = useQuery("vacations", (a) => a.listVacations());
-  const [adding, setAdding] = useState(false);
-  const list = vacations.data ?? [];
-  return (
-    <Step
-      icon={<Palmtree className="size-6" />}
-      title={t("vacationsTitle")}
-      body={t("vacationsBody")}
-    >
-      <details className="rounded-2xl mb-5 bg-surface p-4 text-sm">
-        <summary className="min-h-6 cursor-pointer font-semibold">{t("vacationsWhy")}</summary>
-        <p className="mt-2 text-muted">{t("vacationsWhyBody")}</p>
-      </details>
-      {list.length ? (
-        <ul className="mb-4 grid gap-2">
-          {list.map((v) => (
-            <li
-              key={v.id}
-              className="rounded-2xl flex items-center gap-3 border border-border bg-card px-3 py-2"
-            >
-              <Palmtree className="size-4 text-vacation-ink" aria-hidden="true" />
-              <span className="flex-1 font-semibold">{v.label || ts("vacationUnnamed")}</span>
-              <span className="text-sm text-muted">{f.range(v.startDate, v.endDate)}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {adding ? (
-        <div className="rounded-3xl border border-border bg-card p-5">
-          <VacationForm onDone={() => setAdding(false)} />
-        </div>
-      ) : (
-        <Button variant="secondary" onClick={() => setAdding(true)}>
-          <Plus className="size-4" aria-hidden="true" />
-          {ts("addVacation")}
-        </Button>
-      )}
-      <Nav onBack={onBack} onNext={onNext} nextLabel={t("finish")} />
-    </Step>
+/** The reason stands at the answer, which may be below the edge or on another step. */
+const showProblem = (panel: HTMLElement | null) =>
+  window.setTimeout(() =>
+    panel
+      ?.querySelector("[data-step]:not([hidden]) [role='alert']")
+      ?.scrollIntoView?.({ block: "nearest" }),
   );
+
+/** Back to what was being typed. */
+const focusForm = (panel: HTMLElement | null, step: number) =>
+  panel?.querySelector<HTMLElement>(`[data-step="${step}"] form input`)?.focus();
+
+/** What already stands in the room, from the answers so far and from the API. */
+function useThings({
+  permit,
+  buffer,
+  jobs = [],
+  vacations = [],
+  showJar,
+}: {
+  permit: PermitStatus | null;
+  buffer: number | null;
+  jobs?: Job[];
+  vacations?: VacationPeriod[];
+  showJar: boolean;
+}): RoomThings {
+  const [jarIsOut, setJarOut] = useState(showJar);
+  if (showJar && !jarIsOut) setJarOut(true);
+  return {
+    permit: permit && permit !== "none",
+    jobs: jobs
+      .filter((j) => !j.archived)
+      .map((j) => ({ color: j.color, letter: j.name.trim().charAt(0).toUpperCase() })),
+    vacations: vacations.length,
+    bufferMinutes: jarIsOut ? buffer : null,
+  };
+}
+
+/** The room behind the text box, and the walk out of it. */
+function useMovingRoom(things: RoomThings, panelRef: React.RefObject<HTMLDivElement | null>) {
+  const room = useRef<MovingRoom | null>(null);
+  const scene = useScene((frame, grid) => {
+    const left = Math.round((panelRef.current?.offsetLeft ?? 0) / grid.unit);
+    room.current?.draw(frame, movingPlace(grid, left), things);
+  });
+  const { stage, grid, boxRef } = scene;
+  useEffect(() => {
+    if (!stage) return;
+    room.current = new MovingRoom(stage);
+    stage.redraw();
+    return () => {
+      room.current = null;
+    };
+  }, [stage]);
+  useDoor(stage !== null, {
+    leave: async () => {
+      const at = await room.current?.leave();
+      const box = boxRef.current?.getBoundingClientRect();
+      return at && box && grid
+        ? { x: box.left + at.x * grid.unit, y: box.top + at.y * grid.unit }
+        : null;
+    },
+  });
+  return scene;
+}
+
+/** A new step is read out from its title. */
+function useTitleFocus(step: number) {
+  const title = useRef<HTMLHeadingElement>(null);
+  const last = useRef(step);
+  useEffect(() => {
+    if (last.current === step) return;
+    last.current = step;
+    title.current?.focus({ preventScroll: true });
+  }, [step]);
+  return title;
 }

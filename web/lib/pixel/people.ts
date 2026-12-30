@@ -103,15 +103,42 @@ const STANDING_LEGS = `
 ...bbb.BB..
 ...nnnnNNN.`;
 
-function sidePose(legs: string, arm: number, bob: number, armX = 6): Pic {
+function sidePose(legs: string, arm: number, bob: number, armX = 6, key: SpriteKey = SPRITE_KEY) {
   const parts = [
-    [sprite(legs), 3, 24],
-    [sprite(SIDE_BODY), 1, 14 + bob],
-    [sprite(SIDE_HEAD), 1, bob],
-    [sprite(ARMS[arm]), armX, 18 + bob],
+    [spr(legs, key), 3, 24],
+    [spr(SIDE_BODY, key), 1, 14 + bob],
+    [spr(SIDE_HEAD, key), 1, bob],
+    [spr(ARMS[arm], key), armX, 18 + bob],
   ] as const;
   return outline(stack(18, 31, parts), "ink0");
 }
+
+const walkPoses = (key: SpriteKey): Pic[] => [
+  sidePose(LEGS[0], 1, 1, 6, key),
+  sidePose(LEGS[1], 0, 0, 6, key),
+  sidePose(LEGS[2], 2, 0, 6, key),
+  sidePose(LEGS[3], 2, 1, 5, key),
+  sidePose(LEGS[4], 0, 0, 6, key),
+  sidePose(LEGS[5], 1, 0, 6, key),
+];
+
+/** A neighbour on the way home: grey hair, a blue coat, a red scarf, a brown bag. */
+const NEIGHBOUR_KEY: SpriteKey = {
+  ...SPRITE_KEY,
+  k: "met1",
+  K: "met0",
+  j: "enam2",
+  J: "enam3",
+  L: "enam1",
+  Q: "enam3",
+  f: "red1",
+  F: "red2",
+  g: "ceder1",
+  G: "ceder3",
+  b: "wood4",
+  B: "wood5",
+};
+export const neighbourSprites = /* @__PURE__ */ once(() => walkPoses(NEIGHBOUR_KEY));
 
 // ---- the student from the front: one head shape, several faces and bodies ------
 
@@ -301,14 +328,7 @@ export const heroSprites = /* @__PURE__ */ once(() => {
   const asleep = face("ss", "OO", "oo");
   const behind = sprite(BACK_HEAD);
   return {
-    walk: [
-      sidePose(LEGS[0], 1, 1),
-      sidePose(LEGS[1], 0, 0),
-      sidePose(LEGS[2], 2, 0),
-      sidePose(LEGS[3], 2, 1, 5),
-      sidePose(LEGS[4], 0, 0),
-      sidePose(LEGS[5], 1, 0),
-    ],
+    walk: walkPoses(SPRITE_KEY),
     idle: [sidePose(STANDING_LEGS, 0, 0), sidePose(STANDING_LEGS, 0, 1)],
     front: [frontPose(open, STANDING), frontPose(open, STANDING, 1), frontPose(shut, STANDING)],
     happy: [frontPose(happy, STANDING)],

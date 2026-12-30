@@ -1,6 +1,5 @@
 @import "tailwindcss";
 @import "./pixel-frames.css";
-@import "./legacy.css"; /* old token names; goes away with the last old screen */
 
 /* `dark:` follows the theme on <html>, not only the device (SPEC §12). */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
@@ -274,7 +273,9 @@
     align-items: center;
     gap: 8px;
     border: calc(var(--u) * 3) solid transparent;
-    border-image: var(--f-slip-key) 18 fill / calc(var(--u) * 3);
+    /* the lower lip keeps its height when the words need more lines */
+    border-image: var(--f-slip-key) 18 18 24 fill / calc(var(--u) * 3) calc(var(--u) * 3)
+      calc(var(--u) * 4);
     image-rendering: pixelated;
     padding: 1px 6px 5px;
     color: var(--ink);
@@ -347,7 +348,8 @@
     min-width: 48px;
     padding: 1px 8px 5px;
     border: calc(var(--u) * 3) solid transparent;
-    border-image: var(--face) 18 fill / calc(var(--u) * 3);
+    border-image: var(--face) 18 18 24 fill / calc(var(--u) * 3) calc(var(--u) * 3)
+      calc(var(--u) * 4);
     image-rendering: pixelated;
     color: var(--key-ink);
     font-weight: 700;
@@ -488,7 +490,8 @@
     min-width: 48px;
     padding: 1px 6px 5px;
     border: calc(var(--u) * 3) solid transparent;
-    border-image: var(--f-key) 18 fill / calc(var(--u) * 3);
+    border-image: var(--f-key) 18 18 24 fill / calc(var(--u) * 3) calc(var(--u) * 3)
+      calc(var(--u) * 4);
     image-rendering: pixelated;
     color: var(--key-ink);
     font-weight: 700;
@@ -532,14 +535,21 @@
     border: 2px solid var(--ink);
   }
 
-  /* messages stand at the bottom, and at the top while a sheet is open */
+  /* messages stand at the top: at the bottom of a phone are the problem week and "Fix".
+     On Home, where the answer is at the top, they stand low in the street (toast-place.ts).
+     Wide screens have room at the bottom, unless something is being chosen there. */
   .toasts {
     position: fixed;
-    inset: auto 0 0;
+    inset: var(--toasts-top, 0) 0 auto;
     z-index: 60;
   }
   body:has([data-sheet]) .toasts {
-    inset: 0 0 auto;
+    top: 0;
+  }
+  @media (min-width: 1000px) {
+    body:not(:has([data-sheet], [data-toasts-top])) .toasts {
+      inset: auto 0 0;
+    }
   }
 
   /* the town dims behind a sheet: every other dot is dark */

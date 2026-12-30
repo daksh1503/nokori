@@ -35,9 +35,15 @@ export function Loading({ children }: { children?: ReactNode }) {
   );
 }
 
-/** Kept for the old screens; new screens use <Loading />. */
-export function Skeleton({ className = "" }: { className?: string }) {
-  return <div className={`skeleton ${className}`} aria-hidden="true" />;
+/** In place of hours that were true before a change, until the new ones are here. */
+export function Counting() {
+  const t = useTranslations("Facts");
+  return (
+    <p role="status" className="flex items-center gap-2 font-bold">
+      <Sprite pic={sparrow} lit className="animate-hop" />
+      {t("counting")}
+    </p>
+  );
 }
 
 /** What went wrong and the way out. */
@@ -57,6 +63,28 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
           {t("retry")}
         </Button>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * The hours could not be loaded again after a change or a while away. The old
+ * ones may promise time that is gone, so a screen shows this in place of its
+ * answer, never beside it.
+ */
+export function StaleHours({ onRetry }: { onRetry: () => void }) {
+  const t = useTranslations("Errors");
+  return (
+    <div role="alert" className="panel flex flex-col items-start gap-2">
+      <p className="flex items-start gap-2 text-lead font-bold">
+        <PixelIcon name="alert" className="text-status-over" />
+        <span>{t("stale")}</span>
+      </p>
+      <p>{t("staleBody")}</p>
+      <Button variant="secondary" onClick={onRetry}>
+        <PixelIcon name="retry" />
+        {t("retry")}
+      </Button>
     </div>
   );
 }

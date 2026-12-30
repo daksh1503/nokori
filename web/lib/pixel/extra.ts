@@ -1,46 +1,10 @@
 /**
- * Pictures of the quieter screens: the cork board, tea cups for the break, the
+ * Pictures of the quieter screens: tea cups for the break, the
  * things of the first steps, and the landing street.
  */
-import { Pic, jobRamp, once, outline, seeded, spr } from "./px";
+import { Pic, jobRamp, once, outline, spr } from "./px";
 import { drawableLetter } from "./glyphs";
-import { SPRITE_KEY, treeSprites } from "./sprites";
-import { planks } from "./town";
-
-/** The big cork board on its wooden wall. top: where the board begins. */
-export function corkPic(W: number, H: number, top: number): Pic {
-  const p = new Pic(W, H);
-  planks(p, 0, 0, W, H, 3, 9);
-  p.dither(0, 0, W, 12, "wood5", (u, v) => 0.9 - v);
-  corkBoard(p, 2, top, W - 4, H - top - 6);
-  p.lamp.fill(0.95);
-  return p.pool(W / 2, top + 10, W * 0.7, H * 0.7, 1.0);
-}
-
-function corkBoard(p: Pic, x: number, y: number, w: number, hh: number): void {
-  const R = seeded(51);
-  p.rect(x, y, w, hh, "ink0")
-    .rect(x + 1, y + 1, w - 2, hh - 2, "wood1")
-    .rect(x + 1, y + 1, w - 2, 1, "wood0")
-    .rect(x + 1, y + 1, 1, hh - 2, "wood0")
-    .rect(x + w - 3, y + 2, 2, hh - 3, "wood3")
-    .rect(x + 1, y + hh - 3, w - 2, 2, "wood3")
-    .rect(x + 4, y + 4, w - 8, hh - 8, "wood4")
-    .rect(x + 5, y + 5, w - 10, hh - 10, "ceder2");
-  p.dither(x + 5, y + 5, w - 10, hh - 10, "ceder1", 0.3);
-  for (let k = 0; k < (w * hh) / 26; k++)
-    p.dot(
-      x + 5 + ((R() * (w - 10)) | 0),
-      y + 5 + ((R() * (hh - 10)) | 0),
-      R() < 0.5 ? "ceder3" : "wood0",
-    );
-  p.dither(x + 5, y + 5, w - 10, 4, "ceder3", (u, v) => 0.8 - v);
-  for (let k = 0; k < 14; k++) {
-    const a = x + 10 + ((R() * (w - 20)) | 0),
-      b = y + 12 + ((R() * (hh - 24)) | 0);
-    p.rect(a, b, 1, 1, "wood5");
-  }
-}
+import { SPRITE_KEY } from "./sprites";
 
 /** A cup of tea for the break; steam: 0 (empty) to 4. */
 export function cupPic(steam: number): Pic {
@@ -147,25 +111,6 @@ export function uniformPic(color: string, letter: string): Pic {
   p.tiny(drawableLetter(letter), 10, 10, "ink0");
   return outline(p, "ink0");
 }
-
-/** A postcard of a flowering field: the long vacation. */
-export const flowerCard = /* @__PURE__ */ once(() => {
-  const p = new Pic(44, 54);
-  p.rect(0, 0, 44, 54, "cloth0")
-    .box(0, 0, 44, 54, "cloth2")
-    .rect(3, 3, 38, 20, "wat0")
-    .rect(3, 14, 38, 9, "wat1")
-    .rect(3, 20, 38, 20, "grn1");
-  p.dither(3, 20, 38, 20, "nano0", (u, v) => 0.15 + v * 0.9);
-  p.rect(28, 6, 7, 7, "must0");
-  for (const [a, b] of [
-    [8, 9],
-    [16, 7],
-  ])
-    p.rect(a, b, 8, 2, "cloth0").rect(a + 2, b - 1, 4, 1, "cloth0");
-  p.put(treeSprites()[0], 6, 13).rect(5, 44, 26, 2, "ink1").rect(5, 48, 18, 1, "met2");
-  return outline(p, "ink0");
-});
 
 /** The torch for the evening the power is out. */
 export const torchSprite = /* @__PURE__ */ once(() =>

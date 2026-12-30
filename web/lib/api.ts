@@ -297,6 +297,30 @@ export class ApiError extends Error {
 
 type FetchLike = typeof fetch;
 
+/**
+ * A question that hangs longer than this has failed. Long enough for a server
+ * and a database that were asleep. Changes have no limit: one that is given up
+ * may still arrive, and "not saved" would then be false.
+ */
+export const READ_LIMIT_MS = 25_000;
+
+/** Fails like a lost connection when the time is up, so screens treat both the same. */
+async function within<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new TypeError("no answer in time"));
+      controller.abort();
+    }, ms);
+  });
+  try {
+    return await Promise.race([run(controller.signal), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export type ApiClientOptions = {
   baseUrl?: string;
   fetch?: FetchLike;
@@ -306,7 +330,12 @@ export function createApiClient(opts: ApiClientOptions = {}) {
   const baseUrl = (opts.baseUrl ?? process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(/\/$/, "");
   const doFetch: FetchLike = opts.fetch ?? ((...args) => fetch(...args));
 
-  async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const request = <T>(path: string, init: RequestInit = {}): Promise<T> =>
+    init.method && init.method !== "GET"
+      ? ask<T>(path, init)
+      : within(READ_LIMIT_MS, (signal) => ask<T>(path, { ...init, signal }));
+
+  async function ask<T>(path: string, init: RequestInit): Promise<T> {
     const res = await doFetch(`${baseUrl}${path}`, {
       credentials: "include",
       ...init,

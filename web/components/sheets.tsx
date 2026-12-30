@@ -7,6 +7,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -16,8 +17,11 @@ import { CheckSheet, type CheckValues } from "@/components/check-sheet";
 import type { ShiftFormValues } from "@/components/shift-form";
 import { ShiftSheet, toInput, type ShiftSheetState } from "@/components/shift-sheet";
 import { useToast } from "@/components/ui/toast";
+import { usePathname } from "@/i18n/navigation";
 import { ApiError, overlapConflicts, type Shift } from "@/lib/api";
+import { useFormat } from "@/lib/format";
 import { shiftToInput, useShiftMutations } from "@/lib/shifts";
+import { useBackEntry } from "@/lib/use-back-closes";
 
 type Sheets = {
   /** Opens the add-shift sheet (optionally on a date or prefilled) or edits a shift. */
@@ -60,64 +64,149 @@ function typing(e: KeyboardEvent) {
   return !!el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
 }
 
+const inSheet = (el: Element | null) => !!el?.closest("[data-sheet]");
+
+/**
+ * One sheet can open another. When the last one closes, the focus goes back to
+ * what opened the first: Sheet itself only knows the one before it, which is gone.
+ */
+function useFocusReturn(anyOpen: boolean) {
+  const opener = useRef<HTMLElement | null>(null);
+  const remember = useCallback(() => {
+    const el = document.activeElement;
+    if (inSheet(el)) return;
+    opener.current = el instanceof HTMLElement && el !== document.body ? el : null;
+  }, []);
+  useEffect(() => {
+    if (!anyOpen) return;
+    return () => {
+      setTimeout(() => {
+        const el = opener.current;
+        if (el?.isConnected && !document.querySelector("[data-sheet]")) el.focus();
+      }, AFTER_RADIX_MS);
+    };
+  }, [anyOpen]);
+  return remember;
+}
+
+/** Radix waits a moment before it gives the focus back; what comes later wins. */
+const AFTER_RADIX_MS = 30;
+
+/** What on the board led to another sheet: one of its two keys, or the slip with this id. */
+type BoardPlace = "add" | "check" | { slip: string };
+
+/** Back on the board: the focus goes to what led away from it, or to "Add a shift". */
+function focusOnBoard(place: BoardPlace) {
+  setTimeout(() => {
+    const board = document.querySelector("[data-sheet]");
+    const slips = [...(board?.querySelectorAll<HTMLElement>("[data-shift]") ?? [])];
+    const from =
+      typeof place === "string"
+        ? board?.querySelector<HTMLElement>(`[data-board="${place}"]`)
+        : slips.find((s) => s.dataset.shift === place.slip);
+    (from ?? board?.querySelector<HTMLElement>('[data-board="add"]'))?.focus();
+  }, AFTER_RADIX_MS);
+}
+
+/**
+ * The one sheet that is open. What was opened from the board leads back to it,
+ * however it is closed: `behind` says where on the board it began.
+ */
+type Open = {
+  sheet:
+    | { kind: "shift"; state: ShiftSheetState }
+    | { kind: "check"; values: CheckValues }
+    | { kind: "board"; isAgain: boolean }
+    | null;
+  behind: BoardPlace | null;
+};
+const CLOSED: Open = { sheet: null, behind: null };
+
+const placeFor = (sheet: Open["sheet"]): BoardPlace =>
+  sheet?.kind === "check"
+    ? "check"
+    : sheet?.kind === "shift" && sheet.state.editing
+      ? { slip: sheet.state.editing.id }
+      : "add";
+
+/** Another sheet takes the place of the open one. */
+const instead =
+  (next: Open["sheet"]) =>
+  ({ sheet, behind }: Open): Open => ({
+    sheet: next,
+    behind: sheet?.kind === "board" ? placeFor(next) : sheet && behind,
+  });
+
+/** The open sheet closes: to the board, when it came from there. */
+const closed = ({ behind }: Open): Open =>
+  behind ? { sheet: { kind: "board", isAgain: true }, behind: null } : CLOSED;
+
 export function SheetsProvider({ today, children }: { today: string; children: ReactNode }) {
-  const t = useTranslations("Shift");
+  const t = useTranslations("Board");
+  const f = useFormat();
   const te = useTranslations("Errors");
   const tc = useTranslations("Common");
   const toast = useToast();
   const mutations = useShiftMutations();
-  const [shift, setShift] = useState<ShiftSheetState | null>(null);
-  const [check, setCheck] = useState<CheckValues | null>(null);
-  const [board, setBoard] = useState(false);
+  const [open, setOpen] = useState<Open>(CLOSED);
+  const { sheet, behind } = open;
+  const rememberOpener = useFocusReturn(sheet !== null);
+  // The board waits under the sheet that came from it, so Back goes there first.
+  useBackEntry(behind !== null);
   const [lastChange, setLastChange] = useState<ShiftChange | null>(null);
   const changed = useCallback(
     (kind: ShiftChange["kind"], shift: Shift) => setLastChange({ kind, shift, at: Date.now() }),
     [],
   );
 
-  const openShift: Sheets["openShift"] = useCallback(
-    (opts = {}) => {
-      setCheck(null);
-      setBoard(false);
-      setShift(
-        opts.shift
-          ? { editing: opts.shift, values: valuesOf(opts.shift) }
-          : {
-              values: {
-                jobId: "",
-                branchId: "",
-                date: opts.date ?? today,
-                start: "17:00",
-                end: "22:00",
-                breakMinutes: "",
-                note: "",
-                ...opts.prefill,
-              },
-            },
-      );
+  // Another screen, by a link in a sheet or the browser's Back: no sheet comes along.
+  const path = usePathname();
+  const [lastPath, setLastPath] = useState(path);
+  if (path !== lastPath) {
+    setLastPath(path);
+    setOpen(CLOSED);
+  }
+
+  const show = useCallback(
+    (next: Open["sheet"]) => {
+      rememberOpener();
+      setOpen(instead(next));
     },
-    [today],
+    [rememberOpener],
+  );
+
+  const openShift: Sheets["openShift"] = useCallback(
+    ({ shift, date = "", prefill } = {}) => {
+      const empty = { jobId: "", branchId: "", breakMinutes: "", note: "" };
+      const values = shift
+        ? valuesOf(shift)
+        : { ...empty, date, start: "17:00", end: "22:00", ...prefill };
+      show({ kind: "shift", state: { editing: shift, values } });
+    },
+    [show],
   );
 
   const openCheck: Sheets["openCheck"] = useCallback(
-    (opts = {}) => {
-      setShift(null);
-      setBoard(false);
-      setCheck({ date: opts.date ?? today, start: "17:00", end: "22:00", breakMinutes: "" });
-    },
-    [today],
+    ({ date = "" } = {}) =>
+      show({
+        kind: "check",
+        values: { date, start: "17:00", end: "22:00", breakMinutes: "" },
+      }),
+    [show],
   );
 
-  const openBoard = useCallback(() => {
-    setShift(null);
-    setCheck(null);
-    setBoard(true);
-  }, []);
+  const openBoard = useCallback(() => show({ kind: "board", isAgain: false }), [show]);
+
+  const close = useCallback(() => {
+    setOpen(closed);
+    if (behind) focusOnBoard(behind);
+  }, [behind]);
 
   // Desktop shortcuts (SPEC §13): N = new shift, C = check a shift.
+  const isBusy = sheet !== null && sheet.kind !== "board";
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || typing(e) || shift || check || board) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || typing(e) || isBusy) return;
       if (e.key === "n" || e.key === "N") {
         e.preventDefault();
         openShift();
@@ -128,55 +217,54 @@ export function SheetsProvider({ today, children }: { today: string; children: R
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [openShift, openCheck, shift, check, board]);
+  }, [openShift, openCheck, isBusy]);
+
+  const whenOf = useCallback(
+    (s: Shift) => ({ date: f.date(s.date, "weekday"), start: s.start, end: s.end }),
+    [f],
+  );
 
   const save = async (values: ShiftFormValues, editing?: Shift) => {
-    setShift(null); // optimistic: the calendar already shows the change
+    close(); // optimistic: the calendar already shows the change
     try {
-      if (editing) changed("changed", await mutations.update(editing, toInput(values)));
-      else changed("added", await mutations.create(toInput(values)));
-      toast({ kind: "success", message: t("saved") });
+      const saved = editing
+        ? await mutations.update(editing, toInput(values))
+        : await mutations.create(toInput(values));
+      const kind = editing ? "changed" : "added";
+      changed(kind, saved);
+      toast({ kind: "success", message: t(kind, whenOf(saved)) });
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : te("generic");
-      setShift({
-        editing,
-        values,
-        serverError: { message, conflicts: overlapConflicts(err) ?? undefined },
-      });
+      const serverError = {
+        code: err instanceof ApiError ? err.code : undefined,
+        conflicts: overlapConflicts(err) ?? undefined,
+      };
+      show({ kind: "shift", state: { editing, values, serverError } });
     }
   };
 
   const removeShift = useCallback(
     async (s: Shift) => {
-      setShift(null);
+      close();
       try {
         await mutations.remove(s);
         changed("removed", s);
         toast({
           kind: "success",
-          message: t("deleted"),
+          message: t("removed", whenOf(s)),
           action: {
             label: tc("undo"),
             run: () =>
               void mutations
                 .create(shiftToInput(s))
                 .then((back) => changed("added", back))
-                .catch((err: unknown) =>
-                  toast({
-                    kind: "error",
-                    message: te("saveFailed", { message: err instanceof Error ? err.message : "" }),
-                  }),
-                ),
+                .catch(() => toast({ kind: "error", message: te("undoFailed") })),
           },
         });
-      } catch (err) {
-        toast({
-          kind: "error",
-          message: te("deleteFailed", { message: err instanceof Error ? err.message : "" }),
-        });
+      } catch {
+        toast({ kind: "error", message: te("deleteFailed") });
       }
     },
-    [mutations, toast, t, te, tc, changed],
+    [mutations, toast, t, te, tc, changed, whenOf, close],
   );
 
   const value = useMemo(
@@ -188,16 +276,25 @@ export function SheetsProvider({ today, children }: { today: string; children: R
     <SheetsContext.Provider value={value}>
       {children}
       <ShiftSheet
-        state={shift}
-        onClose={() => setShift(null)}
+        state={sheet?.kind === "shift" ? sheet.state : null}
+        onClose={close}
         onSave={save}
         onDelete={removeShift}
       />
-      <BoardSheet open={board} onOpenChange={setBoard} />
+      <BoardSheet
+        open={sheet?.kind === "board"}
+        onClose={close}
+        today={today}
+        isAgain={sheet?.kind === "board" && sheet.isAgain}
+        added={lastChange?.kind === "added" ? lastChange.shift : null}
+        onAdd={() => openShift()}
+        onCheck={() => openCheck()}
+        onOpenShift={(shift) => openShift({ shift })}
+      />
       <CheckSheet
-        initial={check}
-        onClose={() => setCheck(null)}
-        onAdd={(c) => openShift({ prefill: { ...c } })}
+        initial={sheet?.kind === "check" ? sheet.values : null}
+        onClose={close}
+        onAdd={(values) => openShift({ prefill: { ...values } })}
       />
     </SheetsContext.Provider>
   );

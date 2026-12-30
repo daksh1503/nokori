@@ -1,119 +1,106 @@
 "use client";
 
-import { Check, Globe2, Search } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 
-import { Button } from "@/components/ui/button";
-import { Sheet } from "@/components/ui/sheet";
+import { TextField } from "@/components/ui/field";
+import { SlipButton } from "@/components/ui/panel";
+import type { User } from "@/lib/api";
+import { useApi, useCache } from "@/lib/query";
 
-/** Every IANA zone the browser knows (no library needed), Asia/Tokyo first. */
-export function allTimeZones(): string[] {
-  const list =
-    typeof Intl.supportedValuesOf === "function"
-      ? Intl.supportedValuesOf("timeZone")
-      : ["Asia/Tokyo", "UTC"];
-  const set = new Set(["Asia/Tokyo", ...list, "UTC"]);
-  return [...set];
-}
+import { Refused, SavedNote, SettingBox } from "./box-parts";
+import { usePickedFocus } from "./use-picked-focus";
+import { useSaving } from "./use-saving";
+import {
+  allTimeZones,
+  findZones,
+  isSameZone,
+  zoneCountry,
+  zoneName,
+  zoneOffset,
+} from "./zone-search";
 
-/** "GMT+9", "GMT+5:45" for a zone right now. */
-export function zoneOffset(zone: string, locale: string, now = new Date()): string {
-  try {
-    return (
-      new Intl.DateTimeFormat(locale, { timeZone: zone, timeZoneName: "shortOffset" })
-        .formatToParts(now)
-        .find((p) => p.type === "timeZoneName")?.value ?? ""
-    );
-  } catch {
-    return "";
-  }
-}
+export { allTimeZones, matchZone, zoneOffset } from "./zone-search";
 
-/** Matches "tokyo", "new york", "gmt+9" against a zone and its offset. */
-export function matchZone(zone: string, offset: string, query: string): boolean {
-  const q = query.trim().toLowerCase().replace(/\s+/g, "_");
-  if (!q) return true;
-  return zone.toLowerCase().includes(q) || offset.toLowerCase().replace(/\s+/g, "_").includes(q);
-}
+/** More rows than this help nobody; the search finds the rest. */
+const MOST_SHOWN = 30;
 
-/** The searchable time-zone list (SPEC §12.13). */
-export function TimezonePicker({
-  value,
-  open,
-  onClose,
-  onSelect,
-}: {
-  value: string;
-  open: boolean;
-  onClose: () => void;
-  onSelect: (zone: string) => void;
-}) {
-  const t = useTranslations("Settings");
-  return (
-    <Sheet
-      open={open}
-      onOpenChange={(o) => !o && onClose()}
-      title={t("timezoneTitle")}
-      description={t("timezoneBody")}
-    >
-      {open ? <ZoneList value={value} onSelect={onSelect} /> : null}
-    </Sheet>
-  );
-}
-
-function ZoneList({ value, onSelect }: { value: string; onSelect: (z: string) => void }) {
+/** The searchable time-zone list (SPEC §12.13). The one in use stands first. */
+export function TimezoneBox({ user, onClose }: { user: User; onClose: () => void }) {
   const t = useTranslations("Settings");
   const locale = useLocale();
+  const api = useApi();
+  const cache = useCache();
+  const saving = useSaving();
+  const { box, focusPicked } = usePickedFocus<HTMLUListElement>();
   const [query, setQuery] = useState("");
   const zones = useMemo(
-    () => allTimeZones().map((z) => ({ zone: z, offset: zoneOffset(z, locale) })),
+    () =>
+      allTimeZones().map((zone) => ({
+        zone,
+        offset: zoneOffset(zone, locale),
+        country: zoneCountry(zone, locale),
+      })),
     [locale],
   );
-  const shown = zones.filter((z) => matchZone(z.zone, z.offset, query)).slice(0, 80);
+  const isInUse = (zone: string) => isSameZone(zone, user.timezone);
+  const found = findZones(zones, query);
+  // Without a search the one in use stands first.
+  const matches = query.trim()
+    ? found
+    : [...found.filter((z) => isInUse(z.zone)), ...found.filter((z) => !isInUse(z.zone))];
+  const shown = matches.slice(0, MOST_SHOWN);
+
+  const pick = (zone: string) => {
+    if (saving.busy || isInUse(zone)) return;
+    const done = saving.run(async () => {
+      const me = await api.updateMe({ timezone: zone });
+      cache.update<User>("me", () => me);
+      // Every date and time is shown in the new zone: load them all again.
+      cache.invalidate("shifts", "status", "calendar");
+    });
+    void done.then((isSaved) => isSaved && focusPicked());
+  };
 
   return (
-    <div className="grid gap-3">
-      <label className="relative block">
-        <span className="sr-only">{t("timezoneSearch")}</span>
-        <Search
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted"
-          aria-hidden="true"
-        />
-        <input
-          type="search"
-          autoFocus
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={t("timezoneSearch")}
-          className="rounded-xl min-h-11 w-full border border-border bg-card pr-3 pl-9 text-base focus:border-accent focus:outline-none"
-        />
-      </label>
+    <SettingBox title={t("timezoneTitle")} description={t("timezoneBody")} onClose={onClose}>
+      <TextField
+        type="search"
+        label={t("timezoneSearch")}
+        hint={t("timezoneSearchHint")}
+        autoComplete="off"
+        value={query}
+        onChange={(e) => {
+          saving.touch();
+          setQuery(e.target.value);
+        }}
+      />
+      <SavedNote show={saving.saved} />
+      <Refused>{saving.elsewhere()}</Refused>
       {shown.length === 0 ? (
-        <p className="py-6 text-center text-sm text-muted">{t("timezoneNoMatch", { query })}</p>
+        <p role="status">{t("timezoneNoMatch", { query })}</p>
       ) : (
-        <ul className="grid gap-1" aria-label={t("timezoneTitle")}>
-          {shown.map(({ zone, offset }) => (
+        <ul ref={box} className="flex flex-col gap-1" aria-label={t("timezoneTitle")}>
+          {shown.map(({ zone, offset, country }) => (
             <li key={zone}>
-              <Button
-                variant={zone === value ? "secondary" : "ghost"}
-                className="w-full justify-start font-medium"
-                aria-current={zone === value ? "true" : undefined}
-                onClick={() => onSelect(zone)}
+              <SlipButton
+                icon={isInUse(zone) ? "check" : null}
+                aria-pressed={isInUse(zone)}
+                onClick={() => pick(zone)}
               >
-                <Globe2 className="size-4 shrink-0 text-muted" aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate text-left">
-                  {zone.replaceAll("_", " ")}
-                </span>
-                <span className="text-xs font-normal text-muted tabular-nums">{offset}</span>
-                {zone === value ? (
-                  <Check className="size-4 text-accent" aria-hidden="true" />
-                ) : null}
-              </Button>
+                <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <span className="min-w-0 font-bold wrap-anywhere">{zoneName(zone)}</span>{" "}
+                  <span className="text-tight">{offset}</span>
+                </span>{" "}
+                {country ? <span className="block text-tight">{country}</span> : null}
+              </SlipButton>
             </li>
           ))}
         </ul>
       )}
-    </div>
+      {matches.length > shown.length ? (
+        <p>{t("timezoneMore", { count: matches.length - shown.length })}</p>
+      ) : null}
+    </SettingBox>
   );
 }

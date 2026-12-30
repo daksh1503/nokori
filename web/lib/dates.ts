@@ -35,26 +35,6 @@ export function startOfWeek(d: DateString): DateString {
   return addDays(d, -((weekday(d) + 6) % 7));
 }
 
-export function startOfMonth(d: DateString): DateString {
-  return `${d.slice(0, 7)}-01`;
-}
-
-export function addMonths(d: DateString, n: number): DateString {
-  const x = parseDate(startOfMonth(d));
-  x.setUTCMonth(x.getUTCMonth() + n);
-  return toDateString(x);
-}
-
-/** The 6-week grid (Monday first) that shows the month containing d. */
-export function monthGrid(d: DateString): DateString[] {
-  const first = startOfWeek(startOfMonth(d));
-  return Array.from({ length: 42 }, (_, i) => addDays(first, i));
-}
-
-export function sameMonth(a: DateString, b: DateString): boolean {
-  return a.slice(0, 7) === b.slice(0, 7);
-}
-
 /** Today's date in an IANA time zone. */
 export function todayIn(timeZone: string, now: Date = new Date()): DateString {
   const parts = new Intl.DateTimeFormat("en-CA", {

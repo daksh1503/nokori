@@ -6,10 +6,25 @@
 import { backHouse } from "./houses";
 import type { DateRange, TownDay, TownMapData, TownShop } from "./model";
 import { miniSprites } from "./people";
-import { type Light, Pic, type Placed, ditherStep, once, outline, seeded, spr, stack } from "./px";
-import { BIG_CELL, MARGIN, type Plot, ROAD_HALF, Road, type Stretch } from "./road";
+import {
+  col,
+  type Light,
+  Pic,
+  type Placed,
+  ditherStep,
+  once,
+  outline,
+  seeded,
+  spr,
+  stack,
+} from "./px";
+import { BIG_CELL, MARGIN, type Plot, ROAD_HALF, Road, type Stretch, shopSizeFor } from "./road";
 import { SHOP_SHAPES, type ShopSize, isStore, shopPic } from "./shop";
 import { puffSprites, sleepLetters, treeSprites } from "./sprites";
+
+/** The kerb round the days that decide a day. Its white has its own lamp light, or it is orange at night. */
+col("kerbWhite", "#fff3dc", { lamp: "#fff3dc" });
+const KERB_BLOCKS = ["curbO0", "kerbWhite"] as const;
 
 // ---- the picture under everything -------------------------------------------------------
 
@@ -55,7 +70,19 @@ export function mapPic(data: TownMapData, road: Road): Pic {
   return p;
 }
 
-function paintMeadow({ p, random: R }: Ground): void {
+/** The meadow beside the town, for the space next to the map on wide screens. */
+export function meadowPic(width: number, height: number): Pic {
+  const p = new Pic(width, height);
+  const random = seeded(58);
+  paintMeadow({ p, random });
+  for (let y = 6; y < height; y += 15) {
+    const x = -4 + ((random() * (width + 4)) | 0);
+    p.put(treeSprites()[random() < 0.5 ? 0 : 1], x, y + ((random() * 6) | 0));
+  }
+  return p;
+}
+
+function paintMeadow({ p, random: R }: Pick<Ground, "p" | "random">): void {
   const W = p.w;
   const H = p.h;
   p.rect(0, 0, W, H, "grn2");
@@ -141,7 +168,7 @@ function paintPoles({ p, big, random: R }: Ground, { top: y0, back }: RowArea): 
   }
 }
 
-/** One uneven strip along the whole street: snow where nothing is free, grass where there is time. */
+/** One uneven strip along the whole street: snow without time, grass with time, bare earth when over. */
 function paintGround({ p, road, days, random: R }: Ground, { r, back, low, plots }: RowArea): void {
   const plotAt = (x: number) =>
     plots[Math.max(0, Math.min(plots.length - 1, Math.floor((x - MARGIN) / road.cell)))];
@@ -154,14 +181,19 @@ function paintGround({ p, road, days, random: R }: Ground, { r, back, low, plots
       const plot = plotAt(x + Math.sin(y * 0.8 + r) * 2 + (R() - 0.5) * 5);
       const v = R();
       p.sun[y * p.w + x] = 2;
-      p.dot(
-        x,
-        y,
-        days[plot.i]?.room ? grassInk(v, y === edge) : snowInk(v, y === edge, y >= foot - 1),
-      );
+      p.dot(x, y, groundInk(days[plot.i], v, y === edge, y >= foot - 1));
     }
   }
 }
+
+function groundInk(day: TownDay | undefined, v: number, atEdge: boolean, atFoot: boolean): string {
+  if (day?.past) return earthInk(v, atEdge);
+  return day?.room ? grassInk(v, atEdge) : snowInk(v, atEdge, atFoot);
+}
+
+/** A day that is over says nothing about time. */
+const earthInk = (v: number, atEdge: boolean) =>
+  atEdge ? "pla1" : v < 0.05 ? "pla3" : v < 0.16 ? "pla1" : "pla2";
 
 const grassInk = (v: number, atEdge: boolean) =>
   atEdge || v < 0.12 ? "grn0" : v > 0.94 ? "grn2" : "grn1";
@@ -183,7 +215,7 @@ function paintPlot(g: Ground, row: RowArea, plot: Plot): void {
       const right = plot.i % 2;
       p.put(treeSprites()[right], cx + (right ? 19 : -27), row.floor - 10 + (plot.i % 3));
     }
-  } else paintSnowDrifts(g, row, plot);
+  } else if (!day?.past) paintSnowDrifts(g, row, plot);
   for (const shop of day?.shops ?? []) if (!shop.done) p.pool(cx, row.floor, 20, 13, 1.5);
 }
 
@@ -235,14 +267,18 @@ function paintRoad({ p, road, random: R }: Ground): void {
     p.dot(x, y, d > 6.6 ? "con3" : d > 5.6 ? "con1" : R() < 0.1 ? "asp3" : "asp2");
     if (d === 0 && ((s / 5) | 0) % 2 === 0) p.dot(x, y, "cloth1");
   });
-  // small arrows: time runs to the right
-  for (const plot of road.plots) {
-    const x = Math.round(plot.x + road.cell / 2);
-    if (((plot.i % road.perRow) % 2 !== 1 && !isBig(road)) || x >= road.width - 12) continue;
-    for (let i = -3; i <= 3; i++)
-      p.rect(x + 2 - Math.abs(i), road.roadY(plot.r) + i, 2, 1, "cloth0");
+  for (const { r, x } of roadArrows(road)) {
+    for (let i = -3; i <= 3; i++) p.rect(x + 2 - Math.abs(i), road.roadY(r) + i, 2, 1, "cloth0");
   }
 }
+
+/** The small arrows on the road, where time runs to the right: their rows and left edges. */
+export const roadArrows = (road: Road): { r: number; x: number }[] =>
+  road.plots.flatMap((plot) => {
+    const x = Math.round(plot.x + road.cell / 2);
+    const isDrawn = isBig(road) || (plot.i % road.perRow) % 2 === 1;
+    return isDrawn && x < road.width - 12 ? [{ r: plot.r, x: x - 1 }] : [];
+  });
 
 function paintRedAsphalt({ p, road }: Ground, range: DateRange): void {
   const stretch = road.range(range.from, range.to);
@@ -344,7 +380,7 @@ export function kerbPic(road: Road, range: DateRange): Placed | null {
     const d = Math.abs(off);
     if (d < 5 || d > 9) return;
     const block = (((s - stretch[0]) / 4) | 0) % 2;
-    p.dot(x, y - top, d === 5 || d === 9 ? "ink0" : "curbO" + block);
+    p.dot(x, y - top, d === 5 || d === 9 ? "ink0" : KERB_BLOCKS[block]!);
   });
   return { pic: p, x: 0, y: top };
 }
@@ -395,7 +431,7 @@ const MIN_SHOP_WIDTH = 7;
 export function placeShops(road: Road, plot: Plot, shops: readonly TownShop[]): ShopPlace[] {
   const cx = Math.round(plot.x);
   if (shops.length === 1 && !shops[0].half) {
-    const size = isBig(road) ? "large" : road.cell > 33 ? "medium" : "small";
+    const size = shopSizeFor(road.cell);
     const { width } = SHOP_SHAPES[size];
     return [{ shop: shops[0], size, x: cx - (width >> 1), width }];
   }
@@ -610,14 +646,62 @@ function cornersPic(w: number, h: number): Pic {
 /** Where the small walker stands on a day, as a distance along the road. */
 export const walkerHome = (road: Road, plot: Plot): number => plot.s - road.cell / 2 + 6;
 
+const WALKER_PICTURE_S = 1 / 30;
+
 /** One picture's step of the walker towards a place; still: there at once. */
 export function walkerStep(
   at: number,
   goal: number,
   still = false,
+  seconds = WALKER_PICTURE_S,
 ): { at: number; walking: boolean } {
   const way = goal - at;
   const far = Math.abs(way);
   if (still || far <= 1) return { at: still ? goal : at, walking: false };
-  return { at: at + Math.sign(way) * Math.min(far, Math.max(3, far * 0.16)), walking: true };
+  const pictures = seconds / WALKER_PICTURE_S;
+  const step = Math.max(3 * pictures, far * (1 - 0.84 ** pictures));
+  return { at: at + Math.sign(way) * Math.min(far, step), walking: true };
+}
+
+// ---- the key of the map ------------------------------------------------------------------------
+
+/** A small plot for the key: grass with a sign, snow with its sign, bare earth, or a vacation's flowers. */
+export function plotSwatch(kind: "sign" | "snow" | "flowers" | "past"): Pic {
+  const p = new Pic(28, 18);
+  const random = seeded(9);
+  for (let x = 0; x < 28; x++) {
+    const edge = Math.round(8 + 0.8 * Math.sin(x * 0.5));
+    for (let y = edge; y < 18; y++) {
+      const v = random();
+      const [atEdge, atFoot] = [y === edge, y > 16];
+      if (kind === "past") p.dot(x, y, earthInk(v, atEdge));
+      else p.dot(x, y, kind === "snow" ? snowInk(v, atEdge, atFoot) : grassInk(v, atEdge));
+    }
+  }
+  if (kind === "flowers") {
+    for (let k = 0; k < 16; k++) {
+      const x = (random() * 26) | 0;
+      const y = 10 + ((random() * 7) | 0);
+      p.rect(x, y, 2, 1, "nano0").dot(x, y + 1, "nano2");
+    }
+    return outlineBelow(p);
+  }
+  if (kind === "past") return outlineBelow(p);
+  p.put(kind === "sign" ? signPosts().room : signPosts().none, 12, 7);
+  p.rect(6, 1, 16, 9, "ink0").rect(7, 2, 14, 7, "ceder1").rect(7, 2, 14, 1, "ceder0");
+  if (kind === "snow") p.rect(7, 2, 14, 2, "cloth0").rect(9, 4, 5, 1, "cloth0");
+  return outlineBelow(p);
+}
+
+const outlineBelow = (p: Pic) => p.rect(0, 17, p.w, 1, "ink0");
+
+/** A short piece of road between orange and white kerbs, for the key. */
+export function kerbSwatch(): Pic {
+  const p = new Pic(28, 15).rect(0, 0, 28, 15, "ink0").rect(0, 4, 28, 7, "asp2");
+  for (let x = 0; x < 28; x++) {
+    const block = KERB_BLOCKS[((x / 4) | 0) % 2]!;
+    p.rect(x, 1, 1, 3, block).rect(x, 11, 1, 3, block);
+  }
+  for (let x = 2; x < 28; x += 10) p.rect(x, 7, 5, 1, "cloth1");
+  return p;
 }

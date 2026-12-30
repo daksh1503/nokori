@@ -1,20 +1,30 @@
 "use client";
 
-import { Plus, Wand2 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
-import { CheckResult } from "@/components/check-result";
-import { Button } from "@/components/ui/button";
-import { TextField } from "@/components/ui/field";
-import { Sheet } from "@/components/ui/sheet";
-import { ErrorState, Skeleton } from "@/components/ui/states";
-import { addMinutesToTime, isValidTime } from "@/lib/dates";
+import {
+  AnswerDetails,
+  AnswerLine,
+  AnswerReason,
+  AnswerVoice,
+  Offers,
+  useTimes,
+} from "@/components/check-result";
+import { BreakCups } from "@/components/check/break-cups";
+import { CheckShop, CheckStage } from "@/components/check/check-stage";
+import { openingDay, questionOf, type Question } from "@/components/check/question";
+import { useAnswer, useAnswerWords } from "@/components/check/use-answer";
+import { useNow } from "@/components/check/use-now";
+import { WhenFields, type WhenValues } from "@/components/check/when-fields";
+import { TownLink } from "@/components/town/town";
+import { Button, buttonClass } from "@/components/ui/button";
+import { useFormat } from "@/lib/format";
 import { useQuery } from "@/lib/query";
-import { useLiveCheck } from "@/lib/use-live-check";
 
-export type CheckValues = { date: string; start: string; end: string; breakMinutes: string };
+export type CheckValues = WhenValues;
 
+/** "Can I take this shift?": the answer first, then the day and the times. */
 export function CheckSheet({
   initial,
   onClose,
@@ -26,102 +36,114 @@ export function CheckSheet({
 }) {
   const t = useTranslations("Check");
   return (
-    <Sheet
+    <CheckStage
       open={initial !== null}
-      onOpenChange={(o) => !o && onClose()}
+      onClose={onClose}
       title={t("title")}
       description={t("description")}
     >
-      {initial ? <CheckBody initial={initial} onAdd={onAdd} /> : null}
-    </Sheet>
+      {initial ? <CheckForm initial={initial} onAdd={onAdd} onClose={onClose} /> : null}
+    </CheckStage>
   );
 }
 
-function CheckBody({ initial, onAdd }: { initial: CheckValues; onAdd: (v: CheckValues) => void }) {
+function CheckForm({
+  initial,
+  onAdd,
+  onClose,
+}: {
+  initial: CheckValues;
+  onAdd: (v: CheckValues) => void;
+  onClose: () => void;
+}) {
   const t = useTranslations("Check");
-  const ts = useTranslations("Shift");
-  const [v, setV] = useState(initial);
+  const f = useFormat();
+  const times = useTimes();
+  const now = useNow();
   const jobs = useQuery("jobs", (api) => api.listJobs());
-  const breakMinutes = Number(v.breakMinutes) || 0;
-  const valid = !!v.date && isValidTime(v.start) && isValidTime(v.end);
-  const live = useLiveCheck(
-    valid ? { date: v.date, start: v.start, end: v.end, breakMinutes } : null,
-  );
-  const set = (patch: Partial<CheckValues>) => setV((cur) => ({ ...cur, ...patch }));
+  const [values, setValues] = useState<CheckValues>(() => ({
+    ...initial,
+    date: openingDay(initial.date, initial.start, now),
+  }));
+  // Times that nobody chose are no question yet: a "yes" to them could be taken for an answer.
+  const [isAsked, setIsAsked] = useState(false);
+  const question = questionOf(values);
+  const answer = useAnswer({ purpose: "ask", question, isAsked });
+  const words = useAnswerWords(answer, question);
+  const reason = useRef<HTMLDivElement>(null);
+  const { kind } = answer;
+
+  const change = (patch: Partial<CheckValues>) => {
+    setIsAsked(true);
+    setValues((v) => ({ ...v, ...patch }));
+  };
+  // The key that was pressed goes away with the old answer, so the focus moves to the new one.
+  const use = ({ date, end }: Partial<Question>) => {
+    change({ ...(date ? { date } : {}), ...(end ? { end } : {}) });
+    reason.current?.focus();
+  };
 
   return (
-    <div className="grid gap-5">
-      <div className="grid grid-cols-2 gap-4">
-        <div className="col-span-2">
-          <TextField
-            id="check-date"
-            type="date"
-            label={ts("date")}
-            value={v.date}
-            onChange={(e) => set({ date: e.target.value })}
-          />
-        </div>
-        <TextField
-          id="check-start"
-          type="time"
-          label={ts("start")}
-          value={v.start}
-          onChange={(e) => set({ start: e.target.value })}
-        />
-        <TextField
-          id="check-end"
-          type="time"
-          label={ts("end")}
-          value={v.end}
-          onChange={(e) => set({ end: e.target.value })}
-        />
-        <div className="col-span-2">
-          <TextField
-            id="check-break"
-            type="number"
-            inputMode="numeric"
-            min={0}
-            step={5}
-            label={ts("break")}
-            value={v.breakMinutes}
-            onChange={(e) => set({ breakMinutes: e.target.value })}
-          />
-        </div>
-      </div>
-
-      {live.error ? (
-        <ErrorState error={live.error} />
-      ) : live.check ? (
+    <CheckShop
+      title={t("title")}
+      kind={kind}
+      words={words}
+      line={<AnswerLine kind={kind} words={words} />}
+      asked={
+        values.date ? (
+          <span className="flex flex-wrap gap-x-2 font-bold">
+            <span className="whitespace-nowrap">{f.date(values.date, "weekday")}</span>
+            {kind === "unfinished" ? null : (
+              <span className="whitespace-nowrap">{times(question)}</span>
+            )}
+          </span>
+        ) : null
+      }
+      top={
         <>
-          <CheckResult check={live.check} jobs={jobs.data} />
-          <div className="flex flex-wrap gap-2">
-            {!live.check.overlaps.length &&
-            live.check.maxSafeMinutes > 0 &&
-            live.check.proposedMinutes > live.check.maxSafeMinutes ? (
-              <Button
-                variant="secondary"
-                onClick={() =>
-                  set({ end: addMinutesToTime(v.start, live.check!.maxSafeMinutes + breakMinutes) })
-                }
-              >
-                <Wand2 className="size-4" aria-hidden="true" />
-                {t("useMaxSafe")}
-              </Button>
-            ) : null}
-            {!live.check.overlaps.length && live.check.safe ? (
-              <Button onClick={() => onAdd(v)}>
-                <Plus className="size-4" aria-hidden="true" />
-                {t("addThis")}
-              </Button>
-            ) : null}
+          <div
+            ref={reason}
+            tabIndex={-1}
+            className="flex min-h-[8.75rem] flex-col justify-between gap-2"
+          >
+            <AnswerReason answer={answer} words={words} jobs={jobs.data} />
+            <div className="flex min-h-15 flex-wrap items-stretch gap-1">
+              {kind === "unasked" ? (
+                <Button className="flex-1" onClick={() => use({})}>
+                  {t("ask")}
+                </Button>
+              ) : kind === "yes" ? (
+                <Button className="flex-1" onClick={() => onAdd(values)}>
+                  {t("addThis")}
+                </Button>
+              ) : kind === "permit" ? (
+                <TownLink
+                  href="/settings#permit"
+                  onClick={onClose}
+                  className={buttonClass("primary", "md", "flex-1")}
+                >
+                  {t("permitAction")}
+                </TownLink>
+              ) : (
+                <Offers answer={answer} question={question} onChange={use} />
+              )}
+            </div>
           </div>
+          <AnswerVoice words={words} isReady={kind !== "checking" || !!answer.isSlow} />
         </>
-      ) : (
-        <div role="status" aria-live="polite">
-          <span className="sr-only">{t("checking")}</span>
-          <Skeleton className="h-40" />
-        </div>
-      )}
-    </div>
+      }
+    >
+      <WhenFields values={values} today={now.date} onChange={change} />
+      <BreakCups
+        value={values.breakMinutes}
+        onChange={(breakMinutes) => change({ breakMinutes })}
+      />
+      <AnswerDetails answer={answer} question={question} />
+      {kind === "risky" ? (
+        <Button variant="secondary" onClick={() => onAdd(values)}>
+          {t("addRisky")}
+        </Button>
+      ) : null}
+    </CheckShop>
   );
 }

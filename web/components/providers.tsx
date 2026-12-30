@@ -21,7 +21,8 @@ export function Providers({ children }: { children: ReactNode }) {
       <ToastProvider>
         <TownProvider>{children}</TownProvider>
       </ToastProvider>
-      <div id={ANNOUNCER_ID} role="status" className="sr-only" />
+      {/* aria-live itself, not only the role: Radix hides everything else behind an open sheet. */}
+      <div id={ANNOUNCER_ID} role="status" aria-live="polite" className="sr-only" />
     </DataProvider>
   );
 }

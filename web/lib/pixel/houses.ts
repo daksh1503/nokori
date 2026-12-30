@@ -208,16 +208,18 @@ function houseFloor(p: Pic, floor: number, high: number, dark: string): void {
   const h = Math.round((high / 24) * 3);
   if (floor) p.rect(1, y, w - 2, 1, floor % 2 ? dark : "wood5");
   if (h <= 10 || floor === 7) return;
-  const x = (w >> 1) - 4;
   const top = y + ((h - 6) >> 1);
-  p.rect(x, top, 8, 6, "wood4")
-    .rect(x + 1, top + 1, 6, 4, "wof1")
-    .rect(x + 1, top + 1, 6, 1, "wof2");
-  p.rect(x + 4, top + 1, 1, 4, "wood4");
+  // one window on a narrow house, three on a wide one
+  for (const x of w > 40 ? [w >> 2, w >> 1, w - (w >> 2)].map((mid) => mid - 4) : [(w >> 1) - 4]) {
+    p.rect(x, top, 8, 6, "wood4")
+      .rect(x + 1, top + 1, 6, 4, "wof1")
+      .rect(x + 1, top + 1, 6, 1, "wof2");
+    p.rect(x + 4, top + 1, 1, 4, "wood4");
+  }
 }
 
-/** The lit room of one shift in the job's colour; someone stands in it if it is high enough. */
-export function litRoomPic(w: number, hgt: number, color: string): Pic {
+/** The lit room of one shift in the job's colour; someone stands in it if there is room below its label. */
+export function litRoomPic(w: number, hgt: number, color: string, someone = hgt > 15): Pic {
   const p = new Pic(w, hgt);
   const J = jobRamp(color);
   p.rect(0, 0, w, hgt, "ink0")
@@ -228,7 +230,7 @@ export function litRoomPic(w: number, hgt: number, color: string): Pic {
   p.rect(3, 5, w - 6, hgt - 8, "lamp1");
   p.dither(3, 5, w - 6, hgt - 8, "lamp0", (u, v) => 1 - v);
   for (let x = 3; x < w - 3; x += 3) p.rect(x, 4, 2, 2, J + 1);
-  if (hgt > 15) {
+  if (someone) {
     const x = (w >> 1) - 3,
       y = hgt - 3;
     p.rect(x + 1, y - 9, 5, 5, "hair1")

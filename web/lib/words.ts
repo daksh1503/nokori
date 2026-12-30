@@ -1,6 +1,6 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { useMemo } from "react";
 
 import type { HoursLeft, Meter, OverStretch } from "./api";
@@ -14,6 +14,7 @@ import { useFormat } from "./format";
 export function useWords() {
   const t = useTranslations("Facts");
   const f = useFormat();
+  const { list } = useFormatter();
   return useMemo(() => {
     const isDaily = (m: Meter) => m.rule === "vacation_daily_cap";
 
@@ -78,7 +79,13 @@ export function useWords() {
         : t("noAgain");
 
     /** "No time left to add: 28 Dec–10 Jan" */
-    const noTime = (r: NoTime) => t("noTimeRange", { range: f.range(r.from, r.to) });
+    const noTime = (runs: NoTime[]) => {
+      // Where the days we know end, the run may go on: never name that day as its end.
+      const dates = runs.map((r) =>
+        r.again ? f.range(r.from, r.to) : t("andLater", { date: f.range(r.from, r.from) }),
+      );
+      return t("noTimeRange", { range: list(dates, { type: "conjunction" }) });
+    };
 
     /** What the law still allows today; always called risky. */
     const legal = (m: Meter) =>
@@ -87,5 +94,5 @@ export function useWords() {
         : t("legalNone");
 
     return { timeLeft, today, used, buffer, over, overDates, again, noTime, legal };
-  }, [t, f]);
+  }, [t, f, list]);
 }

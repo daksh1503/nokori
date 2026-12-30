@@ -3,6 +3,7 @@
 import {
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentPropsWithoutRef,
@@ -11,6 +12,8 @@ import {
 
 import { canMove, useMovement, useNight } from "@/lib/movement";
 import { measureGrid, Stage, type Frame, type Grid } from "@/lib/pixel/stage";
+
+import { watchCover } from "./cover";
 
 /*
  * A drawn scene behind real HTML. useScene() makes the stage (lib/pixel/stage.ts)
@@ -29,8 +32,19 @@ export type Scene = {
 
 type Made = { grid: Grid; stage: Stage };
 
+/** Long enough for the next picture. */
+const AWAKE_MS = 50;
+
 const sameGrid = (a: Grid, b: Grid) =>
   a.unit === b.unit && a.width === b.width && a.height === b.height && a.wide === b.wide;
+
+/** The size of a dot for this box. It comes from the screen, not from how long the text is. */
+function measure(box: HTMLElement, kind: "scene" | "map") {
+  const { clientWidth, clientHeight } = box;
+  if (!clientWidth || !clientHeight) return null;
+  const screen = box.querySelector<HTMLElement>("[data-screen-height]")?.offsetHeight;
+  return measureGrid(clientWidth, screen || clientHeight, kind, window.devicePixelRatio);
+}
 
 /**
  * `draw` paints one picture. It may read props and state freely: it is always
@@ -47,27 +61,27 @@ export function useScene(
   const night = useNight();
   const onDraw = useEffectEvent(draw);
 
+  // Before the first paint, so that nothing written in dots jumps afterwards.
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    const size = box && measure(box, kind);
+    if (size) box.style.setProperty("--u", `${size.unit}px`);
+  }, [kind]);
+
   useEffect(() => {
     const box = boxRef.current;
     const canvas = canvasRef.current;
     if (!box || !canvas || typeof ResizeObserver === "undefined") return;
     let now: Made | null = null;
     const observer = new ResizeObserver(() => {
-      const { clientWidth, clientHeight } = box;
-      if (!clientWidth || !clientHeight) return;
-      // The size of a dot comes from the screen, not from how long the text is.
-      const screen = box.querySelector<HTMLElement>("[data-screen-height]")?.offsetHeight;
-      const { unit, wide } = measureGrid(
-        clientWidth,
-        screen || clientHeight,
-        kind,
-        window.devicePixelRatio,
-      );
+      const size = measure(box, kind);
+      if (!size) return;
+      const { unit, wide } = size;
       const grid: Grid = {
         unit,
         wide,
-        width: Math.ceil(clientWidth / unit),
-        height: Math.ceil(clientHeight / unit),
+        width: Math.ceil(box.clientWidth / unit),
+        height: Math.ceil(box.clientHeight / unit),
       };
       if (now && sameGrid(now.grid, grid)) return;
       box.style.setProperty("--u", `${unit}px`);
@@ -108,11 +122,21 @@ export function useScene(
     if (!stage) return;
     const skip = () => stage.skip();
     window.addEventListener("pointerdown", skip, true);
-    return () => window.removeEventListener("pointerdown", skip, true);
+    window.addEventListener("keydown", skip, true);
+    return () => {
+      window.removeEventListener("pointerdown", skip, true);
+      window.removeEventListener("keydown", skip, true);
+    };
   }, [stage]);
-  // Without movement there is no loop: every render draws the finished picture.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (stage && canvas) return watchCover(canvas, (covered) => stage.setCovered(covered));
+  }, [stage]);
+  // Every render may have changed the picture. Without movement there is no loop: it is
+  // drawn here. With it, the loop is woken, so that the answer to a press is not late.
   useEffect(() => {
     if (stage?.still) stage.redraw();
+    else stage?.stir(AWAKE_MS);
   });
 
   return { boxRef, canvasRef, grid: made?.grid ?? null, stage };

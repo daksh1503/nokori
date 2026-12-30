@@ -1,25 +1,34 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
-import { CheckResult, OverlapList, verdictOf } from "@/components/check-result";
+import { AnswerLine, OverlapList } from "@/components/check-result";
+import { AnswerCard, isSavable } from "@/components/check/answer-card";
+import { isSameTime, questionOf } from "@/components/check/question";
+import { useAnswer, useAnswerWords } from "@/components/check/use-answer";
+import { useNow } from "@/components/check/use-now";
+import { useShiftForm } from "@/components/check/use-shift-form";
+import { useShortScreen } from "@/components/check/use-short-screen";
+import { Cork } from "@/components/frame/cork";
+import { PixelIcon } from "@/components/pixel-icon";
 import { ShiftFields, type ShiftFormValues } from "@/components/shift-form";
-import { Button } from "@/components/ui/button";
+import { Sprite } from "@/components/town/sprite";
+import { TownLink } from "@/components/town/town";
+import { buttonClass } from "@/components/ui/button";
+import { Plate, Sign } from "@/components/ui/panel";
 import { Sheet } from "@/components/ui/sheet";
-import { Loading, Skeleton } from "@/components/ui/states";
-import type { Shift, ShiftConflict, ShiftInput } from "@/lib/api";
-import { isValidTime } from "@/lib/dates";
-import { useQuery } from "@/lib/query";
-import { useLiveCheck } from "@/lib/use-live-check";
+import { EmptyState, ErrorState, Loading } from "@/components/ui/states";
+import type { Job, Shift, ShiftConflict, ShiftInput } from "@/lib/api";
+import { NEUTRAL_JOB } from "@/lib/pixel/px";
+import { shopPic } from "@/lib/pixel/shop";
 
 export type ShiftSheetState = {
   /** The shift being edited; absent when adding. */
   editing?: Shift;
   values: ShiftFormValues;
-  /** Set when the server refused the last save. */
-  serverError?: { message: string; conflicts?: ShiftConflict[] };
+  /** Set when the last save failed. `code` is the server's; only known ones get a reason. */
+  serverError?: { code?: string; conflicts?: ShiftConflict[] };
 };
 
 export function toInput(v: ShiftFormValues): ShiftInput {
@@ -34,154 +43,165 @@ export function toInput(v: ShiftFormValues): ShiftInput {
   };
 }
 
-export function ShiftSheet({
+type Handlers = {
+  onClose: () => void;
+  onSave: (values: ShiftFormValues, editing?: Shift) => void;
+  onDelete: (shift: Shift) => void;
+};
+
+/** Add or change a shift, on the notice board. */
+export function ShiftSheet({ state, ...handlers }: { state: ShiftSheetState | null } & Handlers) {
+  if (!state) return null;
+  return <OpenShiftSheet key={state.editing?.id ?? "new"} state={state} {...handlers} />;
+}
+
+/** Lower than this, the answer is one line at the top, and the keys end the form. */
+const SHORT = 740;
+
+function OpenShiftSheet({
   state,
   onClose,
   onSave,
   onDelete,
-}: {
-  state: ShiftSheetState | null;
-  onClose: () => void;
-  onSave: (values: ShiftFormValues, editing?: Shift) => void;
-  onDelete: (shift: Shift) => void;
-}) {
+}: { state: ShiftSheetState } & Handlers) {
   const t = useTranslations("Shift");
+  const { editing, serverError } = state;
+  const formId = useId();
+  const isShort = useShortScreen(SHORT);
+  const now = useNow();
+  const form = useShiftForm({ given: state.values, editing, isReturned: !!serverError, now });
+  const { values } = form;
+  const question = questionOf(values);
+  const answer = useAnswer({ purpose: "save", question, excludeShiftId: editing?.id });
+  const words = useAnswerWords(answer, question);
+  const [isTouched, setIsTouched] = useState(false);
+
+  const refusal = isTouched ? undefined : serverError;
+  const change = (patch: Partial<ShiftFormValues>) => {
+    setIsTouched(true);
+    form.change(patch);
+  };
+  // A new note or another branch changes no hours: that needs no answer.
+  const isSame = !!editing && isSameTime(question, editing);
+  const canSave = (isSame || isSavable(answer.kind)) && !refusal?.conflicts?.length;
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (canSave) onSave(values, editing);
+  };
+
+  const hasForm = !form.isLoading && !form.error && form.jobs.length > 0;
+  const card = hasForm ? (
+    <AnswerCard
+      answer={answer}
+      words={words}
+      question={question}
+      jobs={form.allJobs}
+      editing={editing}
+      isSame={isSame}
+      canSave={canSave}
+      formId={formId}
+      onChange={change}
+      onDelete={onDelete}
+    />
+  ) : null;
+  const bar =
+    refusal || (isShort && card) ? (
+      <>
+        {refusal ? <NotSaved refusal={refusal} jobs={form.allJobs} /> : null}
+        {isShort && card ? (
+          <Plate aria-hidden="true">
+            <AnswerLine kind={answer.kind} words={words} />
+          </Plate>
+        ) : null}
+      </>
+    ) : undefined;
+
   return (
     <Sheet
-      open={state !== null}
-      onOpenChange={(o) => !o && onClose()}
-      title={state?.editing ? t("editTitle") : t("addTitle")}
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={<Sign>{editing ? t("editTitle") : t("addTitle")}</Sign>}
+      wall={<Cork />}
+      unsaved={form.isChanged}
+      bar={bar}
+      footer={isShort ? undefined : card}
     >
-      {state ? (
-        <ShiftSheetBody
-          key={state.editing?.id ?? "new"}
-          state={state}
-          onSave={onSave}
-          onDelete={onDelete}
-          onCancel={onClose}
-        />
-      ) : null}
+      {hasForm ? (
+        <form id={formId} onSubmit={submit} noValidate>
+          <ShiftFields
+            values={values}
+            editing={editing}
+            jobs={form.jobs}
+            branches={form.branches}
+            last={form.last}
+            today={now.date}
+            onChange={change}
+          />
+        </form>
+      ) : (
+        <Plate>
+          {form.isLoading ? (
+            <Loading />
+          ) : form.error ? (
+            <ErrorState error={form.error} onRetry={form.retry} />
+          ) : (
+            <NoJobs onClose={onClose} />
+          )}
+        </Plate>
+      )}
+      {isShort ? <div className="mt-3">{card}</div> : null}
     </Sheet>
   );
 }
 
-function ShiftSheetBody({
-  state,
-  onSave,
-  onDelete,
-  onCancel,
+const KNOWN_REASONS = ["not_found", "rate_limited", "invalid_request"] as const;
+
+/** The save failed: nothing is lost, and why, when that is known. */
+function NotSaved({
+  refusal,
+  jobs,
 }: {
-  state: ShiftSheetState;
-  onSave: (values: ShiftFormValues, editing?: Shift) => void;
-  onDelete: (shift: Shift) => void;
-  onCancel: () => void;
+  refusal: NonNullable<ShiftSheetState["serverError"]>;
+  jobs?: Job[];
 }) {
   const t = useTranslations("Shift");
-  const tc = useTranslations("Common");
-  const jobs = useQuery("jobs", (api) => api.listJobs());
-  const [values, setValues] = useState<ShiftFormValues>(() => ({
-    ...state.values,
-    jobId: state.values.jobId || "",
-  }));
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [touched, setTouched] = useState(false);
-
-  const jobId = values.jobId || jobs.data?.find((j) => !j.archived)?.id || "";
-  const v = { ...values, jobId };
-
-  const breakNum = Number(v.breakMinutes);
-  const errors: Partial<Record<keyof ShiftFormValues, string>> = {};
-  if (!v.jobId) errors.jobId = t("needJob");
-  if (!isValidTime(v.start)) errors.start = t("invalidTime");
-  if (!isValidTime(v.end)) errors.end = t("invalidTime");
-  if (v.breakMinutes !== "" && (!Number.isInteger(breakNum) || breakNum < 0))
-    errors.breakMinutes = t("breakTooLong");
-
-  const live = useLiveCheck(
-    Object.keys(errors).length
-      ? null
-      : {
-          date: v.date,
-          start: v.start,
-          end: v.end,
-          breakMinutes: breakNum || 0,
-          excludeShiftId: state.editing?.id,
-        },
-  );
-  const verdict = live.check ? verdictOf(live.check) : undefined;
-  const serverConflicts = !touched ? state.serverError?.conflicts : undefined;
-  const blocked = verdict === "overlap" || !!serverConflicts?.length;
-  const valid = Object.keys(errors).length === 0;
-
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!valid || blocked) return;
-    onSave(v, state.editing);
-  };
-
-  if (jobs.loading) {
-    return (
-      <Loading>
-        <div className="grid gap-4">
-          <Skeleton className="h-16" />
-          <Skeleton className="h-16" />
-          <Skeleton className="h-16" />
-        </div>
-      </Loading>
-    );
-  }
-
+  const tc = useTranslations("Check");
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => box.current?.focus(), []);
+  const conflicts = refusal.conflicts ?? [];
+  const reason = KNOWN_REASONS.find((code) => code === refusal.code);
   return (
-    <form onSubmit={submit} className="grid gap-5" noValidate>
-      <ShiftFields
-        values={v}
-        jobs={jobs.data ?? []}
-        errors={touched ? errors : { ...errors, start: undefined, end: undefined }}
-        onChange={(patch) => {
-          setTouched(true);
-          setValues((cur) => ({ ...cur, ...patch }));
-        }}
-      />
-
-      {serverConflicts?.length ? (
-        <div role="alert" className="rounded-2xl border border-over/30 bg-over-soft p-4">
-          <p className="font-semibold text-over">{t("overlapTitle")}</p>
-          <OverlapList overlaps={serverConflicts} jobs={jobs.data} />
-          <p className="mt-2 text-sm">{t("overlapFix")}</p>
-        </div>
-      ) : state.serverError && !touched ? (
-        <p role="alert" className="rounded-2xl bg-over-soft p-3 text-sm text-over">
-          {state.serverError.message}
-        </p>
+    <div ref={box} tabIndex={-1} role="alert" className="plate">
+      <p className="flex gap-2 font-bold text-status-over">
+        <PixelIcon name="alert" />
+        {t("notSaved")}
+      </p>
+      {reason ? <p>{t(`refused_${reason}`)}</p> : null}
+      {conflicts.length ? (
+        <>
+          <p>{tc("overlap")}</p>
+          <OverlapList overlaps={conflicts} jobs={jobs} />
+          <p>{t("overlapFix")}</p>
+        </>
       ) : null}
+    </div>
+  );
+}
 
-      {live.check && !serverConflicts?.length ? (
-        <div>
-          <CheckResult check={live.check} jobs={jobs.data} compact />
-          {verdict === "overlap" ? <p className="mt-2 text-sm">{t("overlapFix")}</p> : null}
-        </div>
-      ) : live.loading ? (
-        <Skeleton className="h-24" />
-      ) : null}
+const closedShop = () => shopPic({ color: NEUTRAL_JOB, letter: "", open: false, size: "medium" });
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-        {state.editing ? (
-          <Button
-            variant="danger"
-            onClick={() => (confirmDelete ? onDelete(state.editing!) : setConfirmDelete(true))}
-          >
-            <Trash2 className="size-4" aria-hidden="true" />
-            {confirmDelete ? t("deleteConfirm") : t("delete")}
-          </Button>
-        ) : null}
-        <span className="flex-1" />
-        <Button variant="ghost" onClick={onCancel}>
-          {tc("cancel")}
-        </Button>
-        <Button type="submit" disabled={!valid || blocked}>
-          {t("save")}
-        </Button>
-      </div>
-    </form>
+function NoJobs({ onClose }: { onClose: () => void }) {
+  const t = useTranslations("Shift");
+  return (
+    <EmptyState
+      icon={<Sprite pic={closedShop} />}
+      title={t("noJobsTitle")}
+      body={t("noJobsBody")}
+      action={
+        <TownLink href="/settings#jobs" onClick={onClose} className={buttonClass("primary")}>
+          {t("noJobsAction")}
+        </TownLink>
+      }
+    />
   );
 }

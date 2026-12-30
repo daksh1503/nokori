@@ -124,7 +124,7 @@ ramp("indi", ["#8fa3d6", "#4d62a6", "#374a86", "#273462", "#1c2548"]); // the wr
 ramp("gohan", ["#ffffff", "#f7f1e4", "#ddd3d2", "#b3a7b4", "#7f748c"]);
 ramp("nano", ["#fbe272", "#e9bf3a", "#7fa63f"]); // rape blossom of the vacations
 ramp("curbY", ["#ffd84f", "#e0a92a"], { night: "#b98a3a", lamp: "#ffd84f" });
-ramp("curbO", ["#f07b2e", "#fff3dc"], { lamp: "#f58a3c" }); // the kerb of the 7 days
+ramp("curbO", ["#f07b2e"], { lamp: "#f58a3c" }); // the kerb of the 7 days
 ramp("rroad", ["#d95a50", "#b8403f"]);
 ramp("tat", ["#d3cf92", "#bdb87a", "#a19c64", "#5b7a5c"]); // straw mats
 ramp("wall", ["#e8d6b0", "#d8c29a", "#bfa682"]);
@@ -615,9 +615,9 @@ export function css(name: string, night = 0, lit: Light = 2): string {
   return `rgb(${snap(mix(swatch.day[lit], swatch.night[lit], night)).join(",")})`;
 }
 
-/** Repeatable random numbers from 0 to 1: the same seed gives the same picture. */
+/** Repeatable random numbers from 0 to 1: the same seed gives the same picture. Any whole number will do. */
 export function seeded(seed: number): () => number {
-  let state = seed;
+  let state = Math.abs(seed) % 2147483647 || 1;
   return () => {
     state = (state * 16807) % 2147483647;
     return (state - 1) / 2147483646;

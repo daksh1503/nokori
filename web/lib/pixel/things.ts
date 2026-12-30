@@ -160,7 +160,7 @@ aaabppaaaaaaappbbbccc
   ),
 }));
 
-/** The futon folded in three: the limit mode in the student's room. */
+/** The futon folded in three, as it lies in the student's room by day. */
 export const foldedFuton = /* @__PURE__ */ once(() => {
   const p = new Pic(46, 30);
   for (let k = 0; k < 3; k++) futonFold(p, 20 - k * 9, k === 2);

@@ -92,6 +92,20 @@ export class QueryCache {
     }
   }
 
+  /**
+   * A request was refused because nobody is signed in: asks again who is there,
+   * once for all requests refused together. Whoever reads "me" then sees it.
+   */
+  recheckSession() {
+    const me = this.entries.get("me");
+    if (me?.fetcher && me.data !== undefined && !me.loading) void this.load("me", me.fetcher);
+  }
+
+  /** Puts something in that did not come from the API. */
+  set(key: string, data: unknown) {
+    this.put(key, { data, loading: false });
+  }
+
   /** Drops everything (on sign-out). */
   clear() {
     this.entries.clear();
@@ -100,6 +114,17 @@ export class QueryCache {
 }
 
 type DataContextValue = { api: ApiClient; cache: QueryCache };
+
+/** The real API client. A 401 from any request makes the cache ask for the session again. */
+function watchedClient(cache: QueryCache): ApiClient {
+  return createApiClient({
+    fetch: async (...request) => {
+      const response = await fetch(...request);
+      if (response.status === 401) cache.recheckSession();
+      return response;
+    },
+  });
+}
 
 const DataContext = createContext<DataContextValue | null>(null);
 
@@ -112,10 +137,10 @@ export function DataProvider({
   api?: ApiClient;
   cache?: QueryCache;
 }) {
-  const value = useMemo(
-    () => ({ api: api ?? createApiClient(), cache: cache ?? new QueryCache() }),
-    [api, cache],
-  );
+  const value = useMemo(() => {
+    const store = cache ?? new QueryCache();
+    return { api: api ?? watchedClient(store), cache: store };
+  }, [api, cache]);
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }
 
@@ -137,22 +162,26 @@ export type QueryResult<T> = {
   data: T | undefined;
   error: unknown;
   loading: boolean;
+  /** The data is there but is being loaded again: after a change it may be out of date. */
+  refreshing: boolean;
   refetch: () => void;
 };
 
 /**
  * Reads key through the cache. Pass null as the key to wait (e.g. until a
- * date range is known). The fetcher may change between renders; the latest
- * one is used.
+ * date range is known). A key and the fetcher of the same render belong
+ * together: when the key changes, the old key keeps its own fetcher, so a later
+ * invalidate() never stores the answer for one range under another.
  */
 export function useQuery<T>(
   key: string | null,
   fetcher: (api: ApiClient) => Promise<T>,
 ): QueryResult<T> {
   const { api, cache } = useData();
-  const fetchRef = useRef(fetcher);
+  const latest = useRef(fetcher);
+  // Runs before the effect that asks for the key, so both see the same render.
   useEffect(() => {
-    fetchRef.current = fetcher;
+    latest.current = fetcher;
   });
 
   const entry = useSyncExternalStore(
@@ -162,17 +191,22 @@ export function useQuery<T>(
   );
 
   useEffect(() => {
-    if (key) cache.ensure(key, () => fetchRef.current(api));
+    if (!key) return;
+    const own = latest.current;
+    cache.ensure(key, () => own(api));
   }, [key, cache, api]);
 
   const refetch = useCallback(() => {
-    if (key) void cache.load(key, () => fetchRef.current(api));
+    if (!key) return;
+    const own = latest.current;
+    void cache.load(key, () => own(api));
   }, [key, cache, api]);
 
   return {
     data: entry?.data as T | undefined,
     error: entry?.error,
     loading: key !== null && (entry === undefined || (entry.loading && entry.data === undefined)),
+    refreshing: !!entry?.loading && entry.data !== undefined,
     refetch,
   };
 }

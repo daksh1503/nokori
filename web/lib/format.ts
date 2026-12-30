@@ -85,8 +85,6 @@ export function useFormat() {
       durationJa,
       date,
       range,
-      /** @deprecated the same as `range` */
-      rangeShort: range,
       rule,
       meterRule,
       yen,

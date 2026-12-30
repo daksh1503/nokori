@@ -4,6 +4,8 @@
  */
 import { addDays, daysBetween } from "@/lib/dates";
 
+import { SHOP_SHAPES, type ShopSize } from "./shop";
+
 export type Plot = {
   /** Number of the day, counted from the first one. */
   i: number;
@@ -27,8 +29,11 @@ export type RoadPlan = {
   first: string;
   days: number;
   perRow?: number;
-  /** Dots above the first row. */
+  /** Dots above the first row and below the last one. */
   top: number;
+  bottom: number;
+  /** From the top of a row to the ground its shops stand on. */
+  floor: number;
   /** From the top of a row to the middle of its road. */
   toRoad: number;
   /** From the top of a row to the top of the next one. */
@@ -45,25 +50,37 @@ export const BIG_CELL = 50;
 const IN_TUNNEL = 8;
 /** Half the width of the road, kerb included. */
 export const ROAD_HALF = 7.6;
-/** The shops stand this far above the middle of the road. */
-const FLOOR_ABOVE_ROAD = 14;
+/** From the middle of the road to the outer edge of its kerb. */
+const KERB_EDGE = 9;
+
+/** The size of a shop that has the plot to itself. */
+export function shopSizeFor(cell: number): ShopSize {
+  if (cell > BIG_CELL) return "large";
+  return cell > 33 ? "medium" : "small";
+}
+
+/** CSS pixels the labels on the map need, whatever the size of a dot. */
+const LABEL = { plate: 18, sign: 40, times: 19, strip: 62, gap: 6 };
 
 /**
  * The road for a screen. Its measures leave room for the labels in reading size:
- * the day plate, the times under the shops, words on the road.
+ * the day plate above the roofs, the times between the shops and the kerb.
  */
 export function roadPlanFor(
-  grid: { wide: boolean; unit: number; width: number },
+  grid: { unit: number; width: number },
   first: string,
   days: number,
   extra?: readonly number[],
 ): RoadPlan {
-  const { wide, unit, width } = grid;
+  const { unit, width } = grid;
   const dots = (cssPixels: number) => Math.ceil(cssPixels / unit);
-  const bigPlots = (width - MARGIN * 2) / 7 > BIG_CELL;
-  const toRoad = wide ? dots(135) + (bigPlots ? 9 : 0) : 50;
-  const rowHeight = toRoad + (wide ? dots(46) : 17);
-  return { width, first, days, top: dots(100), toRoad, rowHeight, extra };
+  const shape = SHOP_SHAPES[shopSizeFor((width - MARGIN * 2) / 7)];
+  const roof = Math.max(shape.noodleHeight, shape.storeHeight);
+  const floor = dots(LABEL.plate) + Math.max(roof + 2, dots(LABEL.sign) + 4);
+  const toRoad = floor + dots(LABEL.times) + KERB_EDGE;
+  const rowHeight = toRoad + KERB_EDGE + dots(LABEL.gap);
+  const strip = dots(LABEL.strip);
+  return { width, first, days, top: strip, bottom: strip, floor, toRoad, rowHeight, extra };
 }
 
 export class Road {
@@ -87,7 +104,7 @@ export class Road {
     this.perRow = plan.perRow ?? 7;
     this.rows = Math.ceil(plan.days / this.perRow);
     this.cell = (plan.width - MARGIN * 2) / this.perRow;
-    this.floor = plan.toRoad - FLOOR_ABOVE_ROAD;
+    this.floor = plan.floor;
     this.rowLength = plan.width + 21;
     this.length = this.rows * this.rowLength - 4;
     const tops: number[] = [];
@@ -97,7 +114,7 @@ export class Road {
       y += plan.rowHeight + this.extra(r);
     }
     this.rowTops = tops;
-    this.height = y + 10;
+    this.height = y + plan.bottom;
     this.plots = Array.from({ length: plan.days }, (_, i) => this.makePlot(i));
   }
 

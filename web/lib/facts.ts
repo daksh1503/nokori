@@ -1,4 +1,4 @@
-import type { CalendarDay, DateString, HoursLeft, Job, Meter, Shift } from "./api";
+import type { CalendarDay, DateString, HoursLeft, Job, Meter, OverStretch, Shift } from "./api";
 import { addDays } from "./dates";
 import type { TownDay } from "./pixel/model";
 
@@ -22,7 +22,7 @@ export const hasTime = (day: CalendarDay): boolean =>
 export type NoTime = {
   from: DateString;
   to: DateString;
-  /** The first day after it with time again; null when none is loaded. */
+  /** The first day after it with time again. Null: nobody has looked further, so the end is not known. */
   again: HoursLeft | null;
 };
 
@@ -40,6 +40,13 @@ export function firstNoTime(days: CalendarDay[]): NoTime | null {
   };
 }
 
+/** Every run of coming days without time left, the first one first. */
+export function noTimeRuns(days: CalendarDay[]): NoTime[] {
+  const run = firstNoTime(days);
+  if (!run) return [];
+  return [run, ...noTimeRuns(days.filter((d) => d.date > run.to))];
+}
+
 /** The first day after `today` with time left. */
 export const nextWithTime = (days: CalendarDay[], today: DateString): HoursLeft | null =>
   days.find((d) => d.date > today && hasTime(d))?.left ?? null;
@@ -52,6 +59,16 @@ export function decidingDays(left: HoursLeft): { from: DateString; to: DateStrin
   }
   return { from: left.windowStart, to: left.windowEnd };
 }
+
+/**
+ * Where one stretch over a limit is put right. Both ends are named: a vacation
+ * day over its limit and the 7 days from it can begin on the same day.
+ */
+export const fixPlace = (s: OverStretch): string => `/calendar?fix=${s.worstFrom}&to=${s.worstTo}`;
+
+/** The first problem first, by the dates that are shown. */
+export const byDate = (a: OverStretch, b: OverStretch): number =>
+  a.worstFrom.localeCompare(b.worstFrom) || a.worstTo.localeCompare(b.worstTo);
 
 export const isWorked = (shift: Shift, now: Date): boolean =>
   new Date(shift.endAt).getTime() <= now.getTime();

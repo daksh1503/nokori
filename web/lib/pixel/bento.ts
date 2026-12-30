@@ -1,7 +1,7 @@
 /**
  * The lunch box: one rice ball for each hour the student can still work. To the
- * right of the green leaf lie the wrapped ones with a pickled plum, the safety
- * buffer. The box is told how many to show; it never works out hours.
+ * right of the green leaf lie the ones wrapped in bamboo leaf and tied, the
+ * safety buffer. The box is told how many to show; it never works out hours.
  */
 import type { BentoFill, BentoPlaces } from "./model";
 import {
@@ -34,6 +34,8 @@ const RICE_KEY = {
   L: "leaf1",
   M: "leaf2",
   G: "grn3",
+  s: "ceder0",
+  S: "ceder3",
   e: "ink1",
   o: "ink0",
 };
@@ -88,39 +90,39 @@ wwwnnnnnWWv
 wWwnnnnnWvV
 .vWnnnnnvV.`),
   wrapped: rice(`
-....rR.....
-...rRrru...
-..wruruvW..
-..wwuuwWv..
-.LwwwwwWvM.
+....ww.....
+...wwwwv...
+...wwwwWv..
+..wwwwwWv..
+.LwwwwwwWM.
 .lLwwwwWMM.
-llLLwwWMMMG
-lLlLLLMMLMG
-LLLlLMMLMMG
-.LLLLMMMMG.`),
+lLLLwwWMMMG
+sssssSsssss
+lLLLsSsMMMG
+.LLsLMsMMG.`),
   wrappedHalf: rice(`
 ...........
 ...........
 ...........
-.w..rr.....
-.ww.uruw...
-.LwwuuwWvM.
-llLwwwwWMMG
-lLlLLLMMLMG
-LLLlLMMLMMG
-.LLLLMMMMG.`),
+.w...v..v..
+.LwwwwvwWM.
+.lLwwwwWMM.
+lLLLwwWMMMG
+sssssSsssss
+lLLLsSsMMMG
+.LLsLMsMMG.`),
 }));
 
 /** The same in small, for a week with many hours. */
 const smallRice = /* @__PURE__ */ once(() => ({
   balls: [rice("..ww..\n.wwwv.\n.wwwW.\nwwnnWv\nwwnnWv\n.WnnV.")],
   half: rice("......\n......\n.w.wv.\nwwPPWv\nwwnnWv\n.WnnV."),
-  wrapped: rice("..rR..\n.wruv.\n.wwwW.\nlLwWMG\nLlLMMG\n.LLMM."),
-  wrappedHalf: rice("......\n......\n..ru..\nlLwWMG\nLlLMMG\n.LLMM."),
+  wrapped: rice("..ww..\n.wwwv.\n.wwwW.\nlLwWMG\nssSsss\n.LLMG."),
+  wrappedHalf: rice("......\n......\n.w..v.\nlLwWMG\nssSsss\n.LLMG."),
 }));
 
-/** The little soy sauce fish that fills a free corner. */
-const sauceFish = /* @__PURE__ */ once(() =>
+/** The little soy sauce fish that comes with a bought lunch. It lies outside: the box holds only hours. */
+export const sauceFish = /* @__PURE__ */ once(() =>
   outline(
     spr("..rr..\n..rr..\n.uooo.\n.uoXo.\n.uuoo.\n.uuuo.\n..uo..\n.uooo.", {
       r: "red1",
@@ -269,10 +271,6 @@ export class Bento {
     const whole = Math.min(fill.wrapped, this.places.wrapped);
     for (let k = 0; k < whole; k++) lay(sprites.wrapped, k);
     if (fill.wrappedHalf && whole < this.places.wrapped) lay(sprites.wrappedHalf, whole);
-    if (!this.small && this.rows * this.bufferCols > this.places.wrapped) {
-      const [x, y] = this.wrappedAt(this.places.wrapped);
-      things.push({ pic: sauceFish(), x: x + 2, y: y + 1 });
-    }
     return things;
   }
 
