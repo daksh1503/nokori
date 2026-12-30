@@ -55,9 +55,19 @@ export function sameMonth(a: DateString, b: DateString): boolean {
   return a.slice(0, 7) === b.slice(0, 7);
 }
 
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+/** An Intl formatter, made once: making one is slow and a month needs hundreds. */
+export function dateFormat(locale: string, opts: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${locale} ${JSON.stringify(opts)}`;
+  let made = formatters.get(key);
+  if (!made) formatters.set(key, (made = new Intl.DateTimeFormat(locale, opts)));
+  return made;
+}
+
 /** Today's date in an IANA time zone. */
 export function todayIn(timeZone: string, now: Date = new Date()): DateString {
-  const parts = new Intl.DateTimeFormat("en-CA", {
+  const parts = dateFormat("en-CA", {
     timeZone,
     year: "numeric",
     month: "2-digit",
@@ -72,7 +82,7 @@ export function formatDate(
   d: DateString,
   opts: Intl.DateTimeFormatOptions,
 ): string {
-  return new Intl.DateTimeFormat(locale, { ...opts, timeZone: "UTC" }).format(parseDate(d));
+  return dateFormat(locale, { ...opts, timeZone: "UTC" }).format(parseDate(d));
 }
 
 /** Minutes between two "HH:MM" times; an end at or before the start is the next day. */

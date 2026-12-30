@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import type { Theme } from "@/lib/theme";
-import { CLOUD, skyAt, skyGradient, type Rgb } from "@/lib/sky";
+import { CLOUD, roomFor, skyAt, skyGradient, type Rgb } from "@/lib/sky";
 
 const lin = (v: number) => {
   const x = v / 255;
@@ -114,5 +114,13 @@ describe("the sky", () => {
     expect(skyAt(1440, "light")).toEqual(skyAt(0, "light"));
     expect(skyAt(-60)).toEqual(skyAt(1380));
     expect(skyGradient(0)).toMatch(/^linear-gradient\(to bottom, rgb\(5 9 22\) 0%/);
+  });
+
+  it("never shrinks its canvas from page to page", () => {
+    const home = roomFor({ width: 300, height: 150 }, 1613, 1062);
+    expect(home).toEqual({ width: 1664, height: 1152 });
+    expect(roomFor(home, 1613, 329)).toEqual(home); // Calendar
+    expect(roomFor(home, 1664, 1152)).toEqual(home); // exactly full
+    expect(roomFor(home, 1664, 1153)).toEqual({ width: 1664, height: 1280 });
   });
 });

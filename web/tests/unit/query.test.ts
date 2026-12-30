@@ -41,6 +41,27 @@ describe("QueryCache", () => {
     expect(c.snapshot("me")?.data).toBe("new");
   });
 
+  it("forgets a failed load ahead, so opening the page tries again", async () => {
+    const c = new QueryCache();
+    const down = vi.fn(async () => Promise.reject(new Error("offline")));
+    c.ensure("limits", down, true);
+    await tick();
+    expect(c.snapshot("limits")).toBeUndefined();
+    c.ensure("limits", async () => "back");
+    await tick();
+    expect(c.snapshot("limits")?.data).toBe("back");
+  });
+
+  it("keeps the error of a load ahead that a page is waiting for", async () => {
+    const c = new QueryCache();
+    const down = vi.fn(async () => Promise.reject(new Error("offline")));
+    c.ensure("limits", down, true);
+    c.ensure("limits", down);
+    await tick();
+    expect(down).toHaveBeenCalledTimes(1);
+    expect(c.snapshot("limits")?.error).toEqual(new Error("offline"));
+  });
+
   it("rewrites cached lists optimistically and notifies", async () => {
     const c = new QueryCache();
     c.ensure("shifts:a:b", async () => [1, 2]);

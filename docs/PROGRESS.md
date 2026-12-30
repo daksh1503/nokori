@@ -74,6 +74,13 @@ The product owner asked for a high-tech UI that makes people say "wow" on Home, 
 - **Checked:** the API tests on Postgres and on the in-memory store; 429 unit tests, among them that the engine answers like the real API did in `e2e/recorded`; end-to-end tests on phone and desktop; `demo.spec.ts` also in Playwright's WebKit. There the policy's `upgrade-insecure-requests` has to be left out, because WebKit applies it to `http://localhost` too.
 - **Known:** on a desktop the "Shift deleted. Undo" message lies over the Save button of the shift sheet for up to 20 seconds. Older than this work.
 
+### Smooth page changes (2026-12-31, branch `fix/smooth-navigation`)
+- **Why Calendar and Settings felt slow:** every page's sky has its own height, so each page change resized the WebGL canvas and drew it three times (one first visit to Calendar on the live site froze for 300 ms). Calendar and Settings also loaded their data only once open, so placeholders showed first and Calendar then grew by 132px.
+- **The sky's canvas only grows** (`roomFor` in `lib/sky.ts`); each page draws in a corner of it, once.
+- **The other pages load ahead** (`lib/load-ahead.ts`), 0.6 s after the first page. A failed load ahead is forgotten, so opening the page tries again.
+- **Date formatters are made once** (`dateFormat` in `lib/dates.ts`).
+- **Checked:** 432 unit tests; Playwright 65 passed, 1 skipped. In 8 first visits each, before and after: placeholders in 8, then in none.
+
 ## Next
 
 Milestone 5: AI shift import (extractor interface, Gemini implementation, validation + retry, review UI, FakeExtractor, demo samples).

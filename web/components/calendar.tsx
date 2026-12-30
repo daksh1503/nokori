@@ -38,6 +38,7 @@ import { useClock } from "@/lib/clock";
 import { addDays, addMonths, sameMonth, startOfWeek, isValidDate } from "@/lib/dates";
 import { land, landOnPage } from "@/lib/focus";
 import { useFormat } from "@/lib/format";
+import { prefetchMonth } from "@/lib/load-ahead";
 import { usePrefetch, useQuery } from "@/lib/query";
 import { shiftsKey } from "@/lib/shifts";
 
@@ -121,9 +122,7 @@ export function CalendarPage() {
   const month = anchor.slice(0, 7);
   useEffect(() => {
     for (const n of [1, -1]) {
-      const r = rangeOf(addMonths(`${month}-01`, n));
-      prefetch(`calendar:${r.from}:${r.to}`, (api) => api.calendar(r.from, r.to));
-      prefetch(shiftsKey(r.shiftsFrom, r.to), (api) => api.listShifts(r.shiftsFrom, r.to));
+      prefetchMonth(prefetch, addMonths(`${month}-01`, n));
     }
   }, [month, prefetch]);
 

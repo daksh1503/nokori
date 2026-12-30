@@ -4,7 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useMemo } from "react";
 
 import type { DateString, Meter, Rule } from "./api";
-import { formatDate, parseDate } from "./dates";
+import { dateFormat, formatDate, parseDate } from "./dates";
 import { splitMinutes } from "./duration";
 
 export type DateStyle =
@@ -41,7 +41,7 @@ export function useFormat() {
     const kanji = (d: DateString) => formatDate("ja-JP", d, { weekday: "short" });
     /** "Dec 15 – 21" (Intl collapses the shared month). */
     const range = (from: DateString, to: DateString) => {
-      const f = new Intl.DateTimeFormat(locale, { ...dateOpts.short, timeZone: "UTC" });
+      const f = dateFormat(locale, { ...dateOpts.short, timeZone: "UTC" });
       return f.formatRange
         ? f.formatRange(parseDate(from), parseDate(to))
         : tCommon("dateRange", { from: date(from), to: date(to) });
@@ -51,7 +51,7 @@ export function useFormat() {
      * Each year goes with the separator of its own half of the range.
      */
     const rangeShort = (from: DateString, to: DateString) => {
-      const f = new Intl.DateTimeFormat(locale, { ...dateOpts.short, timeZone: "UTC" });
+      const f = dateFormat(locale, { ...dateOpts.short, timeZone: "UTC" });
       if (!f.formatRangeToParts) return range(from, to);
       const parts = f.formatRangeToParts(parseDate(from), parseDate(to));
       const drop = new Set<number>();

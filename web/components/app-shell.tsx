@@ -25,6 +25,7 @@ import { useClock } from "@/lib/clock";
 import { todayIn } from "@/lib/dates";
 import { landOnNewPage } from "@/lib/focus";
 import { useFormat } from "@/lib/format";
+import { useLoadAhead } from "@/lib/load-ahead";
 import { useRefreshOnReturn } from "@/lib/query";
 import { useSession, useSignOut } from "@/lib/session";
 
@@ -296,7 +297,7 @@ export function PageSky({ children }: { children: ReactNode }) {
   return (
     <div className="relative isolate overflow-x-clip pb-7 text-deck-ink forced-color-adjust-none">
       <div data-vt="sky" className="absolute inset-0 -z-10 overflow-hidden">
-        <Sky minute={minute} className="size-full" />
+        <Sky minute={minute} className="relative size-full" />
       </div>
       {user.isDemo ? <DemoLine /> : null}
       <div className={gutter}>
@@ -358,6 +359,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 function ShellInner({ children }: { children: ReactNode }) {
   const t = useTranslations("Nav");
   useRefreshOnReturn(["status", "calendar", "shifts"]);
+  const today = useToday();
+  useLoadAhead(today);
   // A link inside a page goes away with it. Carry on from the new page's title
   // instead of the top of the document; the rail and dock keep their focus.
   const path = usePathname();
@@ -369,7 +372,7 @@ function ShellInner({ children }: { children: ReactNode }) {
     if (!at || at === document.body) return landOnNewPage();
   }, [path]);
   return (
-    <SheetsProvider today={useToday()} timeZone={useUser().timezone}>
+    <SheetsProvider today={today} timeZone={useUser().timezone}>
       <div className="app flex min-h-dvh flex-1 bg-background text-foreground">
         <a
           href="#main"
