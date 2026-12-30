@@ -216,6 +216,7 @@
   --rail-mark: #00777a;
   --rail-line: #dbe4fb;
   --rail-active: #e1e9ff;
+  --dawn: #ffd9b0;
   --rail-well: #e6edff;
   --rail-switch: #53608a;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -243,6 +244,7 @@
   --rail-mark: var(--deck-ok);
   --rail-line: rgb(255 255 255 / 0.08);
   --rail-active: rgb(255 255 255 / 0.12);
+  --dawn: #ffc48a;
   --rail-well: rgb(0 0 0 / 0.25);
   --rail-switch: var(--deck-muted);
 }
@@ -458,8 +460,23 @@ body {
 ::view-transition-new(root) {
   animation: none;
 }
-/* A new page fades in over the old one, which stays put underneath: nothing
-   flies about and nothing goes missing on the way. The rail is not part of it. */
+/* From page to page the sky stays and the horizon moves: the bare sheet glides
+   to its new height, the old words leave, and the new ones drift in from the
+   side their page lies on (along the rail, or along the phone's dock). */
+:root {
+  --drift: 18px 0;
+}
+:root[data-way="back"] {
+  --drift: -18px 0;
+}
+@media (min-width: 64rem) {
+  :root {
+    --drift: 0 18px;
+  }
+  :root[data-way="back"] {
+    --drift: 0 -18px;
+  }
+}
 ::view-transition-group(.screen),
 ::view-transition-old(.screen) {
   animation: none;
@@ -467,12 +484,29 @@ body {
 ::view-transition-new(.screen) {
   animation: fade-in 200ms ease-out both;
 }
-/* Its words wait until the old ones are gone. A name on both sides means the
-   page is the same (another month, say), and then its words stay as they are. */
+[data-vt="sheet"] {
+  view-transition-name: sheet;
+}
+::view-transition-group(sheet) {
+  z-index: 1;
+  animation-duration: 290ms;
+  animation-timing-function: var(--ease-out);
+}
+::view-transition-old(sheet) {
+  display: none;
+}
+::view-transition-new(sheet) {
+  animation: none;
+}
+/* A name on both sides means the page is the same (another month, say), and
+   then its words stay as they are. */
 [data-vt="words"] {
   view-transition-class: words;
 }
-::view-transition-group(.words),
+::view-transition-group(.words) {
+  z-index: 2;
+  animation: none;
+}
 ::view-transition-new(.words) {
   animation: none;
 }
@@ -484,14 +518,45 @@ body {
   animation: fade-out 80ms ease-out both;
 }
 ::view-transition-new(.words):only-child {
-  animation: fade-in 180ms ease-out 60ms both;
+  animation:
+    fade-in 190ms ease-out 60ms both,
+    drift-in 230ms var(--ease-out) 60ms both;
+}
+@keyframes drift-in {
+  from {
+    translate: var(--drift);
+  }
+}
+/* Chrome can drop a blurred bar from the picture it fades, buttons and all. */
+:root:active-view-transition .section-bar {
+  background: none;
+  backdrop-filter: none;
+}
+/* First light along the horizon as a page opens. */
+.horizon-light {
+  position: absolute;
+  inset: -1px 0 auto;
+  height: 28px;
+  border-top: 2px solid var(--dawn);
+  border-radius: 28px 28px 0 0;
+  filter: drop-shadow(0 -3px 10px var(--dawn));
+  mask-image: linear-gradient(to right, transparent, black 30% 70%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  animation: first-light 290ms ease-out;
+}
+@keyframes first-light {
+  from {
+    opacity: 1;
+    transform: scaleX(0.5);
+  }
 }
 /* The phone's dock stays in front of the pages. */
 [data-vt="dock"] {
   view-transition-name: dock;
 }
 ::view-transition-group(dock) {
-  z-index: 1;
+  z-index: 3;
   animation: none;
 }
 ::view-transition-old(dock) {

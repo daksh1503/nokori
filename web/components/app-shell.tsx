@@ -6,6 +6,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   ViewTransition,
@@ -280,8 +281,8 @@ function TopBar() {
 }
 
 /**
- * A part of a page that fades in over the page before it. It must be the
- * outermost thing in PageSky and PageBody: React only animates a new page
+ * The sky part of a page, fading in over the one before it. It must be the
+ * outermost thing in PageSky: React only animates a new page
  * from there, and whatever is left out stays hidden until the fade is over.
  */
 function Screen({ children }: { children: ReactNode }) {
@@ -330,16 +331,21 @@ export function PageSky({ children }: { children: ReactNode }) {
   );
 }
 
-/** The page's sheet: overlaps the sky with a rounded top edge. */
+/**
+ * The page's sheet: overlaps the sky with a rounded top edge. That edge is the
+ * horizon: on a page change it glides to its new height, lit for a moment.
+ */
 export function PageBody({ children }: { children: ReactNode }) {
   return (
-    <Screen>
-      <div className="relative -mt-7 flex-1 rounded-t-[28px] bg-background pt-6 pb-32 sm:pt-8 lg:pb-14">
-        <div className={gutter}>
-          <Words part="body">{children}</Words>
-        </div>
+    <div
+      data-vt="sheet"
+      className="relative -mt-7 flex-1 rounded-t-[28px] bg-background pt-6 pb-32 sm:pt-8 lg:pb-14"
+    >
+      <span aria-hidden="true" className="horizon-light" />
+      <div className={gutter}>
+        <Words part="body">{children}</Words>
       </div>
-    </Screen>
+    </div>
   );
 }
 
@@ -384,6 +390,14 @@ function ShellInner({ children }: { children: ReactNode }) {
   // instead of the top of the document; the rail and dock keep their focus.
   const path = usePathname();
   const shown = useRef(path);
+  // Which way the new page lies in the navigation: its words come from there.
+  const place = nav.findIndex(({ href }) => path.startsWith(href));
+  const from = useRef(place);
+  useLayoutEffect(() => {
+    if (from.current === place) return;
+    document.documentElement.dataset.way = place > from.current ? "on" : "back";
+    from.current = place;
+  }, [place]);
   useEffect(() => {
     if (shown.current === path) return;
     shown.current = path;

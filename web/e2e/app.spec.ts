@@ -347,9 +347,11 @@ test.describe("signed in with the demo", () => {
     await expect.poll(seen).toContain("::view-transition-old(words-sky-home) fade-out");
     expect(await seen()).toContain("::view-transition-new(words-sky-calendar) fade-in");
     expect(await seen()).toContain("::view-transition-new(words-body-calendar) fade-in");
-    // No piece of the page travels: it all fades in place.
+    // Only the horizon travels, with nothing written on it.
     const travelling = (await seen()).filter((x) => x.includes("group-anim"));
-    expect(travelling).toEqual([]);
+    expect(travelling).toEqual([
+      "::view-transition-group(sheet) -ua-view-transition-group-anim-sheet",
+    ]);
   });
 
   test("settings lists jobs and the time zone", async ({ page }) => {
@@ -361,6 +363,14 @@ test.describe("signed in with the demo", () => {
     await expect(page.getByRole("radio", { name: /Safe/ })).toBeChecked();
     await expect(page.getByText("Recommended")).toBeVisible();
     await noHorizontalScroll(page);
+    await expect(page.locator("main").getByRole("heading", { level: 2 })).toHaveText([
+      "You",
+      "Your limits",
+      "Your jobs",
+      "Your vacations",
+      "Appearance",
+      "Account",
+    ]);
   });
 
   test("signing out returns to the landing page", async ({ page }) => {
