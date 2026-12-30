@@ -6,7 +6,7 @@ import type { CalendarDay, CalendarRange, DateString, Shift } from "@/lib/api";
 import { addDays } from "@/lib/dates";
 import { useCache, useQuery } from "@/lib/query";
 import { shiftsKey } from "@/lib/shifts";
-import { useFreshness, type Freshness } from "@/lib/use-slow-refresh";
+import { useFreshness, type Freshness, type Question } from "@/lib/use-slow-refresh";
 
 import { joinAnswers, questionsFor, questionsForShifts, type Days } from "./days";
 
@@ -57,8 +57,9 @@ export function hoursIf<T extends CalendarRange>(freshness: Freshness, calendar:
 /**
  * The days from..to with their shifts, and the shifts of the night before the first
  * day. What is left belongs to one `today`: after midnight everything is asked again.
+ * `rules`: the limits and vacations the words beside the hours come from.
  */
-export function useDays({ from, to }: Days, today: DateString) {
+export function useDays({ from, to }: Days, today: DateString, rules: Question[] = []) {
   const calendar = useQuery(`calendar:${from}:${to}:${today}`, async (api) => {
     const answers = await Promise.all(
       questionsFor({ from, to }).map((q) => api.calendar(q.from, q.to)),
@@ -79,7 +80,7 @@ export function useDays({ from, to }: Days, today: DateString) {
     () => days && list && { ...days, calendar: days, shifts: list, answer: days },
     [days, list],
   );
-  const known = useFreshness([calendar, shifts]);
+  const known = useFreshness([calendar, shifts, ...rules]);
   const { last, isOutdated } = useLast(
     fresh,
     ![calendar, shifts].some((q) => q.refreshing || q.error),

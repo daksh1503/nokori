@@ -4,9 +4,9 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 import type { ShiftCheck, ShiftCheckInput } from "@/lib/api";
 import { useApi, useCache } from "@/lib/query";
+import { useReturn } from "@/lib/use-return";
 
 import { shorterQuestion, verdictOf } from "./question";
-import { useReturn } from "./use-now";
 
 /** Time to finish typing or pressing before the question is sent. */
 export const WAIT_MS = 250;
@@ -40,12 +40,15 @@ function inTime<T>(answer: Promise<T>): Promise<T> {
   return Promise.race([answer, late]).finally(() => clearTimeout(timer));
 }
 
-/** Whether a change of a shift is on its way to the server: until then no answer counts it. */
+/**
+ * Whether a change of the hours is on its way to the server: a shift, a limit, a
+ * vacation, the time zone. All of them name the calendar. Until then no answer counts it.
+ */
 function useIsSaving(): boolean {
   const cache = useCache();
   return useSyncExternalStore(
     cache.subscribe,
-    () => cache.isSaving("shifts"),
+    () => cache.isSaving("calendar"),
     () => false,
   );
 }
@@ -53,8 +56,8 @@ function useIsSaving(): boolean {
 /**
  * Asks "Can I take this shift?" whenever the question changes, when the day
  * (`today`) changes and when the app comes back into view. The old answer is
- * gone at once, and one that comes late is ignored. While another shift is being
- * saved it waits, and then asks again: the hours have changed. Pass null while
+ * gone at once, and one that comes late is ignored. While a change of the hours is
+ * being saved it waits, and then asks again: the hours have changed. Pass null while
  * there is nothing to ask.
  */
 export function useCheck(question: ShiftCheckInput | null, today: string): CheckState {

@@ -12,6 +12,7 @@ import { focusHeading } from "@/components/town/town";
 import { useRouter } from "@/i18n/navigation";
 import { useEndSession, useSession } from "@/lib/session";
 import { afterLayers } from "@/lib/use-back-closes";
+import { useRefreshOnReturn } from "@/lib/use-return";
 
 export { SignOutButton } from "@/components/frame/sign-out-button";
 export { useToday, useUser } from "@/components/frame/user";
@@ -68,6 +69,7 @@ function ShellInner({ children }: { children: ReactNode }) {
   const t = useTranslations("Nav");
   const user = useUser();
   useLinksCloseLayers();
+  useRefreshOnReturn();
   return (
     <SheetsProvider today={useToday()}>
       <a

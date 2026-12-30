@@ -4,22 +4,12 @@ import { useEffect, useState } from "react";
 
 import { useQuery } from "@/lib/query";
 import { useSession } from "@/lib/session";
+import { useReturn } from "@/lib/use-return";
 
 import { momentIn, type Moment } from "./question";
 
 const REFRESH_MS = 20_000;
 const DEFAULT_ZONE = "Asia/Tokyo";
-
-/** Calls `back` when the app comes into view again. `back` has to stay the same function. */
-export function useReturn(back: () => void): void {
-  useEffect(() => {
-    const onChange = () => {
-      if (document.visibilityState === "visible") back();
-    };
-    document.addEventListener("visibilitychange", onChange);
-    return () => document.removeEventListener("visibilitychange", onChange);
-  }, [back]);
-}
 
 /** Now on the student's clock, kept fresh while a form is open. */
 export function useNow(): Moment {

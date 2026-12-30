@@ -33,7 +33,7 @@ export type Freshness =
   /** The new hours did not come. It stays so while they are asked for again. */
   | "old";
 
-type Question = Pick<QueryResult<unknown>, "data" | "error" | "refreshing">;
+export type Question = Pick<QueryResult<unknown>, "data" | "error" | "refreshing">;
 
 /** Whether the hours of these answers may still be shown. Only "known" ones may. */
 export function useFreshness(queries: Question[]): Freshness {

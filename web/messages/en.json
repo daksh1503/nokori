@@ -257,7 +257,7 @@
     "daysTitle": "7 days in a row",
     "dayEarlier": "One day earlier",
     "dayLater": "One day later",
-    "moveOn": "Move one day at a time: every 7 days in a row must stay under the limit.",
+    "moveOn": "Move one day at a time: every 7 days in a row must stay under the limit. Unpaid breaks do not count.",
     "loadingDays": "Loading these days",
     "openShift": "{job}, {times}, {date}",
     "overShort": "{time} over",

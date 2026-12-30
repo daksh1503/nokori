@@ -168,6 +168,7 @@ export class QueryCache {
   private touch(prefixes: string[]) {
     for (const key of this.entries.keys())
       if (prefixes.some((p) => isUnder(key, p))) this.put(key, {});
+    this.emit(); // also for those who only ask whether something is being saved
   }
 
   /** Puts something in that did not come from the API. */

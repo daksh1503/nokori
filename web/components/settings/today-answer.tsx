@@ -1,7 +1,6 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useSyncExternalStore } from "react";
 
 import { useToday, useUser } from "@/components/app-shell";
 import { needsUniversity } from "@/components/home/home-facts";
@@ -11,21 +10,10 @@ import { TownLink } from "@/components/town/town";
 import { Slip } from "@/components/ui/panel";
 import type { DashboardStatus, OverStretch, Status } from "@/lib/api";
 import { byDate, fixPlace, leftKind, type LeftKind } from "@/lib/facts";
-import { useCache } from "@/lib/query";
 import { useTodaysStatus } from "@/lib/use-todays-status";
 import { useWords } from "@/lib/words";
 
 const statusOf: Record<LeftKind, Status> = { time: "ok", none: "caution", over: "over" };
-
-/** Whether the numbers on the page are being asked for again after a change. */
-function useIsReloading(key: string): boolean {
-  const cache = useCache();
-  return useSyncExternalStore(
-    cache.subscribe,
-    () => cache.snapshot(key)?.loading ?? false,
-    () => false,
-  );
-}
 
 /**
  * What today looks like with the settings as they are saved now. It stands under
@@ -37,7 +25,8 @@ export function TodayAnswer({ title }: { title?: string }) {
   const t = useTranslations("Settings");
   const te = useTranslations("Errors");
   const { status, isOtherDay } = useTodaysStatus(useToday());
-  const reloading = useIsReloading("status");
+  // Also while a change is being saved: these hours are from before it.
+  const reloading = status.loading || status.refreshing;
   return (
     <Slip className="mt-2">
       <p className="text-tight font-bold">{title ?? t("todayTitle")}</p>

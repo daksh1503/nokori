@@ -88,11 +88,11 @@ function CalendarScreen({
   const monday = startOfWeek(start);
   const from = wider.from ?? monday;
   const to = wider.to ?? addDays(monday, FIRST_WEEKS * 7 - 1);
-  // One week more before the first: a problem or the deciding days may begin there.
-  const days = useDays({ from: addDays(from, -7), to }, today);
   const jobs = useQuery("jobs", (api) => api.listJobs());
   const vacations = useQuery("vacations", (api) => api.listVacations());
   const limits = useQuery("limits", (api) => api.getLimits());
+  // One week more before the first: a problem or the deciding days may begin there.
+  const days = useDays({ from: addDays(from, -7), to }, today, [limits, vacations]);
   const [mode, setMode] = useState<Mode>("month");
 
   const settings: Settings | null =
