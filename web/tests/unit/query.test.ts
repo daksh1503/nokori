@@ -87,9 +87,6 @@ describe("useQuery", () => {
     let answer = 1;
     const { result } = renderHook(() => useQuery("status:today", async () => answer), { wrapper });
     await waitFor(() => expect(result.current.data).toBe(1));
-    const seen: boolean[] = [];
-    cache.subscribe(() => seen.push(result.current.refreshing));
-
     let saved: () => void = () => {};
     let work: Promise<void> | undefined;
     act(() => {
@@ -99,13 +96,15 @@ describe("useQuery", () => {
       });
     });
     expect(result.current).toMatchObject({ data: 1, refreshing: true });
+    const seen: boolean[] = [];
+    cache.subscribe(() => seen.push(result.current.refreshing));
     answer = 2;
     await act(async () => {
       saved();
       await work;
     });
     await waitFor(() => expect(result.current).toMatchObject({ data: 2, refreshing: false }));
-    expect(seen.slice(1)).not.toContain(false);
+    expect(seen).not.toContain(false);
   });
 
   it("is up to date again after a save that failed and was asked about", async () => {

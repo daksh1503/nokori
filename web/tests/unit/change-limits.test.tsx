@@ -2,10 +2,12 @@ import { act, renderHook } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { useCheck, WAIT_MS } from "@/components/check/use-check";
 import type { ApiClient, LimitSettings, User } from "@/lib/api";
 import { DataProvider, QueryCache, useQuery } from "@/lib/query";
 import { useChangeLimits } from "@/lib/use-change-limits";
 import { useChangeMe } from "@/lib/use-change-me";
+import { useRefreshOnReturn } from "@/lib/use-return";
 
 const START = { mode: "standard", safetyBufferMinutes: 90 } as LimitSettings;
 function wrapperFor(api: Partial<ApiClient>) {
@@ -95,5 +97,93 @@ describe("changing something about the student", () => {
     });
     expect(result.current.me.data?.timezone).toBe("Asia/Seoul");
     expect(result.current.me.error).toBeUndefined();
+  });
+});
+
+describe("a late answer", () => {
+  it("to a new name does not bring back the old work permit", async () => {
+    let server = { displayName: "A", permitStatus: "active" } as unknown as User;
+    let answerName = () => {};
+    const updateMe = async (change: Partial<User>) => {
+      server = { ...server, ...change };
+      const answer = server;
+      if ("displayName" in change) await new Promise<void>((go) => (answerName = go));
+      return answer;
+    };
+    const { result } = renderHook(
+      () => ({ me: useQuery("me", (a) => a.me()).data, change: useChangeMe() }),
+      { wrapper: wrapperFor({ me: async () => server, updateMe } as never) },
+    );
+    await act(soon);
+    await act(async () => {
+      const name = result.current.change({ displayName: "B" });
+      await soon();
+      await result.current.change({ permitStatus: "none" }, ["status"]);
+      answerName();
+      await name;
+    });
+    expect(result.current.me).toMatchObject({ displayName: "B", permitStatus: "none" });
+  });
+});
+
+describe("Can I take this shift?", () => {
+  it("drops its answer while a limit is being saved, and then asks again", async () => {
+    let server = START;
+    let save = () => {};
+    const checkShift = vi.fn(async () => ({ mode: server.mode, overlaps: [] }));
+    const updateLimits = async (limits: LimitSettings) => {
+      await new Promise<void>((go) => (save = go));
+      return (server = limits);
+    };
+    const question = { date: "2027-01-02", start: "17:00", end: "22:00", breakMinutes: 0 };
+    const { result } = renderHook(
+      () => ({ check: useCheck(question, "2026-12-28"), change: useChangeLimits() }),
+      { wrapper: wrapperFor({ getLimits: async () => server, updateLimits, checkShift } as never) },
+    );
+    const wait = () => act(() => new Promise((r) => setTimeout(r, WAIT_MS + 50)));
+    await wait();
+    expect(result.current.check.state).toBe("answered");
+    let done: Promise<void> | undefined;
+    await act(async () => {
+      done = result.current.change({ mode: "safe" });
+      await soon();
+    });
+    expect(result.current.check.state).toBe("asking");
+    await act(async () => {
+      save();
+      await done;
+    });
+    await wait();
+    expect(result.current.check).toMatchObject({ state: "answered", check: { mode: "safe" } });
+  });
+});
+
+describe("coming back to the app", () => {
+  const look = (state: string) => {
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue(state as never);
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  };
+
+  it("asks for the hours again after a while, not after a moment", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    const status = vi.fn(async () => "hours");
+    renderHook(
+      () => {
+        useRefreshOnReturn();
+        return useQuery("status", (a) => a.status());
+      },
+      { wrapper: wrapperFor({ status } as never) },
+    );
+    look("hidden");
+    vi.advanceTimersByTime(14_000);
+    look("visible");
+    expect(status).toHaveBeenCalledTimes(1);
+    look("hidden");
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    look("visible");
+    expect(status).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 });
