@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import type { DayStatus, Job, Shift } from "@/lib/api";
 import { useFormat } from "@/lib/format";
-import { pct, segmentsOn } from "@/lib/track";
+import { jobVars, pct, segmentsOn } from "@/lib/track";
 
 const HOURS = [0, 6, 12, 18, 24];
 
@@ -81,7 +81,7 @@ export function NextDays({
               >
                 <span className="flex flex-col sm:flex-row sm:items-center sm:gap-2.5">
                   <span
-                    className={`grid size-9 place-items-center rounded-xl text-lg font-bold tabular-nums ${today ? "bg-foreground text-background" : ""}`}
+                    className={`grid size-9 place-items-center rounded-xl text-lg font-bold tabular-nums ${today ? "bg-pick text-pick-ink" : ""}`}
                   >
                     {Number(d.date.slice(8))}
                   </span>
@@ -145,11 +145,11 @@ export function NextDays({
                     {segments.map((s) => (
                       <span
                         key={s.shift.id + s.from}
-                        className={`@container absolute inset-y-0 overflow-hidden text-white sm:inset-y-1 ${s.continued ? "rounded-r-lg" : s.continues ? "rounded-l-lg" : "rounded-lg"} ${s.shift.id.startsWith("pending-") ? "opacity-60" : ""}`}
+                        className={`shift-block @container absolute inset-y-0 overflow-hidden sm:inset-y-1 ${s.continued ? "rounded-r-lg" : s.continues ? "rounded-l-lg" : "rounded-lg"} ${s.shift.id.startsWith("pending-") ? "opacity-60" : ""}`}
                         style={{
                           left: pct(s.from),
                           width: pct(s.to - s.from),
-                          background: job(s.shift.jobId)?.color ?? "var(--muted)",
+                          ...jobVars(job(s.shift.jobId)?.color),
                         }}
                       >
                         <span className="hidden h-full min-w-0 flex-col justify-center px-2.5 leading-tight @[72px]:sm:flex">
@@ -169,7 +169,7 @@ export function NextDays({
                     ))}
                     {today ? (
                       <span
-                        className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-foreground"
+                        className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-pick"
                         style={{ left: pct(minute) }}
                       />
                     ) : null}

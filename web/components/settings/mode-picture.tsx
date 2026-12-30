@@ -69,7 +69,7 @@ export function ModePicture({
   return (
     <span
       aria-hidden="true"
-      className="block bg-[linear-gradient(to_bottom,#080f2a,#15204f_60%,#2b2c66)] px-4 pt-3.5 pb-4 text-white sm:px-5"
+      className="block bg-[linear-gradient(to_bottom,var(--pane-top),var(--pane-mid)_60%,var(--pane-low))] px-4 pt-3.5 pb-4 text-white sm:px-5"
     >
       <span className="grid grid-cols-7 text-xs text-deck-muted">
         <span className="col-span-3 px-[3px]">{t("pictureClass")}</span>

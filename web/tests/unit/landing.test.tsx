@@ -1,10 +1,12 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Landing } from "@/components/landing";
 import { ApiError, type User } from "@/lib/api";
 import messages from "@/messages/en.json";
+
+import { SAMPLE_WINDOWS } from "@/lib/landing-sample";
 
 import { renderApp } from "../render";
 
@@ -40,7 +42,26 @@ describe("Landing", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: messages.Landing.ruleTitle })).toBeInTheDocument();
     expect(screen.getByText(messages.Common.disclaimer)).toBeInTheDocument();
-    expect(screen.getByText(messages.Common.appNameJa)).toHaveAttribute("lang", "ja");
+    for (const ja of screen.getAllByText(messages.Common.appNameJa))
+      expect(ja).toHaveAttribute("lang", "ja");
+  });
+
+  it("shows the hours left in the window on the strips, day by day", () => {
+    vi.useFakeTimers();
+    try {
+      const { container } = renderApp(<Landing />, signedOut());
+      const led = () => container.querySelector("[data-text]")?.getAttribute("data-text");
+      expect(SAMPLE_WINDOWS[0]!.left).toBe(30);
+      expect(led()).toBe("_0h 30m");
+      act(() => vi.advanceTimersByTime(2200));
+      expect(led()).toBe("_3h 30m");
+      expect(screen.getByText(messages.Landing.ledLeft)).toBeInTheDocument();
+      act(() => vi.advanceTimersByTime(2200));
+      expect(led()).toBe("_1h 30m");
+      expect(screen.getByText(messages.Landing.ledOver)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("explains when Google sign-in isn't configured", () => {

@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 import type { DateString, Shift, TimeString } from "@/lib/api";
 import { addDays } from "@/lib/dates";
 
@@ -78,5 +80,9 @@ export function glow(color = "#8a93ad"): string {
   else if (hue > 28 && hue <= 42) hue += 18;
   return `oklch(0.82 0.15 ${round(hue)})`;
 }
+
+/** A job's colour, plain and as light, for .shift-block and .shift-chip (globals.css). */
+export const jobVars = (color = "#8a93ad") =>
+  ({ "--job": color, "--job-light": glow(color) }) as CSSProperties;
 
 const round = (n: number) => Math.round(n * 10) / 10;

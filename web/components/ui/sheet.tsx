@@ -19,6 +19,7 @@ import {
 import { land, landOnPage } from "@/lib/focus";
 
 import { skyAt, skyGradient, rgb } from "@/lib/sky";
+import { useTheme } from "@/lib/use-theme";
 
 type SheetContextValue = {
   title: ReactNode;
@@ -282,12 +283,13 @@ export function SheetHeader({ minute }: { minute?: number }) {
   const t = useTranslations("Common");
   const { title, description } = useSheet();
   const drag = useDragToClose();
+  const theme = useTheme();
   const sky = minute !== undefined;
   return (
     <div
       {...drag}
       className={`shrink-0 touch-none sm:touch-auto ${sky ? "text-deck-ink" : ""}`}
-      style={sky ? { background: rgb(skyAt(minute).top) } : undefined}
+      style={sky ? { background: rgb(skyAt(minute, theme).top) } : undefined}
     >
       <div className="flex h-5 items-center justify-center sm:hidden" aria-hidden="true">
         <span className={`h-1.5 w-10 rounded-full ${sky ? "bg-white/40" : "bg-border"}`} />
@@ -332,10 +334,11 @@ export function SheetScroll({ className = "", ...rest }: ComponentProps<"div">) 
  * White ink; the sheet's own surface starts below it.
  */
 export function SheetSky({ minute, children }: { minute: number; children: ReactNode }) {
+  const theme = useTheme();
   return (
     <div
       className="overflow-x-clip px-5 pt-2 pb-4 text-deck-ink forced-color-adjust-none sm:px-7 sm:pb-5"
-      style={{ background: skyGradient(minute) }}
+      style={{ background: skyGradient(minute, theme) }}
     >
       {children}
     </div>

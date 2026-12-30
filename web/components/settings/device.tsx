@@ -12,9 +12,9 @@ import type { Theme, ThemeChoice } from "@/lib/theme";
 import { Section } from "./section";
 
 /** The page's own colours in each theme (.app in globals.css), for the previews. */
-const PAPER: Record<Theme, { page: string; card: string; line: string }> = {
-  light: { page: "#eef1f7", card: "#ffffff", line: "#c9d2e4" },
-  dark: { page: "#070b16", card: "#0e1425", line: "#2b375a" },
+const PAPER: Record<Theme, { page: string; card: string; line: string; rail: string }> = {
+  light: { page: "#f1f5ff", card: "#ffffff", line: "#d3ddf8", rail: "#ffffff" },
+  dark: { page: "#070b16", card: "#0e1425", line: "#2b375a", rail: "#080d1f" },
 };
 
 /** Three days of shifts: left and width in percent, and the job's colour. */
@@ -29,11 +29,11 @@ function Preview({ theme, minute }: { theme: Theme; minute: number }) {
   const c = PAPER[theme];
   return (
     <span className="absolute inset-0 flex" style={{ background: c.page }}>
-      <span className="w-[9%] bg-rail" />
+      <span className="w-[9%]" style={{ background: c.rail }} />
       <span className="relative flex-1">
         <span
           className="absolute inset-x-0 top-0 h-1/2"
-          style={{ background: skyGradient(minute) }}
+          style={{ background: skyGradient(minute, theme) }}
         >
           {/* The LED number, as dots. */}
           <span className="absolute top-[24%] left-[8%] h-[34%] w-[36%] bg-[radial-gradient(circle,var(--deck-ok)_1.6px,transparent_1.9px)] bg-size-[5px_5px]" />

@@ -1,3 +1,5 @@
+import { useTranslations } from "next-intl";
+
 /*
  * LED digits (SPEC §9.1): a 5×7 dot matrix, like the displays on Japanese
  * platforms. Every dot is always there and only its light changes, so a new
@@ -106,5 +108,39 @@ export function DotDigits({
             }),
       )}
     </svg>
+  );
+}
+
+/** 残り beside the LED digits. */
+export function Led({
+  text,
+  className,
+  intro,
+  dark,
+}: {
+  text: string;
+  className: string;
+  intro?: boolean;
+  dark?: boolean;
+}) {
+  const tc = useTranslations("Common");
+  return (
+    <div className={`relative flex items-stretch gap-4 sm:gap-6 ${className}`}>
+      {dark ? null : (
+        <span className="pointer-events-none absolute -inset-x-8 -inset-y-20 -z-10 bg-[radial-gradient(closest-side,currentColor,transparent)] opacity-[0.17]" />
+      )}
+      <span
+        lang="ja"
+        className="self-center text-[2rem] leading-none font-bold tracking-[0.08em] text-white [writing-mode:vertical-rl] sm:text-[3.25rem]"
+      >
+        {tc("appNameJa")}
+      </span>
+      <DotDigits
+        text={text}
+        intro={intro}
+        dark={dark}
+        className="w-full max-w-[640px] min-w-0 flex-1"
+      />
+    </div>
   );
 }

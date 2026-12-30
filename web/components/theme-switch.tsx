@@ -24,7 +24,7 @@ export function ThemeSwitch({
   labelled = false,
 }: {
   compact?: boolean;
-  /** Stacked icons in white ink, for the desktop rail. */
+  /** Stacked icons, for the desktop rail. */
   rail?: boolean;
   labelled?: boolean;
 }) {
@@ -37,7 +37,7 @@ export function ThemeSwitch({
       hideLabel={!labelled}
       iconOnly={compact || rail}
       vertical={rail}
-      tone={rail ? "sky" : "page"}
+      tone={rail ? "rail" : "page"}
       value={choice}
       onChange={setChoice}
       options={[

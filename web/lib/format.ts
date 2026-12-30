@@ -7,7 +7,8 @@ import type { DateString, Meter, Rule } from "./api";
 import { formatDate, parseDate } from "./dates";
 import { splitMinutes } from "./duration";
 
-export type DateStyle = "short" | "long" | "weekday" | "dayMonth" | "monthYear" | "weekdayShort";
+export type DateStyle =
+  "short" | "long" | "weekday" | "dayMonth" | "monthYear" | "weekdayShort" | "weekdayNarrow";
 
 const dateOpts: Record<DateStyle, Intl.DateTimeFormatOptions> = {
   short: { month: "short", day: "numeric" },
@@ -16,6 +17,7 @@ const dateOpts: Record<DateStyle, Intl.DateTimeFormatOptions> = {
   dayMonth: { day: "numeric", month: "short" },
   monthYear: { month: "long", year: "numeric" },
   weekdayShort: { weekday: "short" },
+  weekdayNarrow: { weekday: "narrow" },
 };
 
 /** Formatting helpers bound to the current locale and messages. */

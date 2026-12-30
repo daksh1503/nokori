@@ -2,7 +2,7 @@
 
 import { Moon, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
+import { useRef, useState, type MouseEvent, type PointerEvent } from "react";
 
 import {
   isPending,
@@ -13,7 +13,7 @@ import {
 } from "@/components/calendar/shared";
 import { useSheets } from "@/components/sheets";
 import { minuteAt, slotAt, slotBetween, timeAt, type Slot } from "@/lib/calendar";
-import { pct, type Segment } from "@/lib/track";
+import { jobVars, pct, type Segment } from "@/lib/track";
 
 const TICKS = [0, 3, 6, 9, 12, 15, 18, 21, 24];
 const STEP = 30;
@@ -44,7 +44,7 @@ export function HourAxis({ minute, className = "" }: { minute?: number; classNam
       })}
       {minute !== undefined ? (
         <span
-          className="absolute right-1 z-10 -translate-y-1/2 rounded-md bg-foreground px-1 py-0.5 leading-none font-semibold text-background"
+          className="absolute right-1 z-10 -translate-y-1/2 rounded-md bg-pick px-1 py-0.5 leading-none font-semibold text-pick-ink"
           style={{ top: pct(Math.min(1428, Math.max(12, minute))) }}
         >
           {timeAt(minute)}
@@ -171,7 +171,7 @@ export function DayHours({
       {date === data.today ? (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 h-0.5 -translate-y-1/2 bg-foreground"
+          className="pointer-events-none absolute inset-x-0 h-0.5 -translate-y-1/2 bg-pick"
           style={{ top: pct(data.minute) }}
         />
       ) : null}
@@ -181,7 +181,7 @@ export function DayHours({
       {date === data.today ? (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute left-0 z-10 size-2.5 -translate-x-1/3 -translate-y-1/2 rounded-full bg-foreground"
+          className="pointer-events-none absolute left-0 z-10 size-2.5 -translate-x-1/3 -translate-y-1/2 rounded-full bg-pick"
           style={{ top: pct(data.minute) }}
         />
       ) : null}
@@ -194,7 +194,6 @@ function Block({ segment, data }: { segment: Segment; data: CalendarData }) {
   const sheets = useSheets();
   const text = useShiftText(segment, data);
   const { shift, continued, continues } = segment;
-  const color = jobOf(data.jobs, segment)?.color ?? "var(--muted)";
   const pending = isPending(shift);
   const night = continued || continues;
   return (
@@ -205,14 +204,14 @@ function Block({ segment, data }: { segment: Segment; data: CalendarData }) {
       onClick={() => sheets.openShift({ shift })}
       // The block is drawn as long as the shift. What you can press never gets
       // smaller than a fingertip.
-      className={`group absolute inset-x-1 min-h-5 rounded-xl text-left text-white transition-transform duration-150 ease-(--ease-out) before:absolute before:inset-x-0 before:top-1/2 before:h-full before:min-h-11 before:-translate-y-1/2 focus-visible:z-20 active:scale-[0.98] disabled:opacity-60`}
+      className={`group absolute inset-x-1 min-h-5 rounded-xl text-left transition-transform duration-150 ease-(--ease-out) before:absolute before:inset-x-0 before:top-1/2 before:h-full before:min-h-11 before:-translate-y-1/2 focus-visible:z-20 active:scale-[0.98] disabled:opacity-60`}
       style={{ top: pct(segment.from), height: pct(segment.to - segment.from) }}
     >
       <span
-        className={`[container-type:size] relative block size-full overflow-hidden shadow-[inset_0_1px_0_rgb(255_255_255/0.25),0_6px_16px_-10px_rgb(11_16_36/0.5)] transition-[filter] duration-150 forced-color-adjust-none dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.3),0_0_28px_-6px_var(--glow)] [@media(hover:hover)]:group-hover:brightness-110 ${
+        className={`shift-block [container-type:size] relative block size-full overflow-hidden pl-1 shadow-[0_8px_18px_-10px_var(--job)] transition-[filter] duration-150 forced-color-adjust-none dark:pl-0 dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.3),0_0_28px_-6px_var(--job)] [@media(hover:hover)]:group-hover:brightness-110 ${
           continued ? "rounded-b-xl" : continues ? "rounded-t-xl" : "rounded-xl"
         }`}
-        style={{ background: color, "--glow": color } as CSSProperties}
+        style={jobVars(jobOf(data.jobs, segment)?.color)}
       >
         <span className="flex h-full flex-col px-1.5 leading-[1.15] lg:px-2 [@container(min-height:48px)]:py-1.5">
           <span className="flex min-w-0 items-center gap-1.5 text-sm">

@@ -17,6 +17,7 @@ import { SheetsProvider, useSheets } from "@/components/sheets";
 import { Sky } from "@/components/sky";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { Button, buttonClass } from "@/components/ui/button";
+import { gutter } from "@/components/ui/gutter";
 import { ErrorState, Loading } from "@/components/ui/states";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import type { User } from "@/lib/api";
@@ -114,7 +115,7 @@ function DemoLine() {
   const t = useTranslations("Demo");
   const { busy, leave } = useLeave();
   return (
-    <div className="relative flex min-h-9 items-center justify-center gap-x-3 bg-black/30 px-4 text-xs text-deck-muted sm:text-sm">
+    <div className="relative flex min-h-9 items-center justify-center gap-x-3 bg-black/15 px-4 text-xs text-deck-muted sm:text-sm dark:bg-black/30">
       <span>{t("banner")}</span>
       <button
         type="button"
@@ -129,9 +130,9 @@ function DemoLine() {
 }
 
 const railItem =
-  "relative z-10 flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-2xl text-xs font-medium text-rail-muted transition-colors duration-150 hover:text-white focus-visible:outline-white aria-[current=page]:text-white";
+  "relative z-10 flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-2xl text-xs font-medium text-rail-muted transition-colors duration-150 hover:text-rail-ink focus-visible:outline-rail-ink aria-[current=page]:text-rail-ink";
 
-/** The desktop rail: always dark, like the bezel of an instrument. */
+/** The desktop rail: dark at night, white in light mode. */
 function Rail() {
   const t = useTranslations("Nav");
   const active = useActive();
@@ -139,12 +140,12 @@ function Rail() {
   return (
     <aside
       data-vt="rail"
-      className="z-30 hidden w-24 shrink-0 border-r border-white/8 bg-rail text-rail-ink forced-color-adjust-none lg:block"
+      className="z-30 hidden w-24 shrink-0 border-r border-rail-line bg-rail text-rail-ink forced-color-adjust-none lg:block"
     >
       <div className="sticky top-0 flex h-dvh flex-col items-stretch gap-6 overflow-y-auto px-3 py-5">
         <Link
           href="/home"
-          className="mx-auto grid size-12 place-items-center rounded-2xl text-deck-ok focus-visible:outline-white"
+          className="mx-auto grid size-12 place-items-center rounded-2xl text-rail-mark focus-visible:outline-rail-ink"
         >
           <LogoMark className="size-8" />
           <span className="sr-only">{t("logoHome")}</span>
@@ -161,7 +162,7 @@ function Rail() {
                 <ViewTransition name="rail-active" share="glide" default="none">
                   <span
                     aria-hidden="true"
-                    className="absolute inset-0 -z-10 rounded-2xl bg-white/12"
+                    className="absolute inset-0 -z-10 rounded-2xl bg-rail-active"
                   />
                 </ViewTransition>
               ) : null}
@@ -190,7 +191,7 @@ function Dock() {
   const active = useActive();
   const sheets = useSheets();
   const item =
-    "relative flex min-h-[60px] w-full flex-col items-center justify-center gap-1 rounded-2xl text-[min(0.75rem,3.6vw)] font-medium text-rail-muted transition-colors duration-150 focus-visible:outline-white aria-[current=page]:text-white";
+    "relative flex min-h-[60px] w-full flex-col items-center justify-center gap-1 rounded-2xl text-[min(0.75rem,3.6vw)] font-medium text-rail-muted transition-colors duration-150 focus-visible:outline-rail-ink aria-[current=page]:text-rail-ink";
   const link = ({ href, key, Icon }: (typeof nav)[number]) => (
     <li key={href}>
       <Link href={href} aria-current={active(href) ? "page" : undefined} className={item}>
@@ -198,7 +199,7 @@ function Dock() {
         {t(key)}
         <span
           aria-hidden="true"
-          className={`absolute top-1 h-[3px] w-5 rounded-full bg-deck-ok transition-opacity duration-150 ${active(href) ? "opacity-100" : "opacity-0"}`}
+          className={`absolute top-1 h-[3px] w-5 rounded-full bg-rail-mark transition-opacity duration-150 ${active(href) ? "opacity-100" : "opacity-0"}`}
         />
       </Link>
     </li>
@@ -207,7 +208,7 @@ function Dock() {
     <nav
       data-vt="dock"
       aria-label={t("label")}
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-rail px-2 pb-[env(safe-area-inset-bottom)] text-rail-ink forced-color-adjust-none lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-rail-line bg-rail px-2 pb-[env(safe-area-inset-bottom)] text-rail-ink forced-color-adjust-none lg:hidden"
     >
       <ul className="mx-auto grid max-w-lg grid-cols-4 items-center">
         {nav.slice(0, 2).map(link)}
@@ -215,7 +216,7 @@ function Dock() {
           <button
             type="button"
             onClick={() => sheets.openShift()}
-            className={`${item} text-white!`}
+            className={`${item} text-rail-ink!`}
           >
             <span className="grid h-7 w-11 place-items-center rounded-full bg-deck-ok text-deck">
               <Plus className="size-5" strokeWidth={2.5} aria-hidden="true" />
@@ -283,9 +284,6 @@ function TopBar() {
     </div>
   );
 }
-
-/** The shared gutters, so the sky and the sheet line up. */
-export const gutter = "mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-10";
 
 /**
  * The top of a page, on the sky (SPEC §9.1): the bar with the clock and

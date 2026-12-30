@@ -165,7 +165,7 @@ function TimezoneField({ zone, onSave }: { zone: string; onSave: (zone: string) 
           style={{ background: "var(--strip-x)" }}
         >
           <span
-            className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-foreground"
+            className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-pick"
             style={{ left: pct(clock.minute) }}
           />
         </span>

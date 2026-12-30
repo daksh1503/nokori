@@ -129,7 +129,7 @@ const runStyle = (r: Run<unknown>) => ({
 });
 
 const bandLook: Record<Status, string> = {
-  ok: "top-auto! h-0.5 bg-accent/80",
+  ok: "top-auto! h-0.5 bg-band-ok",
   caution:
     "bg-[repeating-linear-gradient(90deg,var(--caution-mark)_0_7px,transparent_7px_11px)] text-caution",
   over: "bg-over text-over-foreground",

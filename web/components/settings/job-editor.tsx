@@ -11,7 +11,7 @@ import { useToast } from "@/components/ui/toast";
 import { ApiError, type Branch, type Job } from "@/lib/api";
 import { land } from "@/lib/focus";
 import { useApi, useCache, useQuery } from "@/lib/query";
-import { pct } from "@/lib/track";
+import { jobVars, pct } from "@/lib/track";
 
 import { ColorPicker } from "./color-picker";
 import { JOB_COLORS, nextColor } from "./job-colors";
@@ -39,11 +39,11 @@ function JobPreview({ name, color }: { name: string; color: string }) {
         />
       ))}
       <span
-        className="absolute inset-y-1.5 flex items-center overflow-hidden rounded-xl px-2.5 text-white transition-colors duration-200"
+        className="shift-block absolute inset-y-1.5 flex items-center overflow-hidden rounded-xl px-2.5 transition-colors duration-200"
         style={{
           left: pct(PREVIEW.from),
           width: pct(PREVIEW.to - PREVIEW.from),
-          background: color,
+          ...jobVars(color),
         }}
       >
         <span className="truncate text-sm font-bold">{name.trim() || t("jobPreview")}</span>

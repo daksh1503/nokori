@@ -4,7 +4,7 @@ import { AlertTriangle, ArrowRight, Briefcase, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { PageBody, PageSky, useToday, useUser } from "@/components/app-shell";
-import { DotDigits } from "@/components/dot-digits";
+import { Led } from "@/components/dot-digits";
 import { NextDays } from "@/components/home/next-days";
 import { RollingWindow } from "@/components/home/rolling-window";
 import { useIntro } from "@/components/scene";
@@ -187,40 +187,6 @@ const roomInk = {
   caution: "text-deck-caution",
   over: "text-deck-over",
 } as const;
-
-/** 残り beside the LED digits. */
-function Led({
-  text,
-  className,
-  intro,
-  dark,
-}: {
-  text: string;
-  className: string;
-  intro?: boolean;
-  dark?: boolean;
-}) {
-  const tc = useTranslations("Common");
-  return (
-    <div className={`relative flex items-stretch gap-4 sm:gap-6 ${className}`}>
-      {dark ? null : (
-        <span className="pointer-events-none absolute -inset-x-8 -inset-y-20 -z-10 bg-[radial-gradient(closest-side,currentColor,transparent)] opacity-[0.17]" />
-      )}
-      <span
-        lang="ja"
-        className="self-center text-[2rem] leading-none font-bold tracking-[0.08em] text-white [writing-mode:vertical-rl] sm:text-[3.25rem]"
-      >
-        {tc("appNameJa")}
-      </span>
-      <DotDigits
-        text={text}
-        intro={intro}
-        dark={dark}
-        className="w-full max-w-[640px] min-w-0 flex-1"
-      />
-    </div>
-  );
-}
 
 /**
  * How much more you can work today without breaking any limit (SPEC §2.2:

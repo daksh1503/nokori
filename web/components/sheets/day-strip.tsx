@@ -7,16 +7,19 @@ import type { Job } from "@/lib/api";
 import { addDays } from "@/lib/dates";
 import { useFormat } from "@/lib/format";
 import { rgb, skyAt } from "@/lib/sky";
+import type { Theme } from "@/lib/theme";
 import { DAY, glow } from "@/lib/track";
+import { useTheme } from "@/lib/use-theme";
 
 import { along, dragSpan, shared, STRIP, type Grip, type Placed, type Span } from "./strip";
 
 /** The sky from midnight to 08:00 the next morning, left to right. */
-const SKY = `linear-gradient(to right, ${Array.from({ length: STRIP / 60 + 1 }, (_, h) => {
-  const { mid, low } = skyAt(h * 60);
-  const lit = mid.map((v, i) => v * 0.72 + low[i]! * 0.28) as [number, number, number];
-  return `${rgb(lit)} ${along(h * 60)}`;
-}).join(", ")})`;
+const skyStrip = (theme: Theme) =>
+  `linear-gradient(to right, ${Array.from({ length: STRIP / 60 + 1 }, (_, h) => {
+    const { mid, low } = skyAt(h * 60, theme);
+    const lit = mid.map((v, i) => v * 0.72 + low[i]! * 0.28) as [number, number, number];
+    return `${rgb(lit)} ${along(h * 60)}`;
+  }).join(", ")})`;
 
 /** A shift with no job yet is plain light. */
 const PLAIN = "oklch(0.93 0.045 95)";
@@ -64,6 +67,7 @@ export function DayStrip({
 }) {
   const t = useTranslations("Shift");
   const f = useFormat();
+  const theme = useTheme();
   const area = useRef<HTMLDivElement>(null);
   const drag = useRef<{
     id: number;
@@ -145,7 +149,7 @@ export function DayStrip({
       >
         <div
           className="absolute inset-0 overflow-hidden rounded-xl ring-1 ring-white/20 ring-inset"
-          style={{ background: SKY }}
+          style={{ background: skyStrip(theme) }}
         >
           {[6, 12, 18, 30].map((h) => (
             <span

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import type { Theme } from "@/lib/theme";
 import { CLOUD, skyAt, skyGradient, type Rgb } from "@/lib/sky";
 
 const lin = (v: number) => {
@@ -18,29 +19,38 @@ const over = (top: Rgb, under: Rgb, alpha: number): Rgb => [
   top[2] * alpha + under[2] * (1 - alpha),
 ];
 
-// The inks of app/globals.css (--deck-*).
+// The inks and panels of app/globals.css (--deck-*), in each theme.
 const WHITE: Rgb = [255, 255, 255];
-const MUTED: Rgb = [213, 222, 242];
-const STATUS: Record<string, Rgb> = {
-  ok: [111, 240, 214],
-  caution: [255, 209, 102],
-  over: [255, 151, 166],
+type Inks = { muted: Rgb; status: Record<string, Rgb>; deck: Rgb; fill: Rgb };
+const THEMES: Record<Theme, Inks> = {
+  dark: {
+    muted: [213, 222, 242],
+    status: { ok: [111, 240, 214], caution: [255, 209, 102], over: [255, 151, 166] },
+    deck: [10, 17, 48],
+    fill: [6, 10, 28],
+  },
+  light: {
+    muted: [230, 236, 255],
+    status: { ok: [125, 245, 221], caution: [255, 220, 133], over: [255, 194, 203] },
+    deck: [27, 42, 134],
+    fill: [12, 22, 100],
+  },
 };
-const DECK: Rgb = [10, 17, 48];
-const FILL: Rgb = [6, 10, 28];
 const minutes = Array.from({ length: 1440 }, (_, m) => m);
-const worst = (ink: Rgb, on: (sky: Rgb) => Rgb = (c) => c) =>
+const worst = (theme: Theme, ink: Rgb, on: (sky: Rgb) => Rgb = (c) => c) =>
   Math.min(
     ...minutes.flatMap((m) => {
-      const s = skyAt(m);
+      const s = skyAt(m, theme);
       return [s.top, s.mid, s.low].map((c) => contrast(ink, on(c)));
     }),
   );
 
-describe("the sky", () => {
+describe.each(["dark", "light"] as const)("the sky in %s mode", (theme) => {
+  const { muted: MUTED, status: STATUS, deck: DECK, fill: FILL } = THEMES[theme];
+
   it("keeps white and muted text at AA at every minute of the day", () => {
-    expect(worst(WHITE)).toBeGreaterThanOrEqual(4.5);
-    expect(worst(MUTED)).toBeGreaterThanOrEqual(4.5);
+    expect(worst(theme, WHITE)).toBeGreaterThanOrEqual(4.5);
+    expect(worst(theme, MUTED)).toBeGreaterThanOrEqual(4.5);
   });
 
   it("keeps muted text at AA where the cloud is brightest", () => {
@@ -51,7 +61,7 @@ describe("the sky", () => {
     };
     let lowest = 21;
     for (const m of minutes) {
-      const { mid, low } = skyAt(m);
+      const { mid, low } = skyAt(m, theme);
       for (let y = 0.55; y <= 1; y += 0.03) {
         const cloud = CLOUD * step(0.15, 0.6, y) * (1 - step(0.78, 1, y));
         const base = over(low, mid, step(0.55, 1, y));
@@ -63,25 +73,27 @@ describe("the sky", () => {
   });
 
   it.each(Object.entries(STATUS))("keeps %s text at AA on the panels used for it", (_, ink) => {
-    expect(worst(ink, (c) => over(FILL, c, 0.42))).toBeGreaterThanOrEqual(4.5);
-    expect(worst(ink, (c) => over(DECK, c, 0.6))).toBeGreaterThanOrEqual(4.5);
+    expect(worst(theme, ink, (c) => over(FILL, c, 0.42))).toBeGreaterThanOrEqual(4.5);
+    expect(worst(theme, ink, (c) => over(DECK, c, 0.6))).toBeGreaterThanOrEqual(4.5);
   });
 
   it.each(Object.entries(STATUS))(
     "keeps %s lines and LED digits at 3:1 on the open sky",
     (_, ink) => {
-      expect(worst(ink)).toBeGreaterThanOrEqual(3);
+      expect(worst(theme, ink)).toBeGreaterThanOrEqual(3);
     },
   );
 
   it("changes gently: no visible jump from one minute to the next, midnight included", () => {
     for (const m of minutes) {
-      const [a, b] = [skyAt(m), skyAt(m + 1)];
+      const [a, b] = [skyAt(m, theme), skyAt(m + 1, theme)];
       for (const k of ["top", "mid", "low"] as const)
         for (const i of [0, 1, 2]) expect(Math.abs(a[k][i]! - b[k][i]!)).toBeLessThan(3);
     }
   });
+});
 
+describe("the sky", () => {
   it("has stars at night and none by day", () => {
     expect(skyAt(0).stars).toBe(1);
     expect(skyAt(12 * 60).stars).toBe(0);
@@ -90,6 +102,7 @@ describe("the sky", () => {
 
   it("wraps around midnight and gives a CSS fallback", () => {
     expect(skyAt(1440)).toEqual(skyAt(0));
+    expect(skyAt(1440, "light")).toEqual(skyAt(0, "light"));
     expect(skyAt(-60)).toEqual(skyAt(1380));
     expect(skyGradient(0)).toMatch(/^linear-gradient\(to bottom, rgb\(5 9 22\) 0%/);
   });

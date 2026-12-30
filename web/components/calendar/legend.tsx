@@ -24,7 +24,7 @@ export function Legend({ jobs, fixing }: { jobs: Job[]; fixing?: Status }) {
       <Item mark={<span className="hatch size-4 rounded-[5px] bg-vacation" />}>
         {t("legendVacation")}
       </Item>
-      <Item mark={<span className="h-0.5 w-6 rounded-full bg-accent/60" />}>{t("legendOk")}</Item>
+      <Item mark={<span className="h-0.5 w-6 rounded-full bg-band-ok" />}>{t("legendOk")}</Item>
       <Item
         mark={
           <span className="h-1.5 w-6 bg-[repeating-linear-gradient(90deg,var(--caution-mark)_0_6px,transparent_6px_9px)]" />

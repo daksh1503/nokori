@@ -35,7 +35,7 @@ export function JobLight({
   return (
     <span
       aria-hidden="true"
-      className={`relative block shrink-0 overflow-hidden rounded-2xl bg-[linear-gradient(to_bottom,#080f2a,#15204f)] ${className}`}
+      className={`relative block shrink-0 overflow-hidden rounded-2xl bg-[linear-gradient(to_bottom,var(--pane-top),var(--pane-mid))] ${className}`}
     >
       <span className="absolute inset-0" style={{ background: "var(--strip-y)" }} />
       <span

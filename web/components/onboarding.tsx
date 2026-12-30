@@ -17,6 +17,8 @@ import { addDays } from "@/lib/dates";
 import { useFormat } from "@/lib/format";
 import { useApi, useCache, useQuery } from "@/lib/query";
 import { rgb, skyAt } from "@/lib/sky";
+import type { Theme } from "@/lib/theme";
+import { useTheme } from "@/lib/use-theme";
 import { glow, pct } from "@/lib/track";
 
 /** Setting up runs through one day: dawn, morning, dusk, night. */
@@ -142,6 +144,7 @@ const RUN_MS = 800;
  */
 function StepSky({ minute, root }: { minute: number; root: RefObject<HTMLElement | null> }) {
   const reduced = useReducedMotion();
+  const theme = useTheme();
   const [now, setNow] = useState(minute);
   const current = useRef(minute);
   useEffect(() => {
@@ -157,17 +160,19 @@ function StepSky({ minute, root }: { minute: number; root: RefObject<HTMLElement
     return () => cancelAnimationFrame(frame);
   }, [minute, reduced]);
   useEffect(() => {
-    root.current?.style.setProperty("--ground", rgb(skyAt(now).low));
-  }, [now, root]);
+    root.current?.style.setProperty("--ground", rgb(skyAt(now, theme).low));
+  }, [now, theme, root]);
   return <Sky minute={now} className="fixed! inset-0 -z-10" />;
 }
 
-const DAY_STRIP = `linear-gradient(to right, ${Array.from({ length: 13 }, (_, i) => `${rgb(skyAt(i * 120).mid)} ${pct(i * 120)}`).join(", ")})`;
+const dayStrip = (theme: Theme) =>
+  `linear-gradient(to right, ${Array.from({ length: 13 }, (_, i) => `${rgb(skyAt(i * 120, theme).mid)} ${pct(i * 120)}`).join(", ")})`;
 
 /** Progress as the day going by: the sun moves from step to step, and sets. */
 function DayProgress({ step }: { step: number }) {
   const t = useTranslations("Onboarding");
   const at = HOURS[step - 1]!;
+  const theme = useTheme();
   return (
     <div className="mb-8 sm:mb-10">
       <p className="mb-3 text-sm font-semibold text-deck-muted">
@@ -176,7 +181,7 @@ function DayProgress({ step }: { step: number }) {
       <div aria-hidden="true" className="@container relative h-3">
         <div
           className="absolute inset-0 rounded-full ring-1 ring-white/25 ring-inset"
-          style={{ background: DAY_STRIP }}
+          style={{ background: dayStrip(theme) }}
         />
         {HOURS.map((h, i) => (
           <span

@@ -18,7 +18,7 @@ import type { Job } from "@/lib/api";
 import { runs } from "@/lib/calendar";
 import { addDays, sameMonth } from "@/lib/dates";
 import { useFormat } from "@/lib/format";
-import { pct, type Segment } from "@/lib/track";
+import { jobVars, pct, type Segment } from "@/lib/track";
 
 const STEP: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
 
@@ -116,7 +116,7 @@ export function MonthGrid({
             className="pointer-events-none absolute top-0 left-0 z-10 h-(--row) w-[calc(100%/7)] p-px transition-transform duration-200 ease-(--ease-out)"
             style={{ transform: `translate(${(at % 7) * 100}%, ${Math.floor(at / 7) * 100}%)` }}
           >
-            <span className="block size-full rounded-xl border-2 border-foreground" />
+            <span className="block size-full rounded-xl border-2 border-pick" />
           </span>
         ) : null}
       </div>
@@ -165,7 +165,7 @@ function Day({
           <span
             className={`flex h-6 min-w-6 items-center justify-center rounded-lg text-sm tabular-nums sm:h-7 sm:text-base ${
               today
-                ? "bg-foreground font-bold text-background sm:min-w-7"
+                ? "bg-pick font-bold text-pick-ink sm:min-w-7"
                 : inMonth
                   ? "font-semibold sm:min-w-0 sm:pl-1"
                   : "text-muted sm:min-w-0 sm:pl-1"
@@ -244,8 +244,8 @@ function Chip({ segment, job }: { segment: Segment; job?: Job }) {
   const color = job?.color ?? "var(--muted)";
   return (
     <span
-      className={`flex h-[1.125rem] min-w-0 items-center gap-1 overflow-hidden rounded-md pr-1 text-xs ${isPending(shift) ? "opacity-60" : ""}`}
-      style={{ background: `color-mix(in srgb, ${color} 22%, var(--card))` }}
+      className={`shift-chip flex h-[1.125rem] min-w-0 items-center gap-1 overflow-hidden rounded-md pr-1 text-xs ${isPending(shift) ? "opacity-60" : ""}`}
+      style={jobVars(job?.color)}
     >
       <span
         className="h-full w-1 shrink-0 forced-color-adjust-none"

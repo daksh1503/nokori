@@ -1,7 +1,10 @@
+import type { Theme } from "./theme";
+
 /*
- * The colours of the sky over the app at each minute of the day (SPEC §9.1).
- * Every stop is deep enough for white text and for --deck-muted at WCAG AA;
- * tests/unit/sky.test.ts checks all 1440 minutes.
+ * The colours of the sky over the app at each minute of the day (SPEC §9.1):
+ * one sky for each theme, the light one with its light turned up. Every stop
+ * is deep enough for white text and for --deck-muted at WCAG AA;
+ * tests/unit/sky.test.ts checks all 1440 minutes of both.
  */
 
 export type Rgb = readonly [number, number, number];
@@ -21,7 +24,7 @@ const hex = (h: string): Rgb => [
 
 type Key = { at: number; top: string; mid: string; low: string; stars: number };
 
-const KEYS: Key[] = [
+const DARK: Key[] = [
   { at: 0, top: "#050916", mid: "#0b1536", low: "#1b2c63", stars: 1 },
   { at: 270, top: "#070c22", mid: "#15204f", low: "#3b3a7a", stars: 0.8 },
   { at: 345, top: "#12204f", mid: "#4a3a7c", low: "#944159", stars: 0.15 },
@@ -35,6 +38,21 @@ const KEYS: Key[] = [
   { at: 1440, top: "#050916", mid: "#0b1536", low: "#1b2c63", stars: 1 },
 ];
 
+/** Light mode: never black. Cobalt at night, azure by day. */
+const LIGHT: Key[] = [
+  { at: 0, top: "#1b2a86", mid: "#2b41b2", low: "#3a55c3", stars: 0.9 },
+  { at: 270, top: "#22308f", mid: "#3a43b2", low: "#5f4cb4", stars: 0.6 },
+  { at: 345, top: "#2a48ae", mid: "#5a4eb6", low: "#9a4162", stars: 0.1 },
+  { at: 420, top: "#1757b2", mid: "#2a5ab3", low: "#73509e", stars: 0 },
+  { at: 540, top: "#0b56b2", mid: "#0f60bd", low: "#125fae", stars: 0 },
+  { at: 900, top: "#0b56b2", mid: "#0f60bd", low: "#125fae", stars: 0 },
+  { at: 1005, top: "#1d4eae", mid: "#5b4fb2", low: "#9c454d", stars: 0 },
+  { at: 1080, top: "#2435a0", mid: "#5a3ea4", low: "#984063", stars: 0.15 },
+  { at: 1170, top: "#1e2c90", mid: "#393bab", low: "#6348aa", stars: 0.5 },
+  { at: 1290, top: "#1b2a86", mid: "#2b41b2", low: "#3a55c3", stars: 0.9 },
+  { at: 1440, top: "#1b2a86", mid: "#2b41b2", low: "#3a55c3", stars: 0.9 },
+];
+
 /** How much of the horizon's light a cloud adds at its brightest (sky.tsx). */
 export const CLOUD = 0.09;
 
@@ -45,7 +63,8 @@ const mix = (a: Rgb, b: Rgb, t: number): Rgb => [
 ];
 
 /** The sky at a minute of the day (0–1440; wraps around midnight). */
-export function skyAt(minute: number): Sky {
+export function skyAt(minute: number, theme: Theme = "dark"): Sky {
+  const KEYS = theme === "light" ? LIGHT : DARK;
   const m = ((minute % 1440) + 1440) % 1440;
   const i = KEYS.findIndex((k, n) => m >= k.at && m <= (KEYS[n + 1]?.at ?? 1440));
   const a = KEYS[i]!;
@@ -62,7 +81,7 @@ export function skyAt(minute: number): Sky {
 export const rgb = (c: Rgb) => `rgb(${c.map((v) => Math.round(v)).join(" ")})`;
 
 /** The same sky as a CSS gradient: the fallback under the shader. */
-export function skyGradient(minute: number): string {
-  const s = skyAt(minute);
+export function skyGradient(minute: number, theme: Theme = "dark"): string {
+  const s = skyAt(minute, theme);
   return `linear-gradient(to bottom, ${rgb(s.top)} 0%, ${rgb(s.mid)} 55%, ${rgb(s.low)} 100%)`;
 }

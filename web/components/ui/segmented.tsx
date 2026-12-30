@@ -25,21 +25,22 @@ export function Segmented<T extends string>({
   /** Show only each option's icon; its label stays for screen readers. */
   iconOnly?: boolean;
   vertical?: boolean;
-  /** "sky": on the sky or the rail, in white ink. */
-  tone?: "page" | "sky";
+  /** "sky": on the sky, in white ink. "rail": the same on the desktop rail. */
+  tone?: "page" | "sky" | "rail";
 }) {
   const name = useId();
   const index = Math.max(
     0,
     options.findIndex((o) => o.value === value),
   );
-  const sky = tone === "sky";
+  const rail = tone === "rail";
+  const sky = tone === "sky" || rail;
   const share = `${100 / options.length}%`;
   return (
     <fieldset className="min-w-0">
       <legend className={hideLabel ? "sr-only" : "mb-1.5 text-sm font-medium"}>{label}</legend>
       <div
-        className={`rounded-[14px] p-1 forced-color-adjust-none ${sky ? "bg-black/25 ring-1 ring-white/12" : "bg-surface"}`}
+        className={`rounded-[14px] p-1 forced-color-adjust-none ${rail ? "bg-rail-well ring-1 ring-rail-line" : sky ? "bg-black/25 ring-1 ring-white/12" : "bg-surface"}`}
       >
         <div className={`relative grid ${vertical ? "" : "auto-cols-fr grid-flow-col"}`}>
           <span
@@ -59,9 +60,11 @@ export function Segmented<T extends string>({
               className={`relative flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] text-sm font-semibold transition-colors duration-150 has-focus-visible:outline-3 ${
                 iconOnly ? "min-w-11" : "px-4"
               } ${
-                sky
-                  ? "text-deck-muted has-checked:text-deck has-focus-visible:outline-offset-2 has-focus-visible:outline-white"
-                  : "text-muted has-checked:text-background has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
+                rail
+                  ? "text-rail-switch has-checked:text-deck has-focus-visible:outline-offset-2 has-focus-visible:outline-rail-ink"
+                  : sky
+                    ? "text-deck-muted has-checked:text-deck has-focus-visible:outline-offset-2 has-focus-visible:outline-white"
+                    : "text-muted has-checked:text-background has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
               }`}
             >
               <input

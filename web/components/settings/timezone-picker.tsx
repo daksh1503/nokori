@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { Sheet } from "@/components/ui/sheet";
 import { clockAt, useClock } from "@/lib/clock";
 import { skyGradient } from "@/lib/sky";
+import { useTheme } from "@/lib/use-theme";
 
 /** Every IANA zone the browser knows (no library needed), Asia/Tokyo first. */
 export function allTimeZones(): string[] {
@@ -67,6 +68,7 @@ function ZoneList({ value, onSelect }: { value: string; onSelect: (z: string) =>
   const t = useTranslations("Settings");
   const locale = useLocale();
   const { now } = useClock(value);
+  const theme = useTheme();
   const [query, setQuery] = useState("");
   const zones = useMemo(
     () => allTimeZones().map((z) => ({ zone: z, offset: zoneOffset(z, locale) })),
@@ -122,7 +124,7 @@ function ZoneList({ value, onSelect }: { value: string; onSelect: (z: string) =>
                     <span
                       aria-hidden="true"
                       className="size-9 shrink-0 rounded-full"
-                      style={{ background: skyGradient(minute) }}
+                      style={{ background: skyGradient(minute, theme) }}
                     />
                     <span className="min-w-0 flex-1 truncate font-semibold">
                       {zone.replaceAll("_", " ")}

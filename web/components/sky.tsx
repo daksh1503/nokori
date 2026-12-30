@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
 
 import { useIntro } from "@/components/scene";
 import { CLOUD, skyAt, skyGradient, type Rgb } from "@/lib/sky";
-import { applyTheme, readThemeChoice } from "@/lib/theme";
+import { applyTheme, readThemeChoice, type Theme } from "@/lib/theme";
+import { useTheme } from "@/lib/use-theme";
 
 const VERT = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
 
@@ -14,7 +15,7 @@ const VERT = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
  * so text on the sky keeps its contrast. A little noise hides banding.
  */
 const FRAG = `precision highp float;
-uniform vec2 r;uniform vec3 a,b,c;uniform float s,k;
+uniform vec2 r;uniform vec3 a,b,c;uniform float s,k,d;
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
 return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
@@ -25,15 +26,15 @@ vec3 col=y<.55?mix(a,b,smoothstep(0.,.55,y)):mix(b,c,smoothstep(.55,1.,y));
 float cl=m(vec2(u.x*q*1.1+2.,u.y*5.2)+m(vec2(u.x*q*2.,u.y*3.))*1.3);
 float band=smoothstep(.15,.6,y)*(1.-smoothstep(.78,1.,y));
 col+=c*${CLOUD}*smoothstep(.45,.8,cl)*band;
-col-=col*.32*smoothstep(.6,.2,cl)*band;
+col-=col*d*smoothstep(.6,.2,cl)*band;
 vec2 g=gl_FragCoord.xy/(4.5*k);vec2 id=floor(g);float st=h(id);
-float d=length(fract(g)-.5);
-float star=step(.9925,st)*smoothstep(.42,.0,d)*(.35+.65*h(id+7.));
+float e=length(fract(g)-.5);
+float star=step(.9925,st)*smoothstep(.42,.0,e)*(.35+.65*h(id+7.));
 col+=star*s*.7*(1.-smoothstep(.15,.6,y))*vec3(.85,.92,1.);
 col+=(h(gl_FragCoord.xy)-.5)/200.;
 gl_FragColor=vec4(col,1.);}`;
 
-type Painter = { paint: (minute: number) => void };
+type Painter = { paint: (minute: number, theme: Theme) => void };
 
 function createPainter(canvas: HTMLCanvasElement): Painter | null {
   const gl = canvas.getContext("webgl", {
@@ -62,12 +63,14 @@ function createPainter(canvas: HTMLCanvasElement): Painter | null {
   gl.bindAttribLocation(prog, 0, "p");
   gl.vertexAttribPointer(gl.getAttribLocation(prog, "p"), 2, gl.FLOAT, false, 0, 0);
   const at = (name: string) => gl.getUniformLocation(prog, name);
-  const [r, a, b, c, s, k] = ["r", "a", "b", "c", "s", "k"].map(at) as WebGLUniformLocation[];
+  const [r, a, b, c, s, k, d] = ["r", "a", "b", "c", "s", "k", "d"].map(
+    at,
+  ) as WebGLUniformLocation[];
   const rgb = (loc: WebGLUniformLocation, v: Rgb) =>
     gl.uniform3f(loc, v[0] / 255, v[1] / 255, v[2] / 255);
   return {
-    paint(minute) {
-      const sky = skyAt(minute);
+    paint(minute, theme) {
+      const sky = skyAt(minute, theme);
       // Half resolution is plenty for a sky and keeps phones cool.
       const scale = Math.min(window.devicePixelRatio || 1, 2) * 0.6;
       const w = Math.max(1, Math.round(canvas.clientWidth * scale));
@@ -83,6 +86,8 @@ function createPainter(canvas: HTMLCanvasElement): Painter | null {
       rgb(c!, sky.low);
       gl.uniform1f(s!, sky.stars);
       gl.uniform1f(k!, scale);
+      // Shade between the clouds: on a bright sky it soon looks like a smudge.
+      gl.uniform1f(d!, theme === "light" ? 0.1 : 0.32);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
   };
@@ -113,29 +118,41 @@ function sharedSky() {
  * it runs from midnight to now, unless less motion is requested; if the
  * device can't keep up, it jumps to now.
  */
-export function Sky({ minute, className = "" }: { minute: number; className?: string }) {
+export function Sky({
+  minute,
+  scene,
+  className = "",
+}: {
+  minute: number;
+  /** Whose entrance this is; see useIntro. */
+  scene?: "landing";
+  className?: string;
+}) {
   const host = useRef<HTMLDivElement>(null);
-  const intro = useIntro();
-  const latest = useRef(minute);
+  const intro = useIntro(scene);
+  const theme = useTheme();
+  const latest = useRef({ minute, theme });
   const sweeping = useRef(false);
 
   useEffect(() => {
-    latest.current = minute;
-    if (!sweeping.current) shared?.painter?.paint(minute);
+    latest.current = { minute, theme };
+    if (!sweeping.current) shared?.painter?.paint(minute, theme);
     // The browser's own bar joins the sky on phones.
-    const top = skyAt(minute).top;
+    const top = skyAt(minute, theme).top;
     const color = `#${top.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
     document
       .querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
       .forEach((el) => (el.content = color));
-  }, [minute]);
+  }, [minute, theme]);
 
   // Before the first paint, so the sky is never missing for a frame.
   useLayoutEffect(() => {
     const el = host.current!;
     const { canvas, painter } = sharedSky();
     el.append(canvas);
-    painter?.paint(latest.current);
+    const paintNow = (share = 1) =>
+      shared?.painter?.paint(latest.current.minute * share, latest.current.theme);
+    paintNow();
     let frame = 0;
     if (painter && intro) {
       sweeping.current = true;
@@ -146,7 +163,7 @@ export function Sky({ minute, className = "" }: { minute: number; className?: st
         slow = t - last > 40 ? slow + 1 : 0;
         last = t;
         const x = slow > 3 ? 1 : Math.min(1, Math.max(0, (t - t0) / SWEEP_MS));
-        shared?.painter?.paint(latest.current * (1 - Math.pow(1 - x, 4)));
+        paintNow(1 - Math.pow(1 - x, 4));
         if (x < 1) frame = requestAnimationFrame(step);
         else sweeping.current = false;
       };
@@ -154,7 +171,7 @@ export function Sky({ minute, className = "" }: { minute: number; className?: st
     }
     const resize =
       typeof ResizeObserver === "function"
-        ? new ResizeObserver(() => !sweeping.current && shared?.painter?.paint(latest.current))
+        ? new ResizeObserver(() => !sweeping.current && paintNow())
         : null;
     resize?.observe(el);
     return () => {
@@ -172,8 +189,13 @@ export function Sky({ minute, className = "" }: { minute: number; className?: st
     <div
       ref={host}
       aria-hidden="true"
-      className={`pointer-events-none overflow-hidden ${className}`}
-      style={{ background: skyGradient(minute) }}
+      className={`sky-base pointer-events-none overflow-hidden ${className}`}
+      style={
+        {
+          "--sky-light": skyGradient(minute, "light"),
+          "--sky-dark": skyGradient(minute, "dark"),
+        } as CSSProperties
+      }
     />
   );
 }

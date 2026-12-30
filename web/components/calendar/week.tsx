@@ -68,7 +68,7 @@ function WeekDay({ date, data }: { date: string; data: CalendarData }) {
             <span className="sr-only">{long}</span>
             <span
               aria-hidden="true"
-              className={`grid h-8 place-items-center rounded-lg text-xl font-bold tabular-nums lg:h-9 lg:rounded-xl lg:text-2xl ${today ? "min-w-8 bg-foreground px-1 text-background lg:min-w-9" : ""}`}
+              className={`grid h-8 place-items-center rounded-lg text-xl font-bold tabular-nums lg:h-9 lg:rounded-xl lg:text-2xl ${today ? "min-w-8 bg-pick px-1 text-pick-ink lg:min-w-9" : ""}`}
             >
               {Number(date.slice(8))}
             </span>
@@ -159,7 +159,7 @@ export function WeekStrip({
           className="pointer-events-none absolute inset-y-0 left-0 w-[calc(100%/7)] p-px transition-transform duration-200 ease-(--ease-out)"
           style={{ transform: `translateX(${at * 100}%)` }}
         >
-          <span className="block size-full rounded-[18px] border-2 border-foreground" />
+          <span className="block size-full rounded-[18px] border-2 border-pick" />
         </span>
       ) : null}
     </div>
@@ -193,7 +193,7 @@ function StripDay({
         {f.kanji(date)}
       </span>
       <span
-        className={`mt-1 grid h-6 min-w-6 place-items-center rounded-lg text-base leading-none tabular-nums ${today ? "bg-foreground font-bold text-background" : "font-semibold"}`}
+        className={`mt-1 grid h-6 min-w-6 place-items-center rounded-lg text-base leading-none tabular-nums ${today ? "bg-pick font-bold text-pick-ink" : "font-semibold"}`}
       >
         {Number(date.slice(8))}
       </span>

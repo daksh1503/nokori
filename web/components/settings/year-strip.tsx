@@ -53,7 +53,7 @@ function Year({
       </div>
       <div className="relative mt-5">
         {/* One cell a month; class time is plain, vacations are lit. */}
-        <div className="relative h-18 overflow-hidden rounded-2xl bg-[linear-gradient(to_bottom,#0b1536,#1b2c63)]">
+        <div className="relative h-18 overflow-hidden rounded-2xl bg-[linear-gradient(to_bottom,var(--year-top),var(--year-low))]">
           {months.slice(1).map((m) => (
             <span
               key={m}
@@ -63,7 +63,7 @@ function Year({
           ))}
           {now ? (
             <span
-              className="absolute inset-y-0 left-0 bg-black/40"
+              className="absolute inset-y-0 left-0 bg-(--year-past)"
               style={{ width: `${now.left}%` }}
             />
           ) : null}
