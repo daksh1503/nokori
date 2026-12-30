@@ -391,7 +391,7 @@ A fast form: date, start, end, break, job, branch. Smart defaults from the last 
 All JSON, versionless under `/api`. Errors as `{ "error": { "code": "...", "message": "..." } }`; some errors add details next to `code` (for example `conflicts` for `overlapping_shift`). Validate every input.
 
 - `POST /api/auth/google` · `POST /api/auth/logout` · `GET /api/me` · `PATCH /api/me`
-- `POST /api/demo/session`: creates an ephemeral demo user with seeded data, expires after 24h
+- `POST /api/demo/session`: creates an ephemeral demo user with seeded data, expires after 24h. The website asks the copy of the API in the browser for it (§9.4), not the server
 - `GET/POST/PATCH/DELETE /api/jobs` · `GET/POST/PATCH/DELETE /api/jobs/{id}/branches`
 - `GET/POST/PATCH/DELETE /api/shifts?from=&to=`
 - `GET/PUT /api/settings/limits` · `GET/POST/PATCH/DELETE /api/vacations` (users can edit a period's label and dates)
@@ -472,7 +472,9 @@ Every page needs a loading picture, empty states with a helpful next action, and
 
 ### 9.4 Demo mode
 
-"Try the demo" creates a demo session with: 2 jobs (a konbini and a restaurant), 3 weeks of shifts including one window at caution and one projected over, one vacation period, one payslip with a missing night premium finding, one pending check-in, and two sample manager messages (one safe, one that would break the limit) whose agent results come from `FakeAgent`. Sample shift images in `public/samples/` use cached extraction results via `FakeExtractor`, so demo imports cost no AI calls. A banner shows "Demo mode: data resets in 24 hours".
+"Try the demo" creates a demo session with: 2 jobs (a konbini and a restaurant), 3 weeks of shifts including one window at caution and one projected over, one vacation period, one payslip with a missing night premium finding, one pending check-in, and two sample manager messages (one safe, one that would break the limit) whose agent results come from `FakeAgent`. Sample shift images in `public/samples/` use cached extraction results via `FakeExtractor`, so demo imports cost no AI calls. A banner says that the demo resets when the page is refreshed.
+
+**The demo runs in the visitor's browser** and needs no server and no database. `api/cmd/demo` is the real API (router, validation, rules engine) compiled to WebAssembly with an in-memory store (`api/internal/memstore`) in place of Postgres. A Web Worker runs it, and it is downloaded only when someone taps "Try the demo". Its data exists only in the memory of that tab: a refresh ends the demo. The hours are never worked out in TypeScript, and never by a second set of rules. The compiled file (`web/public/demo/`, made by `make demo`) is committed, and a test fails when it is older than the Go code. Signed-in users never download it.
 
 ---
 
@@ -503,7 +505,7 @@ Every page needs a loading picture, empty states with a helpful next action, and
 - Per-user AI limit (default 20 calls/day) and a global daily AI cap (env var). When exceeded, return a friendly error and suggest manual entry.
 - Cache AI results by image SHA-256 per user to avoid paying twice.
 - Secrets only via env vars; provide `.env.example` files. Never log images, tokens or full AI responses with personal data.
-- Security headers on the frontend (CSP allowing Google Sign-In), HTTPS only.
+- Security headers on the frontend (CSP allowing Google Sign-In), HTTPS only. The CSP allows `'wasm-unsafe-eval'` for the demo (§9.4): it lets WebAssembly from our own site run, and does not allow `eval` or scripts from elsewhere.
 - **Browser storage holds only data that can't be used to breach security or privacy.** `localStorage`, `sessionStorage` and IndexedDB may only hold UI preferences (for example the calendar colour-by toggle, a dismissed install prompt, the Light/Dark theme choice). Never: session or Google tokens, any credential or secret, calendar feed URLs (the token is in the URL), push subscriptions, API responses, personal data (name, email, workplaces, shifts, pay, payslips), AI results or images. Frontend JavaScript never reads or writes `document.cookie`; the session cookie is `httpOnly` and set by the API. All browser storage goes through one wrapper (`web/lib/storage.ts`) with an allowlist of keys, enforced by ESLint.
 
 ---

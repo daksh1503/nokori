@@ -1,4 +1,4 @@
-.PHONY: run test lint sec fmt build migrate migrate-down sqlc eval
+.PHONY: run test lint sec fmt build demo migrate migrate-down sqlc eval
 
 # Load .env if present (never committed).
 ifneq (,$(wildcard .env))
@@ -25,6 +25,11 @@ fmt:
 
 build:
 	CGO_ENABLED=0 go build -o bin/server ./cmd/server
+
+# Compile the API for "Try the demo", which runs in the browser (SPEC 9.4), into
+# web/public/demo. Run it after changing Go code; a web test says when it is due.
+demo:
+	node ../web/scripts/build-demo.mjs
 
 # Apply pending migrations to DATABASE_URL (default: the docker-compose database).
 migrate:

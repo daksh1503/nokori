@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/daksh1503/nokori/api/internal/auth"
+	"github.com/daksh1503/nokori/api/internal/memstore"
 	"github.com/daksh1503/nokori/api/internal/store"
 	"github.com/daksh1503/nokori/api/internal/testdb"
 )
@@ -50,10 +51,30 @@ func (c *clock) advance(d time.Duration) {
 type env struct {
 	h     http.Handler
 	clock *clock
-	store *store.Store
+	store store.Store
 }
 
+// inMemory makes newEnv use the store of the browser demo; see memory_test.go.
+var inMemory bool
+
 func newEnv(t *testing.T) *env {
+	t.Helper()
+	c := &clock{t: time.Now().Truncate(time.Second)}
+	var s store.Store
+	if inMemory {
+		s = memstore.New(c.now)
+	} else {
+		s = openPostgres(t)
+	}
+	h := NewRouter(Deps{
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), MaxBodyBytes: 1 << 20, Now: c.now,
+		Store: s, Google: fakeGoogle{}, WebOrigin: "http://localhost:3000",
+		SessionTTL: 30 * 24 * time.Hour, DemoTTL: 24 * time.Hour,
+	})
+	return &env{h: h, clock: c, store: s}
+}
+
+func openPostgres(t *testing.T) *store.Postgres {
 	t.Helper()
 	testdb.Require(t, dbURL)
 	s, err := store.Open(context.Background(), dbURL)
@@ -64,13 +85,7 @@ func newEnv(t *testing.T) *env {
 	if err := s.Migrate(); err != nil {
 		t.Fatal(err)
 	}
-	c := &clock{t: time.Now().Truncate(time.Second)}
-	h := NewRouter(Deps{
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), MaxBodyBytes: 1 << 20, Now: c.now,
-		Store: s, Google: fakeGoogle{}, WebOrigin: "http://localhost:3000",
-		SessionTTL: 30 * 24 * time.Hour, DemoTTL: 24 * time.Hour,
-	})
-	return &env{h: h, clock: c, store: s}
+	return s
 }
 
 // client is one browser: it keeps the session cookie between requests.
@@ -268,12 +283,10 @@ func TestSessions(t *testing.T) {
 		e.clock.advance(31 * 24 * time.Hour)
 		defer e.clock.advance(-31 * 24 * time.Hour)
 		e.signIn(t, "eli") // anyone signing in cleans up
-		var n int
-		if err := e.store.Pool().QueryRow(context.Background(), "SELECT count(*) FROM sessions WHERE token_hash = $1", hash).Scan(&n); err != nil {
-			t.Fatal(err)
-		}
-		if n != 0 {
-			t.Error("expired session row is still there")
+		// Asked with an early clock, an expired session that is still stored would be found.
+		_, err := e.store.GetSessionUser(context.Background(), store.GetSessionUserParams{TokenHash: hash})
+		if !store.IsNotFound(err) {
+			t.Errorf("expired session row is still there: %v", err)
 		}
 	})
 
