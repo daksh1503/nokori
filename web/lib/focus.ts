@@ -20,7 +20,30 @@ export function land(el: Element | null | undefined): boolean {
   return document.activeElement === el;
 }
 
+const title = () => document.querySelector("main h1") ?? document.querySelector("h1");
+
 /** The page's title, or its content if there is none. */
-export const landOnPage = () =>
-  land(document.querySelector("main h1") ?? document.querySelector("h1")) ||
-  land(document.querySelector("main"));
+export const landOnPage = () => land(title()) || land(document.querySelector("main"));
+
+/**
+ * The title of a page that was just opened. Its code may still be on the way:
+ * then the content holds the focus until the title is there, unless the person
+ * has moved on by then. Returns how to stop waiting.
+ */
+export function landOnNewPage(): () => void {
+  const main = document.querySelector("main");
+  if (land(title()) || !main) return () => {};
+  land(main);
+  const waiting = new MutationObserver(() => {
+    const at = document.activeElement;
+    if ((at && at !== main && at !== document.body) || land(title())) waiting.disconnect();
+  });
+  // React shows a finished page by adding it or by taking its display:none away.
+  waiting.observe(main, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["style", "hidden"],
+  });
+  return () => waiting.disconnect();
+}
