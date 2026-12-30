@@ -354,26 +354,57 @@ test.describe("signed in with the demo", () => {
     ]);
   });
 
-  test("the menu answers a press at once, and takes it back", async ({ page, isMobile }) => {
-    test.skip(isMobile, "the rail is for wide screens");
+  test("a page opens on the press, and letting go elsewhere goes back", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "a finger opens pages on release");
     await fakeApi(page);
     await startDemo(page);
     const rail = page.getByRole("navigation", { name: "Main" });
-    const item = async (name: string) => (await rail.getByRole("link", { name }).boundingBox())!;
-    const highlight = async () => Math.round((await rail.locator("> span").boundingBox())!.y);
-    const home = Math.round((await item("Home")).y);
-    const calendar = await item("Calendar");
-    expect(await highlight()).toBe(home);
+    const link = (name: string) => rail.getByRole("link", { name });
+    const press = async (name: string) => {
+      const box = (await link(name).boundingBox())!;
+      await page.mouse.move(box.x + 20, box.y + 20);
+      await page.mouse.down();
+    };
 
-    await page.mouse.move(calendar.x + 20, calendar.y + 20);
-    await page.mouse.down();
-    await expect.poll(highlight).toBe(Math.round(calendar.y));
-    await expect(page).toHaveURL(/\/home\/$/);
-    // Letting go somewhere else is not a click.
-    await page.mouse.move(calendar.x + 400, calendar.y + 20);
+    await press("Calendar");
+    await expect(page).toHaveURL(/\/calendar\/$/);
+    await page.mouse.move(700, 400);
     await page.mouse.up();
-    await expect.poll(highlight).toBe(home);
     await expect(page).toHaveURL(/\/home\/$/);
+    await expect(link("Home")).toHaveAttribute("aria-current", "page");
+
+    // A whole click opens it once: a single step back leads home.
+    await press("Settings");
+    await page.mouse.up();
+    await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/home\/$/);
+
+    // Quick clicks end on the last page that was asked for.
+    for (const name of ["Calendar", "Settings", "Home", "Calendar"]) await link(name).click();
+    await expect(page.getByRole("heading", { level: 1, name: /Calendar/ })).toBeVisible();
+    await expect(page).toHaveURL(/\/calendar\/$/);
+    await expect(link("Calendar")).toHaveAttribute("aria-current", "page");
+
+    // The keyboard opens pages as ever.
+    await link("Home").focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/home\/$/);
+  });
+
+  test("a name typed in Settings is saved when the menu is used right after", async ({ page }) => {
+    // The demo's own engine: the fake API doesn't keep names.
+    await startDemo(page);
+    const rail = page.getByRole("navigation", { name: "Main" });
+    await rail.getByRole("link", { name: "Settings" }).click();
+    await page.getByLabel("Display name").fill("Aiko");
+    await rail.getByRole("link", { name: "Home" }).click();
+    await expect(page).toHaveURL(/\/home\/$/);
+    await rail.getByRole("link", { name: "Settings" }).click();
+    await expect(page.getByLabel("Display name")).toHaveValue("Aiko");
   });
 
   test("settings lists jobs and the time zone", async ({ page }) => {

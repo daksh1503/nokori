@@ -90,23 +90,53 @@ function useActive() {
 }
 
 /**
- * Where the highlight is: on the current page, or already on the one being
- * pressed. A press shows at once, while the page behind it is made ready;
- * letting go somewhere else takes it back.
+ * Opening a page from the menu. With a mouse it opens on the press, not the
+ * release: the tenth of a second in between is enough to get the page ready.
+ * Letting go anywhere else goes back, so a press can still be called off
+ * (WCAG 2.5.2). A finger only opens on release, as it may be starting a swipe,
+ * but the highlight answers every press at once.
  */
 function useAim() {
   const active = useActive();
+  const router = useRouter();
+  const path = usePathname();
   const at = nav.findIndex(({ href }) => active(href));
   // Remembers where it was pressed from, so arriving anywhere ends it.
   const [press, setPress] = useState<{ from: number; to: number; sure: boolean } | null>(null);
+  /** The page already opened by a press whose click is still to come. */
+  const opened = useRef<number | null>(null);
   const plain = (e: MouseEvent) =>
     e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
   const undo = () => setPress((p) => (p?.sure ? p : null));
+
+  const open = (link: Element, to: number) => {
+    const back = path + window.location.search;
+    opened.current = to;
+    router.push(nav[to]!.href);
+    const end = (e: Event) => {
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      if (e.type === "pointerup" && link.contains(e.target as Node)) return;
+      opened.current = null;
+      setPress(null);
+      router.replace(back);
+    };
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  };
   const aim = (to: number) => ({
+    draggable: false,
     onPointerDown: (e: PointerEvent) => {
-      if (plain(e)) setPress({ from: at, to, sure: false });
+      if (!plain(e)) return;
+      const now = e.pointerType === "mouse" && to !== at;
+      setPress({ from: at, to, sure: now });
+      if (now) open(e.currentTarget, to);
     },
-    onClick: (e: MouseEvent) => setPress(plain(e) ? { from: at, to, sure: true } : null),
+    onClick: (e: MouseEvent) => {
+      if (opened.current === to) e.preventDefault();
+      else setPress(plain(e) ? { from: at, to, sure: true } : null);
+      opened.current = null;
+    },
     onPointerLeave: undo,
     onPointerCancel: undo,
   });
