@@ -12,7 +12,7 @@ import { statusBg } from "@/components/status-pill";
 import { buttonClass } from "@/components/ui/button";
 import { EmptyState, ErrorState, Loading } from "@/components/ui/states";
 import { Link } from "@/i18n/navigation";
-import type { DashboardStatus, HoursLeft, Job, Shift, Window } from "@/lib/api";
+import type { DashboardStatus, HoursLeft, Job, OverStretch, Shift, Window } from "@/lib/api";
 import { useClock } from "@/lib/clock";
 import { addDays, daysBetween } from "@/lib/dates";
 import { splitMinutes } from "@/lib/duration";
@@ -240,7 +240,7 @@ function RoomToday({ now, intro }: { now?: HoursLeft; intro: boolean }) {
 }
 
 /** The answer for the next 4 weeks, what to do about it, and the next shift. */
-function Answer({
+export function Answer({
   status,
   shifts,
   jobs,
@@ -255,18 +255,24 @@ function Answer({
 }) {
   const t = useTranslations("Dashboard");
   const f = useFormat();
-  const over = status.alerts.filter((a) => a.status === "over").length;
-  const tight = status.alerts.length - over;
+  // Named by the exact days that are over, the first one first. A vacation day
+  // over its own limit is not a week over the limit.
+  const over = [...status.over].sort((a, b) => a.worstFrom.localeCompare(b.worstFrom));
+  const weeks = over.filter((s) => s.worst.rule !== "vacation_daily_cap").length;
+  const tight = status.alerts.filter((a) => a.status === "caution").length;
   const busy = status.busiest;
-  const alertRange = (start: string) => f.range(start, addDays(start, 6));
+  const daysOver = (s: OverStretch) =>
+    s.worstFrom === s.worstTo
+      ? f.date(s.worstFrom, "weekday")
+      : f.rangeShort(s.worstFrom, s.worstTo);
 
   let title: string;
   let sub: string;
-  const firstAlert = status.alerts.find((a) => a.status === "over");
+  const first = over[0];
   const firstTight = status.alerts.find((a) => a.status === "caution");
-  if (over > 0 && firstAlert) {
-    title = t("answerOver", { count: over });
-    const { worst } = firstAlert;
+  if (first) {
+    title = weeks ? t("answerOver", { count: weeks }) : t("answerOverDays", { count: over.length });
+    const { worst } = first;
     const time = f.duration(worst.remainingMinutes);
     // A vacation day over its own limit isn't fixed by moving another day's shift.
     sub =
@@ -276,7 +282,19 @@ function Answer({
             time,
             cap: f.duration(worst.capMinutes),
           })
-        : t("answerSubFix", { range: alertRange(firstAlert.worstWindowStart), time });
+        : t("answerSubFix", { range: daysOver(first), time });
+    // Every other stretch too, by its dates.
+    if (over.length > 1)
+      sub = t("answerSubAlso", {
+        sub,
+        list: f.list(
+          over
+            .slice(1)
+            .map((s) =>
+              t("answerAlso", { range: daysOver(s), time: f.duration(s.worst.remainingMinutes) }),
+            ),
+        ),
+      });
   } else if (tight > 0 && firstTight) {
     const w = firstTight.worst;
     title = t("answerCaution", { count: tight });
@@ -308,21 +326,19 @@ function Answer({
       <h1 className={answerTitle}>{title}</h1>
       <p className={answerSub}>{sub}</p>
       <div className="mt-5 flex flex-wrap items-center gap-2.5">
-        {firstAlert ? (
+        {first ? (
           <Link
             href={{
               pathname: "/calendar",
               query: {
-                date: firstAlert.worst.date ?? firstAlert.worstWindowStart,
-                fix: addDays(firstAlert.worstWindowStart, 6),
+                date: first.worstFrom,
+                fix: first.worstTo,
               },
             }}
             className={buttonClass("sky", "lg", "max-sm:w-full")}
           >
             {t("fixButton", {
-              range: firstAlert.worst.date
-                ? f.date(firstAlert.worst.date, "short")
-                : alertRange(firstAlert.worstWindowStart),
+              range: daysOver(first),
             })}
             <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
@@ -330,7 +346,7 @@ function Answer({
         {/* On phones one button, so this row is always there and always one line. */}
         <Link
           href="/settings#limits"
-          className={buttonClass("skyGhost", "lg", firstAlert ? "max-sm:hidden" : "max-sm:w-full")}
+          className={buttonClass("skyGhost", "lg", first ? "max-sm:hidden" : "max-sm:w-full")}
         >
           {status.mode === "standard" ? t("modeStandard") : t("modeSafe")}
         </Link>

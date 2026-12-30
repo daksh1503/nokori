@@ -183,6 +183,28 @@ export type Alert = {
   worstWindowStart: DateString;
 };
 
+/**
+ * A run of days over a limit. The worst meter counts the days worstFrom to
+ * worstTo, so "1h over, Jan 4 – 10" names exactly those.
+ */
+export type OverStretch = {
+  from: DateString;
+  to: DateString;
+  worst: Meter;
+  worstFrom: DateString;
+  worstTo: DateString;
+};
+
+/**
+ * A calendar day. `left` is the time left if work is added on only that day,
+ * null for past days. Days share the same hours, so never add them up.
+ */
+export type CalendarDay = DayStatus & { left: HoursLeft | null };
+export type CalendarRange = { days: CalendarDay[]; over: OverStretch[] };
+
+/** What removing one coming shift alone would do to a stretch over a limit. */
+export type FixOption = { shiftId: string; clears: boolean; stillOver: OverStretch[] };
+
 /** One day of the 4-week outlook: the 7-day window ending on it, as the rules engine checked it. */
 export type OutlookDay = {
   date: DateString;
@@ -205,6 +227,8 @@ export type DashboardStatus = {
   busiest: Window;
   next7: DayStatus[];
   alerts: Alert[];
+  /** Stretches over a limit in the next 4 weeks. */
+  over: OverStretch[];
   outlook: OutlookDay[];
 };
 
@@ -243,8 +267,12 @@ export type ShiftCheck = {
   issues: ShiftIssue[];
   busiestBefore: Window;
   busiestAfter: Window;
+  /** The limit with the least left after the shift, of all it counts towards. Name this one. */
+  tightest: { windowStart: DateString; windowEnd: DateString; meter: Meter };
   /** Existing shifts at the same time: a shift like this can't be saved. */
   overlaps: ShiftConflict[];
+  /** The first later day these times are safe and free; null when the shift fits or none was found. */
+  nextSafeDate: DateString | null;
 };
 
 /** An existing shift that a new or edited shift would overlap. */
@@ -395,10 +423,13 @@ export function createApiClient(opts: ApiClientOptions = {}) {
       request<{ status: DashboardStatus }>(
         date ? `/api/status?date=${enc(date)}` : "/api/status",
       ).then((r) => r.status),
-    /** Per-day totals and window status, at most 62 days. */
+    /** Per-day totals, status and hours left, and the stretches over a limit; at most 62 days. */
     calendar: (from: DateString, to: DateString) =>
-      request<{ days: DayStatus[] }>(`/api/calendar?from=${enc(from)}&to=${enc(to)}`).then(
-        (r) => r.days,
+      request<CalendarRange>(`/api/calendar?from=${enc(from)}&to=${enc(to)}`),
+    /** For each coming shift in these days: what removing it would do. Nothing is changed. */
+    fixOptions: (from: DateString, to: DateString) =>
+      request<{ options: FixOption[] }>(`/api/calendar/fix?from=${enc(from)}&to=${enc(to)}`).then(
+        (r) => r.options,
       ),
     /** "Can I take this shift?" Nothing is saved. */
     checkShift: (input: ShiftCheckInput) =>

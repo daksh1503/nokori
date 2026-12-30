@@ -196,6 +196,66 @@ test.describe("signed in with the demo", () => {
     await expect(page.getByText("Week you're fixing")).toHaveCount(0);
   });
 
+  test("fixing lists what removing each shift does, asks first and can be undone", async ({
+    page,
+  }) => {
+    const api = await fakeApi(page, { elsewhere: 1410 });
+    await startDemo(page);
+    // Home names the exact days that are over and leads to them.
+    await page.getByRole("link", { name: /^Fix / }).click();
+    const list = page.getByRole("region", { name: "Shifts you could remove" });
+    await expect(list.getByText("Back under the limit without it.")).toBeVisible();
+    await noHorizontalScroll(page);
+    const deletes = () => api.requests.filter((r) => r.method === "DELETE").length;
+
+    await list.getByRole("button", { name: /^Remove Konbini/ }).click();
+    const ask = list.getByRole("group", { name: /^Remove Konbini.*\?$/ });
+    await expect(ask).toBeVisible();
+    expect(deletes()).toBe(0);
+    await ask.getByRole("button", { name: "Keep" }).click();
+    await expect(list.getByRole("button", { name: /^Remove Konbini/ })).toBeFocused();
+    expect(deletes()).toBe(0);
+
+    await list.getByRole("button", { name: /^Remove Konbini/ }).click();
+    await ask.getByRole("button", { name: "Remove" }).click();
+    await expect(page.getByText(/Fixed: .* is safe\./)).toBeVisible();
+    expect(deletes()).toBe(1);
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(list.getByRole("button", { name: /^Remove Konbini/ })).toBeVisible();
+    await expect(page.getByText(/is 30m over\./).first()).toBeVisible();
+  });
+
+  test("the calendar shows the hours left on coming days and where it goes over", async ({
+    page,
+  }) => {
+    await fakeApi(page, { elsewhere: 1410 });
+    await startDemo(page);
+    await page.goto("/en/calendar/");
+    await expect(page.getByText(/^Hours left are for adding work on that day only/)).toBeVisible();
+    await expect(page.getByRole("button", { name: /30m over/ }).first()).toBeVisible();
+    const over = page.getByRole("region", { name: "Over the limit" });
+    await expect(over).toContainText("is 30m over: 28h 30m of 28h.");
+    await over.getByRole("link", { name: /^Fix / }).click();
+    await expect(page.getByRole("heading", { name: "Shifts you could remove" })).toBeInViewport();
+    await expect(over).toHaveCount(0); // now in the banner
+    await noHorizontalScroll(page);
+  });
+
+  test("a no offers the next day the same times are safe", async ({ page }) => {
+    await fakeApi(page);
+    await startDemo(page);
+    await page.getByRole("button", { name: "Can I take this shift?" }).first().click();
+    const sheet = page.getByRole("dialog", { name: "Can I take this shift?" });
+    await sheet.getByLabel("Date").fill(today());
+    await sheet.getByLabel("Start").fill("18:00");
+    await sheet.getByLabel("End").fill("21:00");
+    await expect(sheet.getByTestId("reading")).toContainText("You already work then");
+    await sheet.getByRole("button", { name: /^Same times on / }).click();
+    await expect(sheet.getByLabel("Date")).not.toHaveValue(today());
+    await expect(sheet.getByLabel("Start")).toHaveValue("18:00");
+    await expect(sheet.getByTestId("reading")).toContainText("Closest limit: 26h 30m of 28h");
+  });
+
   test("a week that was never over is called clear, not fixed", async ({ page }) => {
     await fakeApi(page);
     await startDemo(page);

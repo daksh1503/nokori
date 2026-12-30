@@ -85,6 +85,7 @@ function CheckBody({
           <CheckResult
             check={check}
             jobs={jobs.data}
+            onDate={(date) => set({ date })}
             action={
               clear && check.maxSafeMinutes > 0 && check.proposedMinutes > check.maxSafeMinutes ? (
                 <Button

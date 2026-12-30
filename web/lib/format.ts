@@ -71,7 +71,9 @@ export function useFormat() {
     };
     const rule = (r: Rule, capMinutes: number) => tRules(r, { cap: duration(capMinutes) });
     const meterRule = (m: Pick<Meter, "rule" | "capMinutes">) => rule(m.rule, m.capMinutes);
+    /** "a, b and c" in the locale's own way. */
+    const list = (items: string[]) => new Intl.ListFormat(locale).format(items);
     const yen = (n: number) => new Intl.NumberFormat(locale).format(n);
-    return { duration, date, kanji, range, rangeShort, rule, meterRule, yen, locale };
+    return { duration, date, kanji, range, rangeShort, rule, meterRule, list, yen, locale };
   }, [locale, tDur, tRules, tCommon]);
 }

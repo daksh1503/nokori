@@ -32,6 +32,8 @@ type Sheets = {
   openShift: (opts?: { date?: string; shift?: Shift; prefill?: Partial<ShiftFormValues> }) => void;
   /** Opens "Can I take this shift?". */
   openCheck: (opts?: { date?: string }) => void;
+  /** Removes a shift the student has said yes to, and offers Undo. */
+  removeShift: (shift: Shift) => Promise<void>;
 };
 
 const SheetsContext = createContext<Sheets | null>(null);
@@ -202,7 +204,15 @@ export function SheetsProvider({
     }
   };
 
-  const value = useMemo(() => ({ openShift, openCheck }), [openShift, openCheck]);
+  const latestRemove = useRef(remove);
+  useEffect(() => {
+    latestRemove.current = remove;
+  });
+  const removeShift = useCallback((s: Shift) => latestRemove.current(s), []);
+  const value = useMemo(
+    () => ({ openShift, openCheck, removeShift }),
+    [openShift, openCheck, removeShift],
+  );
 
   return (
     <SheetsContext.Provider value={value}>

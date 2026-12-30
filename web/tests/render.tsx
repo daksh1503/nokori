@@ -80,7 +80,13 @@ export function checkOf(proposedMinutes: number, extra: Partial<ShiftCheck> = {}
       : [],
     busiestBefore: windowOf(26 * 60),
     busiestAfter: windowOf(used),
+    tightest: {
+      windowStart: "2026-12-15",
+      windowEnd: "2026-12-21",
+      meter: windowOf(used).binding,
+    },
     overlaps: [],
+    nextSafeDate: null,
     ...extra,
   };
 }

@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DayHours } from "@/components/calendar/hours";
 import { MonthGrid } from "@/components/calendar/month";
 import type { CalendarData } from "@/components/calendar/shared";
-import type { ApiClient, DayStatus, Job, Shift } from "@/lib/api";
+import type { ApiClient, CalendarDay, Job, OverStretch, Shift } from "@/lib/api";
 import { segmentsByDay } from "@/lib/calendar";
 import { monthGrid } from "@/lib/dates";
 import { DataProvider } from "@/lib/query";
@@ -33,7 +33,7 @@ const shift = (over: Partial<Shift>) =>
     ...over,
   }) as Shift;
 
-function data(shifts: Shift[], over: Partial<CalendarData> & { status?: DayStatus[] } = {}) {
+function data(shifts: Shift[], over: Partial<CalendarData> & { status?: CalendarDay[] } = {}) {
   const { status = [], ...rest } = over;
   return {
     byDate: new Map(status.map((d) => [d.date, d])),
@@ -42,6 +42,7 @@ function data(shifts: Shift[], over: Partial<CalendarData> & { status?: DayStatu
     today,
     minute: 15 * 60,
     fixing: () => false,
+    over: [],
     ...rest,
   } satisfies CalendarData;
 }
@@ -100,8 +101,12 @@ describe("a day's hours", () => {
 });
 
 describe("the month", () => {
-  const status = (date: string, minutes: number, s: DayStatus["status"]): DayStatus =>
-    ({ date, kind: "class", minutes, status: s }) as DayStatus;
+  const status = (
+    date: string,
+    minutes: number,
+    s: CalendarDay["status"],
+    left: CalendarDay["left"] = null,
+  ): CalendarDay => ({ date, kind: "class", minutes, status: s, left });
   const grid = (d: CalendarData, onStep = vi.fn()) =>
     show(
       <MonthGrid
@@ -148,6 +153,53 @@ describe("the month", () => {
         name: "Monday, December 28, 1h 30m worked, Over the limit. Konbini until 01:30, vacation day, in the week you're fixing.",
       }),
     ).toBeInTheDocument();
+  });
+
+  const leftOn = (used: number): CalendarDay["left"] => ({
+    date: today,
+    windowStart: "2026-12-28",
+    windowEnd: "2027-01-03",
+    binding: {
+      rule: "class_window_cap",
+      capMinutes: 1680,
+      usedMinutes: used,
+      remainingMinutes: 1680 - used,
+      bufferLeftMinutes: 1590 - used,
+      status: used > 1680 ? "over" : used >= 1590 ? "caution" : "ok",
+    },
+  });
+
+  it.each([
+    ["room to spare", 1470, "3h 30m left", /3h 30m left\.$/],
+    ["exactly the buffer", 1590, "1h 30m left", /1h 30m left, inside your buffer\.$/],
+    ["exactly at the limit", 1680, "0m left", /0m left, inside your buffer\.$/],
+    ["one minute over", 1681, "1m over", /1m over\.$/],
+  ])("shows the hours left on a coming day: %s", (_, used, text, name) => {
+    grid(data([], { status: [status(today, 0, "ok", leftOn(used))] }));
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name })).toBeInTheDocument();
+  });
+
+  it("shows no hours left on past days", () => {
+    grid(data([], { status: [status("2026-12-27", 0, "ok"), status(today, 0, "ok")] }));
+    expect(screen.queryByText(/ left$/)).toBeNull();
+  });
+
+  it("names the exact days that are over in the band", () => {
+    const over: OverStretch = {
+      from: "2026-12-28",
+      to: "2027-01-05",
+      worst: leftOn(1740)!.binding,
+      worstFrom: "2026-12-30",
+      worstTo: "2027-01-05",
+    };
+    grid(
+      data([], {
+        status: ["28", "29", "30", "31"].map((d) => status(`2026-12-${d}`, 0, "over")),
+        over: [over],
+      }),
+    );
+    expect(screen.getByText("1h over, Dec 30 – Jan 5")).toBeInTheDocument();
   });
 
   it("is one stop for the Tab key, and arrows walk the days", () => {

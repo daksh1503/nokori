@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { DayHours, daySky, HourAxis } from "@/components/calendar/hours";
 import {
   DayHoursText,
+  DayLeft,
   ShiftCard,
   useDay,
   VacationTag,
@@ -38,6 +39,9 @@ export function DayPanel({
       <h2 className="text-xl leading-tight font-bold tracking-tight">{long}</h2>
       <div className="mt-1">
         <DayHoursText date={date} data={data} />
+      </div>
+      <div className="mt-1">
+        <DayLeft date={date} data={data} />
       </div>
       <p className="mt-2.5 flex min-h-6 flex-wrap items-center gap-1.5">
         {day ? <StatusPill status={status} /> : null}
@@ -87,10 +91,13 @@ export function DayDock({
             <span className="max-sm:hidden">{long}</span>
           </h2>
           <DayHoursText date={date} data={data} />
+          <DayLeft date={date} data={data} />
         </div>
         {status !== "ok" || day?.kind === "vacation" ? (
-          <span className="flex max-[359px]:order-last max-[359px]:w-full max-[359px]:pb-1">
-            {status !== "ok" ? <StatusPill status={status} /> : <VacationTag />}
+          <span
+            className={`flex ${status === "ok" ? "max-[359px]:order-last max-[359px]:w-full max-[359px]:pb-1" : ""}`}
+          >
+            {status !== "ok" ? <StatusPill status={status} short /> : <VacationTag />}
           </span>
         ) : null}
         {segments.length ? (

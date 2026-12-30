@@ -156,6 +156,8 @@ export type QueryResult<T> = {
   data: T | undefined;
   error: unknown;
   loading: boolean;
+  /** Asking again; what `data` holds may be out of date. */
+  updating: boolean;
   refetch: () => void;
 };
 
@@ -192,6 +194,7 @@ export function useQuery<T>(
     data: entry?.data as T | undefined,
     error: entry?.error,
     loading: key !== null && (entry === undefined || (entry.loading && entry.data === undefined)),
+    updating: key !== null && (entry === undefined || entry.loading),
     refetch,
   };
 }

@@ -3,6 +3,7 @@
 import {
   AlertOctagon,
   AlertTriangle,
+  CalendarCheck2,
   CalendarX2,
   CheckCircle2,
   CircleDashed,
@@ -12,6 +13,7 @@ import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
 import { DotDigits } from "@/components/dot-digits";
+import { Button } from "@/components/ui/button";
 import { statusBg } from "@/components/status-pill";
 import {
   ApiError,
@@ -22,6 +24,7 @@ import {
   type Window,
 } from "@/lib/api";
 import { splitMinutes } from "@/lib/duration";
+import { land } from "@/lib/focus";
 import { useFormat } from "@/lib/format";
 
 export type Verdict = "overlap" | "over" | "caution" | "safe";
@@ -100,7 +103,7 @@ function Band({
 }) {
   return (
     <div
-      className={`relative isolate bg-deck px-5 py-4 text-deck-ink forced-color-adjust-none sm:px-7 ${compact ? "min-h-[158px] sm:min-h-[136px]" : "min-h-[352px] sm:min-h-[204px]"}`}
+      className={`relative isolate bg-deck px-5 py-4 text-deck-ink forced-color-adjust-none sm:px-7 ${compact ? "min-h-[214px] sm:min-h-[176px]" : "min-h-[404px] sm:min-h-[248px]"}`}
       data-testid="reading"
     >
       <span
@@ -124,8 +127,10 @@ export function SpokenVerdict({ check, waiting }: { check?: ShiftCheck; waiting:
   const words = useVerdictWords();
   let text = "";
   if (check) {
-    const { verdict, title, body } = words(check);
-    const more = verdict === "overlap" ? ts("overlapFix") : body;
+    const { verdict, title, body, closest, next } = words(check);
+    const more = [verdict === "overlap" ? ts("overlapFix") : body, closest, next]
+      .filter(Boolean)
+      .join(" ");
     text = more ? t("spoken", { title, body: more }) : title;
     if (verdict !== "overlap" && check.maxSafeMinutes > 0)
       text = t("spokenMax", {
@@ -169,7 +174,24 @@ function useVerdictWords() {
               range: f.range(worst.windowStart ?? "", worst.windowEnd ?? ""),
             });
     }
-    return { verdict, title, body, worst };
+    // A yes names the limit it comes closest to; a no, the next day it would be one.
+    const { windowStart, windowEnd, meter } = check.tightest;
+    const figures = {
+      used: f.duration(meter.usedMinutes),
+      cap: f.duration(meter.capMinutes),
+    };
+    const yes = verdict === "safe" || verdict === "caution";
+    const closest = !yes
+      ? null
+      : meter.rule === "vacation_daily_cap" && meter.date
+        ? t("closestDay", { ...figures, date: f.date(meter.date, "weekday") })
+        : t("closest", { ...figures, range: f.rangeShort(windowStart, windowEnd) });
+    const next = yes
+      ? null
+      : check.nextSafeDate
+        ? t("nextSafeSpoken", { date: f.date(check.nextSafeDate, "weekday") })
+        : t("nextSafeNone");
+    return { verdict, title, body, worst, closest, next };
   };
 }
 
@@ -287,25 +309,46 @@ export function ConflictReading({
 /**
  * The answer to "Can I take this shift?": the verdict, the max safe length
  * (recommended), the legal max (labelled risky), and, unless `compact`, the
- * busiest week before and after and every limit the shift touches. All
- * numbers come from the API's rules engine.
+ * busiest week before and after and every limit the shift touches. A yes names
+ * the limit it comes closest to; a no offers the next day the same times are
+ * safe. All numbers come from the API's rules engine.
  */
 export function CheckResult({
   check,
   jobs,
   compact = false,
   action,
+  onDate,
 }: {
   check: ShiftCheck;
   jobs?: Job[];
   compact?: boolean;
+  /** Moves the same times to the next day on which they are safe. */
+  onDate?: (date: string) => void;
   /** Sits with the max safe length. */
   action?: ReactNode;
 }) {
   const t = useTranslations("Check");
   const ts = useTranslations("Shift");
   const f = useFormat();
-  const { verdict, title, body, worst } = useVerdictWords()(check);
+  const { verdict, title, body, worst, closest, next } = useVerdictWords()(check);
+  const safeDate = check.nextSafeDate;
+  const later = !next ? null : safeDate && onDate ? (
+    <Button
+      variant="skyGhost"
+      className="max-sm:w-full"
+      onClick={() => {
+        onDate(safeDate);
+        // This button goes with the old answer: wait by the new one.
+        land(document.getElementById("spoken-verdict"));
+      }}
+    >
+      <CalendarCheck2 className="size-4" aria-hidden="true" />
+      {t("nextSafe", { date: f.date(safeDate, "weekday") })}
+    </Button>
+  ) : (
+    <p className="text-sm text-deck-muted">{next}</p>
+  );
 
   if (verdict === "overlap") {
     return (
@@ -315,6 +358,7 @@ export function CheckResult({
             <OverlapList overlaps={check.overlaps} jobs={jobs} />
             <p className="mt-1.5 text-sm text-deck-muted">{ts("overlapFix")}</p>
           </Word>
+          <div className="mt-3">{later}</div>
         </Band>
       </div>
     );
@@ -341,6 +385,7 @@ export function CheckResult({
             {body ? (
               <p className={`mt-1.5 text-pretty ${compact ? "text-sm" : ""}`}>{body}</p>
             ) : null}
+            {closest ? <p className="mt-1 text-sm text-pretty text-deck-muted">{closest}</p> : null}
             {verdict === "over" && worst?.preExisting ? (
               <p className="mt-1 text-sm text-deck-muted">{t("preExisting")}</p>
             ) : null}
@@ -375,8 +420,11 @@ export function CheckResult({
               {legal}
             </div>
           )}
-          {action ? (
-            <div className="sm:col-start-1 sm:row-start-2 sm:self-end">{action}</div>
+          {action || later ? (
+            <div className="flex flex-wrap items-center gap-2 sm:col-start-1 sm:row-start-2 sm:self-end">
+              {action}
+              {later}
+            </div>
           ) : null}
         </div>
       </Band>

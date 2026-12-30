@@ -5,10 +5,12 @@ import type { ReactNode } from "react";
 
 import { fixBorder } from "@/components/calendar/shared";
 import type { Job, Status } from "@/lib/api";
+import { useFormat } from "@/lib/format";
 
 /** What the colours, bands and shading mean. */
 export function Legend({ jobs, fixing }: { jobs: Job[]; fixing?: Status }) {
   const t = useTranslations("Calendar");
+  const f = useFormat();
   return (
     <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-2 px-1 text-sm text-muted">
       {jobs
@@ -21,6 +23,11 @@ export function Legend({ jobs, fixing }: { jobs: Job[]; fixing?: Status }) {
             {j.name}
           </Item>
         ))}
+      <Item
+        mark={<span className="text-xs font-semibold text-accent-strong">{f.duration(180)}</span>}
+      >
+        {t("legendLeft")}
+      </Item>
       <Item mark={<span className="hatch size-4 rounded-[5px] bg-vacation" />}>
         {t("legendVacation")}
       </Item>

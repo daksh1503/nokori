@@ -15,9 +15,11 @@ import {
 
 import { PageBody, PageSky, useToday, useUser } from "@/components/app-shell";
 import { DayDock, DayPanel } from "@/components/calendar/day";
+import { FixList, useFix } from "@/components/calendar/fix";
 import { FixBanner } from "@/components/calendar/fix-banner";
 import { Legend } from "@/components/calendar/legend";
 import { MonthGrid } from "@/components/calendar/month";
+import { OverList } from "@/components/calendar/over-list";
 import type { CalendarData } from "@/components/calendar/shared";
 import { PhoneDay, WeekGrid, WeekStrip } from "@/components/calendar/week";
 import { buttonClass } from "@/components/ui/button";
@@ -33,12 +35,11 @@ import {
   type View,
 } from "@/lib/calendar";
 import { useClock } from "@/lib/clock";
-import type { DashboardStatus, OutlookDay } from "@/lib/api";
 import { addDays, addMonths, sameMonth, startOfWeek, isValidDate } from "@/lib/dates";
 import { land, landOnPage } from "@/lib/focus";
 import { useFormat } from "@/lib/format";
 import { usePrefetch, useQuery } from "@/lib/query";
-import { shiftsKey, statusKey } from "@/lib/shifts";
+import { shiftsKey } from "@/lib/shifts";
 
 type Way = "time-next" | "time-prev" | "view";
 
@@ -61,29 +62,9 @@ const swap = {
  * below them ever moves.
  */
 const frame =
-  "[--head:1.75rem] [--row:3.5rem] [--gap:0.5rem] [--panel:8.25rem] max-[359px]:[--panel:10.25rem] sm:[--head:2.5rem] sm:[--row:5.5rem] sm:[--gap:1rem] lg:[--head:2.75rem] lg:[--row:clamp(6.125rem,calc((100dvh-19.5rem)/6),7.5rem)] lg:[--gap:0px] lg:[--panel:0px] [--grid:calc(var(--head)+6*var(--row))] [--frame:calc(var(--grid)+var(--gap)+var(--panel))]";
+  "[--head:1.75rem] [--row:4.375rem] [--gap:0.5rem] [--panel:9.25rem] max-[359px]:[--panel:11.75rem] sm:[--head:2.5rem] sm:[--row:6.5rem] sm:[--gap:1rem] lg:[--head:2.75rem] lg:[--row:clamp(7.25rem,calc((100dvh-21rem)/6),8.25rem)] lg:[--gap:0px] lg:[--panel:0px] [--grid:calc(var(--head)+6*var(--row))] [--frame:calc(var(--grid)+var(--gap)+var(--panel))]";
 
 const dateParam = (v: string | null) => (v && isValidDate(v) ? v : null);
-
-/**
- * The 7 days ending on a date, as the rules engine checked them. Warnings
- * reach a few days past the 4-week outlook, so those are looked at too.
- */
-function windowEnding(status: DashboardStatus | undefined, end: string): OutlookDay | undefined {
-  const known = status?.outlook.find((d) => d.date === end);
-  if (known) return known;
-  const alert = status?.alerts.find((a) => addDays(a.worstWindowStart, 6) === end);
-  return (
-    alert && {
-      date: end,
-      kind: "class",
-      minutes: 0,
-      windowStart: alert.worstWindowStart,
-      window: alert.worst,
-      binding: alert.worst,
-    }
-  );
-}
 
 export function CalendarPage() {
   const t = useTranslations("Calendar");
@@ -146,21 +127,44 @@ export function CalendarPage() {
     }
   }, [month, prefetch]);
 
-  // Opened from "Fix this week": that 7-day window stays outlined while it is
-  // still over or in the buffer. Once the rules engine says it is back under
-  // the limit (or the banner is closed) the outline goes and the banner
-  // confirms the fix.
+  // Opened to fix a week: its days stay outlined while they are over or in the
+  // buffer. Once the rules engine says they are back under the limit (or the
+  // banner is closed) the outline goes and the banner confirms the fix.
   const fixParam = dateParam(params.get("fix"));
-  const status = useQuery(fixParam ? statusKey(today) : null, (api) => api.status());
-  const [fixClosed, setFixClosed] = useState(false);
-  const fixDay = fixClosed || !fixParam ? undefined : windowEnding(status.data, fixParam);
-  const fixEnd = fixDay && fixDay.binding.status !== "ok" ? fixDay.date : null;
-  const [wasOff, setWasOff] = useState(false);
-  if (fixEnd && !wasOff) setWasOff(true);
-  const showFix = !!fixParam && !fixClosed && (status.loading || !!fixDay);
+  const [fixClosed, setFixClosed] = useState<string | null>(null);
+  const fixing = fixParam && fixClosed !== fixParam ? fixParam : null;
+  const fix = useFix(fixing);
+  const outline = !fix.view
+    ? null
+    : fix.view.over
+      ? { from: fix.view.over.worstFrom, to: fix.view.over.worstTo, status: "over" as const }
+      : fix.view.day.binding.status !== "ok"
+        ? {
+            from: fix.view.day.windowStart,
+            to: fix.view.day.date,
+            status: fix.view.day.binding.status,
+          }
+        : null;
+  const showFix = !!fixing && (fix.loading || !!fix.view);
+  // "Fix" further down the page: show what it opened, on the days it is about.
+  const banner = useRef<HTMLDivElement>(null);
+  const [asked, setAsked] = useState(fixParam);
+  if (fixParam !== asked) {
+    setAsked(fixParam);
+    const date = dateParam(params.get("date"));
+    if (date) setPlace((p) => ({ ...p, anchor: date, selected: date }));
+  }
+  const arrived = useRef(fixing);
+  useEffect(() => {
+    if (arrived.current === fixing) return;
+    arrived.current = fixing;
+    if (!fixing) return;
+    banner.current?.scrollIntoView({ block: "center", behavior: "instant" });
+    banner.current?.focus({ preventScroll: true });
+  }, [fixing]);
 
   const closeFix = () => {
-    setFixClosed(true);
+    setFixClosed(fixParam);
     // The button goes with the banner: carry on from the chosen day.
     const day = body.current?.querySelector('button[data-date][tabindex="0"]');
     if (!land(day)) landOnPage();
@@ -168,19 +172,20 @@ export function CalendarPage() {
 
   const days = useMemo(() => daysOf({ view, anchor }), [view, anchor]);
   const ready = !!cal.data && !!shifts.data && !!jobs.data;
-  const byDate = useMemo(() => new Map((cal.data ?? []).map((d) => [d.date, d])), [cal.data]);
+  const byDate = useMemo(() => new Map((cal.data?.days ?? []).map((d) => [d.date, d])), [cal.data]);
   const segments = useMemo(
     () => segmentsByDay(ready ? (shifts.data ?? []) : [], [...days, selected]),
     [ready, shifts.data, days, selected],
   );
   const data: CalendarData = {
     byDate: ready ? byDate : undefined,
+    over: cal.data?.over ?? [],
     segments,
     jobs: jobs.data ?? [],
     today,
     minute,
-    fixStatus: fixDay?.binding.status,
-    fixing: (d) => !!fixEnd && d <= fixEnd && d >= addDays(fixEnd, -6),
+    fixStatus: outline?.status,
+    fixing: (d) => !!outline && d >= outline.from && d <= outline.to,
   };
 
   const error = cal.error ?? shifts.error ?? jobs.error;
@@ -202,15 +207,18 @@ export function CalendarPage() {
       <PageSky>
         {/* Where you are in time is the title; the navigation already says Calendar. */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-4 pt-2 pb-6 lg:pt-4 lg:pb-9">
-          <h1
-            aria-live="polite"
-            className="min-w-0 text-4xl leading-none font-extrabold tracking-[-0.03em] whitespace-nowrap max-lg:w-full max-sm:whitespace-normal sm:text-5xl lg:flex-1"
-          >
-            <span className="sr-only">{t("titleFor")} </span>
-            <ViewTransition key={title} {...slide}>
-              <span className="inline-block">{title}</span>
-            </ViewTransition>
-          </h1>
+          <div className="min-w-0 max-lg:w-full lg:flex-1">
+            <h1
+              aria-live="polite"
+              className="text-4xl leading-none font-extrabold tracking-[-0.03em] whitespace-nowrap max-sm:whitespace-normal sm:text-5xl"
+            >
+              <span className="sr-only">{t("titleFor")} </span>
+              <ViewTransition key={title} {...slide}>
+                <span className="inline-block">{title}</span>
+              </ViewTransition>
+            </h1>
+            <p className="mt-2.5 text-sm text-pretty text-deck-muted">{t("leftNote")}</p>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -261,7 +269,18 @@ export function CalendarPage() {
       </PageSky>
       <PageBody>
         <div ref={body} className={`max-sm:-mt-3 ${frame}`}>
-          {showFix ? <FixBanner day={fixDay} fixed={wasOff} onClose={closeFix} /> : null}
+          <div ref={banner} tabIndex={-1} className="scroll-mt-20 outline-none">
+            {showFix ? (
+              <FixBanner view={fix.view} fixed={fix.wasOff} onClose={closeFix}>
+                {fix.range ? <FixList {...fix.range} jobs={jobs.data ?? []} /> : null}
+              </FixBanner>
+            ) : null}
+            {fixing && fix.error ? (
+              <div className="mb-4">
+                <ErrorState error={fix.error} onRetry={fix.retry} />
+              </div>
+            ) : null}
+          </div>
           {error ? (
             <div className="mb-4">
               <ErrorState
@@ -333,7 +352,15 @@ export function CalendarPage() {
             </ViewTransition>
           )}
           {error && !ready ? null : (
-            <Legend jobs={jobs.data ?? []} fixing={fixEnd ? fixDay?.binding.status : undefined} />
+            <>
+              <OverList
+                // The stretch being fixed is already in the banner.
+                over={data.over.filter((s) => s.worstTo !== fix.view?.over?.worstTo)}
+                today={today}
+                onFix={() => setFixClosed(null)}
+              />
+              <Legend jobs={jobs.data ?? []} fixing={outline?.status} />
+            </>
           )}
         </div>
       </PageBody>

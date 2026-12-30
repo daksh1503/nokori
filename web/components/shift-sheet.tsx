@@ -175,7 +175,12 @@ function ShiftSheetBody({
         {refused ? (
           <ConflictReading conflicts={conflicts} jobs={jobs.data} />
         ) : live.check && !live.error ? (
-          <CheckResult check={live.check} jobs={jobs.data} compact />
+          <CheckResult
+            check={live.check}
+            jobs={jobs.data}
+            compact
+            onDate={(date) => change({ date })}
+          />
         ) : (
           <CheckPending compact loading={live.loading || jobs.loading} error={live.error} />
         )}
