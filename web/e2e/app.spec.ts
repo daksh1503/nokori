@@ -317,6 +317,41 @@ test.describe("signed in with the demo", () => {
     await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
   });
 
+  test("a new page fades in whole, without its title going missing", async ({ page }) => {
+    await fakeApi(page);
+    await startDemo(page);
+    // Everything the browser moves or fades while the page changes.
+    await page.evaluate(() => {
+      const start = document.startViewTransition.bind(document);
+      const seen: string[] = [];
+      Object.assign(window, { seen });
+      document.startViewTransition = (update) => {
+        const change = start(update);
+        void change.ready.then(() => {
+          for (const a of document.getAnimations()) {
+            const part = (a.effect as KeyframeEffect | null)?.pseudoElement ?? "";
+            if (part.startsWith("::view-transition-")) {
+              seen.push(`${part} ${(a as CSSAnimation).animationName}`);
+            }
+          }
+        });
+        return change;
+      };
+    });
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Calendar" })
+      .click();
+    await expect(page.getByRole("heading", { level: 1, name: /Calendar/ })).toBeVisible();
+    const seen = () => page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+    await expect.poll(seen).toContain("::view-transition-old(words-sky-home) fade-out");
+    expect(await seen()).toContain("::view-transition-new(words-sky-calendar) fade-in");
+    expect(await seen()).toContain("::view-transition-new(words-body-calendar) fade-in");
+    // No piece of the page travels: it all fades in place.
+    const travelling = (await seen()).filter((x) => x.includes("group-anim"));
+    expect(travelling).toEqual([]);
+  });
+
   test("settings lists jobs and the time zone", async ({ page }) => {
     await fakeApi(page);
     await startDemo(page);

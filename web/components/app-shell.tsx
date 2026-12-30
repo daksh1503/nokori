@@ -137,12 +137,10 @@ const railItem =
 function Rail() {
   const t = useTranslations("Nav");
   const active = useActive();
+  const at = nav.findIndex(({ href }) => active(href));
   const { busy, leave } = useLeave();
   return (
-    <aside
-      data-vt="rail"
-      className="z-30 hidden w-24 shrink-0 border-r border-rail-line bg-rail text-rail-ink forced-color-adjust-none lg:block"
-    >
+    <aside className="z-30 hidden w-24 shrink-0 border-r border-rail-line bg-rail text-rail-ink forced-color-adjust-none lg:block">
       <div className="sticky top-0 flex h-dvh flex-col items-stretch gap-6 overflow-y-auto px-3 py-5">
         <Link
           href="/home"
@@ -151,7 +149,13 @@ function Rail() {
           <LogoMark className="size-8" />
           <span className="sr-only">{t("logoHome")}</span>
         </Link>
-        <nav aria-label={t("label")} className="grid gap-1.5">
+        <nav aria-label={t("label")} className="relative grid auto-rows-fr gap-1.5">
+          {/* One highlight behind the icons, sliding to the page you open. */}
+          <span
+            aria-hidden="true"
+            style={{ transform: `translateY(calc(${Math.max(at, 0)} * (100% + 0.375rem)))` }}
+            className={`absolute inset-x-0 top-0 h-[calc((100%-0.75rem)/3)] rounded-2xl bg-rail-active transition-[transform,opacity] duration-200 ease-(--ease-out) ${at < 0 ? "opacity-0" : ""}`}
+          />
           {nav.map(({ href, key, Icon }) => (
             <Link
               key={href}
@@ -159,14 +163,6 @@ function Rail() {
               aria-current={active(href) ? "page" : undefined}
               className={railItem}
             >
-              {active(href) ? (
-                <ViewTransition name="rail-active" share="glide" default="none">
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-0 -z-10 rounded-2xl bg-rail-active"
-                  />
-                </ViewTransition>
-              ) : null}
               <Icon className="size-[22px]" aria-hidden="true" />
               {t(key)}
             </Link>
@@ -241,10 +237,7 @@ function TopBar() {
   const kbd =
     "ml-1 hidden min-w-6 rounded-md px-1.5 py-0.5 text-center text-xs font-medium xl:inline-block";
   return (
-    <div
-      data-vt="topbar"
-      className="relative flex min-h-16 flex-wrap items-center gap-x-3 lg:min-h-20"
-    >
+    <div className="relative flex min-h-16 flex-wrap items-center gap-x-3 lg:min-h-20">
       <Link
         href="/home"
         className="flex min-h-11 items-center rounded-lg text-white focus-visible:outline-white lg:hidden"
@@ -287,6 +280,33 @@ function TopBar() {
 }
 
 /**
+ * A part of a page that fades in over the page before it. It must be the
+ * outermost thing in PageSky and PageBody: React only animates a new page
+ * from there, and whatever is left out stays hidden until the fade is over.
+ */
+function Screen({ children }: { children: ReactNode }) {
+  return (
+    <ViewTransition enter="screen" exit="screen" default="none">
+      {children}
+    </ViewTransition>
+  );
+}
+
+/**
+ * What is written on a part of the page. Named after the page, so that on a
+ * page change the old words leave before the new ones arrive, instead of both
+ * being readable on top of each other.
+ */
+function Words({ part, children }: { part: "sky" | "body"; children: ReactNode }) {
+  const page = usePathname().replace(/\W/g, "");
+  return (
+    <div data-vt="words" style={{ viewTransitionName: `words-${part}-${page}` }}>
+      {children}
+    </div>
+  );
+}
+
+/**
  * The top of a page, on the sky (SPEC §9.1): the bar with the clock and
  * actions, then whatever the page puts under it, in white ink. As tall as
  * its content; <PageBody> overlaps its lower edge.
@@ -295,32 +315,31 @@ export function PageSky({ children }: { children: ReactNode }) {
   const user = useUser();
   const { minute } = useClock(user.timezone);
   return (
-    <div className="relative isolate overflow-x-clip pb-7 text-deck-ink forced-color-adjust-none">
-      <div data-vt="sky" className="absolute inset-0 -z-10 overflow-hidden">
-        <Sky minute={minute} className="relative size-full" />
+    <Screen>
+      <div className="relative isolate overflow-x-clip pb-7 text-deck-ink forced-color-adjust-none">
+        <div className="absolute inset-0 -z-10 overflow-hidden">
+          <Sky minute={minute} className="relative size-full" />
+        </div>
+        {user.isDemo ? <DemoLine /> : null}
+        <div className={gutter}>
+          <TopBar />
+          <Words part="sky">{children}</Words>
+        </div>
       </div>
-      {user.isDemo ? <DemoLine /> : null}
-      <div className={gutter}>
-        <TopBar />
-        <ViewTransition enter="page" exit="page" default="none">
-          <div>{children}</div>
-        </ViewTransition>
-      </div>
-    </div>
+    </Screen>
   );
 }
 
 /** The page's sheet: overlaps the sky with a rounded top edge. */
 export function PageBody({ children }: { children: ReactNode }) {
   return (
-    <div
-      data-vt="body"
-      className="relative -mt-7 flex-1 rounded-t-[28px] bg-background pt-6 pb-32 sm:pt-8 lg:pb-14"
-    >
-      <ViewTransition enter="page" exit="page" default="none">
-        <div className={gutter}>{children}</div>
-      </ViewTransition>
-    </div>
+    <Screen>
+      <div className="relative -mt-7 flex-1 rounded-t-[28px] bg-background pt-6 pb-32 sm:pt-8 lg:pb-14">
+        <div className={gutter}>
+          <Words part="body">{children}</Words>
+        </div>
+      </div>
+    </Screen>
   );
 }
 

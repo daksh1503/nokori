@@ -79,7 +79,8 @@ The product owner asked for a high-tech UI that makes people say "wow" on Home, 
 - **The sky's canvas only grows** (`roomFor` in `lib/sky.ts`); each page draws in a corner of it, once.
 - **The other pages load ahead** (`lib/load-ahead.ts`), 0.6 s after the first page. A failed load ahead is forgotten, so opening the page tries again.
 - **Date formatters are made once** (`dateFormat` in `lib/dates.ts`).
-- **Checked:** 432 unit tests; Playwright 65 passed, 1 skipped. In 8 first visits each, before and after: placeholders in 8, then in none.
+- **A new page fades in over the old one, in place** (`Screen` and `Words` in `app-shell.tsx`): the old text leaves in 80 ms, then the new text arrives, 240 ms in all. Before, the title was missing until the end, the sheet flew up about 600px and the menu jumped. React only animates a new page from its outermost element, so `Screen` must stay there.
+- **Checked:** 432 unit tests; Playwright 67 passed, 1 skipped (a new test on phone and desktop; it fails on the old transition). In 8 first visits each, before and after: placeholders in 8, then in none.
 
 ## Next
 
