@@ -144,6 +144,14 @@ Milestone 5: AI shift import (extractor interface, Gemini implementation, valida
 - **Size and speed:** 3.0 MB. It is downloaded and started one second after the landing page has loaded (owner, 2026-12-31), but not for signed-in users, and with the browser's data saver on only on the tap. Measured from tap to Home on a Mac: about 0.3 s once it is there, which takes roughly 1 s at 30 Mbps, 3 s at 10 Mbps and 9 s at 3 Mbps; who taps earlier waits for the rest. After that an answer takes 1 to 3 ms. Not measured on a real phone.
 - `GET /api/me` answered with 404 counts as "not signed in": a site without an API behind it.
 
+### Checks on every push (2026-12-31)
+
+- **This branch had no checks** although every push goes live. Now `ci-api.yml`, `ci-web.yml` and `security.yml` run on every push to it. The first run was green: all 174 browser tests (12 parts), 987 unit tests (2 parts), the Go tests and every other check.
+- **Measured, from push to the last job:** 80 s with empty caches, 71 s with full ones. About 9 s of that is GitHub starting the machines. The slowest job was a browser part (61 s): 19 to 36 s go to installing the browser and its fonts, 8 to 18 s to the tests. More parts would hardly help.
+- **Known:** in one of three runs Ubuntu's download server stalled while a browser part installed its fonts. That job was still waiting after three minutes and was cancelled. It needs a time limit (next change).
+- **Skipped only when it cannot matter:** documents alone skip both CI workflows, `web/` alone skips the Go checks. `main` is not listed in the two CI files, because `paths-ignore` counts for every branch under `push`; it has its own copies.
+- **They do not hold a deployment back.** Vercel can wait for them (project settings, Deployment Checks), but a skipped workflow never reports back, so the skipping would first have to move inside the workflows.
+
 ### Tests that could not fail (2026-12-31)
 
 - **What was looked for:** tests that compare a value with itself or with a copy of the same formula, that pass on an empty list, or that never reach their check. All were read; each suspect in the web unit tests, `auth` and `config` was tried by breaking the code behind it. Those breaks went unnoticed before and are caught now.
