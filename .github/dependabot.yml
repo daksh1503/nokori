@@ -10,9 +10,23 @@ updates:
   - package-ecosystem: npm
     directory: /web
     schedule: { interval: weekly, day: monday, timezone: Asia/Tokyo }
+    # Minor and patch updates are grouped into one PR per dependency type.
+    # Major updates arrive as their own PR per package, so a breaking jump
+    # can't hold up (or sneak in with) the safe ones.
     groups:
-      npm-prod: { dependency-type: production }
-      npm-dev: { dependency-type: development }
+      npm-prod:
+        dependency-type: production
+        update-types: [minor, patch]
+      npm-dev:
+        dependency-type: development
+        update-types: [minor, patch]
+    ignore:
+      # TypeScript 7 (new compiler) is a planned migration, not a weekly bump.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      # @types/node follows the Node major we run on (22+), changed by hand.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly, day: monday, timezone: Asia/Tokyo }
