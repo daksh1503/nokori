@@ -71,7 +71,7 @@ The product owner asked for a high-tech UI that makes people say "wow" on Home, 
 - **Ready before the tap:** the landing page downloads the engine (2.9 MB) one second after it has loaded, only when nobody is signed in, no demo is starting and the browser's data saver is off.
 - **A refresh ends the demo**, and the banner says so. Nothing of it is kept in browser storage.
 - **After changing Go code run `cd api && make demo`** and commit `web/public/demo` and `web/scripts/demo-sources.json`; a unit test fails when they are out of date. It compares only our own Go code: after an update of a Go dependency or of Go itself, run it too.
-- **Checked:** the API tests on Postgres and on the in-memory store; 442 unit tests, among them that the engine answers like the real API did in `e2e/recorded`; end-to-end tests on phone and desktop; `demo.spec.ts` also in Playwright's WebKit. There the policy's `upgrade-insecure-requests` has to be left out, because WebKit applies it to `http://localhost` too.
+- **Checked:** the API tests on Postgres and on the in-memory store; 429 unit tests, among them that the engine answers like the real API did in `e2e/recorded`; end-to-end tests on phone and desktop; `demo.spec.ts` also in Playwright's WebKit. There the policy's `upgrade-insecure-requests` has to be left out, because WebKit applies it to `http://localhost` too.
 - **Known:** on a desktop the "Shift deleted. Undo" message lies over the Save button of the shift sheet for up to 20 seconds. Older than this work.
 
 ## Next
