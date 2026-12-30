@@ -1,4 +1,5 @@
 import { useTranslations } from "next-intl";
+import { Fragment } from "react";
 
 /*
  * LED digits (SPEC §9.1): a 5×7 dot matrix, like the displays on Japanese
@@ -38,6 +39,15 @@ export function litDots(ch: string): [number, number][] {
   return out;
 }
 
+/** Every dot of the cell that starts at column `at`, as one path. */
+function unlit(at: number): string {
+  const r = 0.36;
+  return Array.from({ length: DOT_COLUMNS * DOT_ROWS }, (_, n) => {
+    const left = +(at + (n % DOT_COLUMNS) + 0.5 - r).toFixed(2);
+    return `M${left} ${Math.floor(n / DOT_COLUMNS) + 0.5}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
+  }).join("");
+}
+
 /**
  * `text` in lit dots over a panel of unlit ones. Units ("h", "m") are drawn
  * at a lower light than the figures. Colour comes from `currentColor`; size
@@ -73,6 +83,12 @@ export function DotDigits({
       aria-hidden="true"
       data-text={text}
     >
+      {/* The unlit panel is one shape: a page with hundreds of dots opens slower. */}
+      <path
+        d={placed.map(({ ch, at }) => (ch === " " ? "" : unlit(at))).join("")}
+        fill="white"
+        opacity={0.09}
+      />
       {placed.map(({ ch, at }, i) =>
         ch === " "
           ? null
@@ -82,8 +98,7 @@ export function DotDigits({
               const on = !dark && (GLYPHS[ch] ?? GLYPHS[" "]!)[n] === "#";
               const unit = ch === "h" || ch === "m";
               return (
-                <g key={`${i}-${n}`}>
-                  <circle cx={cx} cy={cy} r={0.36} fill="white" opacity={0.09} />
+                <Fragment key={`${i}-${n}`}>
                   {on && !unit ? (
                     <circle cx={cx} cy={cy} r={0.86} fill="currentColor" opacity={0.13} />
                   ) : null}
@@ -103,7 +118,7 @@ export function DotDigits({
                         : undefined
                     }
                   />
-                </g>
+                </Fragment>
               );
             }),
       )}

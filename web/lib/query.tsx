@@ -30,6 +30,8 @@ type Entry = {
   /** Bumped by invalidate(); a fetch that started earlier is ignored. */
   version: number;
   fetcher?: () => Promise<unknown>;
+  /** Loading ahead of time: no screen has asked for it yet. */
+  ahead?: boolean;
 };
 
 export class QueryCache {
@@ -55,24 +57,33 @@ export class QueryCache {
     this.emit();
   }
 
-  /** Loads key with fetcher unless it is already loaded or loading. */
-  ensure(key: string, fetcher: () => Promise<unknown>) {
+  /**
+   * Loads key with fetcher unless it is already loaded or loading. Loaded
+   * `ahead`, a failure is forgotten, so the screen that needs it tries afresh.
+   */
+  ensure(key: string, fetcher: () => Promise<unknown>, ahead = false) {
     const e = this.entries.get(key);
+    if (e && !ahead) e.ahead = false;
     if (e && (e.loading || e.data !== undefined || e.error !== undefined)) {
       if (!e.fetcher) e.fetcher = fetcher;
       return;
     }
-    void this.load(key, fetcher);
+    void this.load(key, fetcher, ahead);
   }
 
-  async load(key: string, fetcher: () => Promise<unknown>) {
+  async load(key: string, fetcher: () => Promise<unknown>, ahead = false) {
     const version = (this.entries.get(key)?.version ?? 0) + 1;
-    this.put(key, { loading: true, version, fetcher, error: undefined });
+    this.put(key, { loading: true, version, fetcher, ahead, error: undefined });
     try {
       const data = await fetcher();
       if (this.entries.get(key)?.version === version) this.put(key, { data, loading: false });
     } catch (error) {
-      if (this.entries.get(key)?.version === version) this.put(key, { error, loading: false });
+      const e = this.entries.get(key);
+      if (e?.version !== version) return;
+      if (e.ahead) {
+        this.entries.delete(key);
+        this.emit();
+      } else this.put(key, { error, loading: false });
     }
   }
 
@@ -214,7 +225,7 @@ export function usePrefetch(): (
   fetcher: (api: ApiClient) => Promise<unknown>,
 ) => void {
   const { api, cache } = useData();
-  return useCallback((key, fetcher) => cache.ensure(key, () => fetcher(api)), [api, cache]);
+  return useCallback((key, fetcher) => cache.ensure(key, () => fetcher(api), true), [api, cache]);
 }
 
 /**

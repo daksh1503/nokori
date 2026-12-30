@@ -7,12 +7,12 @@ import { useReducedMotion } from "@/components/scene";
 
 import { SaveMark, type SaveState } from "./saving";
 
-/** The page's sections, by what they affect. Other pages link to these ids. */
+/** The page's sections, in the order they are shown. Other pages link to these ids. */
 export const SECTIONS = [
+  "profile",
   "limits",
   "jobs",
   "vacations",
-  "profile",
   "appearance",
   "account",
 ] as const;
@@ -175,7 +175,7 @@ export function SectionNav({
   return (
     <nav
       aria-label={t("sectionsNav")}
-      className="z-20 max-lg:sticky max-lg:top-0 max-lg:-mx-4 max-lg:mb-6 max-lg:bg-background/92 max-lg:backdrop-blur-md sm:max-lg:-mx-6"
+      className="z-20 max-lg:sticky max-lg:top-0 max-lg:-mx-4 max-lg:mb-6 max-lg:bg-background sm:max-lg:-mx-6"
     >
       <ul
         ref={bar}

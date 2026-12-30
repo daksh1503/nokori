@@ -216,6 +216,7 @@
   --rail-mark: #00777a;
   --rail-line: #dbe4fb;
   --rail-active: #e1e9ff;
+  --dawn: #ffd9b0;
   --rail-well: #e6edff;
   --rail-switch: #53608a;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -243,6 +244,7 @@
   --rail-mark: var(--deck-ok);
   --rail-line: rgb(255 255 255 / 0.08);
   --rail-active: rgb(255 255 255 / 0.12);
+  --dawn: #ffc48a;
   --rail-well: rgb(0 0 0 / 0.25);
   --rail-switch: var(--deck-muted);
 }
@@ -398,7 +400,9 @@ body {
   animation: breathe 1.4s ease-in-out infinite alternate;
 }
 
-::selection {
+/* Not plain ::selection: with variables in it, Chrome restyles every element
+   each time a page change starts. */
+body ::selection {
   background: color-mix(in srgb, var(--accent) 28%, transparent);
   color: var(--foreground);
 }
@@ -458,42 +462,120 @@ body {
 ::view-transition-new(root) {
   animation: none;
 }
-/* Pieces of the frame, in paint order, so the sky can grow and shrink under
-   the others instead of the whole page cross-fading. */
-[data-vt="sky"] {
-  view-transition-name: sky;
+/* From page to page the sky stays and the horizon moves: the bare sheet glides
+   to its new height, the old words leave, and the new ones drift in from the
+   side their page lies on (along the rail, or along the phone's dock). */
+::view-transition-group(.screen),
+::view-transition-old(.screen) {
+  animation: none;
 }
-[data-vt="topbar"] {
-  view-transition-name: topbar;
+::view-transition-new(.screen) {
+  animation: fade-in 200ms ease-out both;
 }
-[data-vt="body"] {
-  view-transition-name: body;
+[data-vt="sheet"] {
+  view-transition-name: sheet;
 }
-[data-vt="rail"] {
-  view-transition-name: rail;
+::view-transition-group(sheet) {
+  z-index: 1;
+  animation-duration: 290ms;
+  /* It may cross most of the screen: --ease-out would jump at the start. */
+  animation-timing-function: cubic-bezier(0.35, 0.3, 0.25, 1);
 }
+::view-transition-old(sheet) {
+  display: none;
+}
+::view-transition-new(sheet) {
+  animation: none;
+}
+/* A name on both sides means the page is the same (another month, say), and
+   then its words stay as they are. */
+[data-vt="words"] {
+  view-transition-class: words;
+}
+[data-vt="words"][data-part="body"] {
+  view-transition-class: words words-body;
+}
+::view-transition-group(.words) {
+  z-index: 2;
+  animation: none;
+}
+::view-transition-new(.words) {
+  animation: none;
+}
+::view-transition-old(.words) {
+  display: none;
+}
+::view-transition-old(.words):only-child {
+  display: block;
+  animation: fade-out 80ms ease-out both;
+}
+::view-transition-new(.words):only-child {
+  animation:
+    fade-in 180ms ease-out 50ms both,
+    from-next 240ms var(--ease-out) 50ms both;
+}
+/* The sheet's own words wait until the sheet is behind them. */
+::view-transition-new(.words-body):only-child {
+  animation-delay: 110ms;
+  animation-duration: 180ms;
+}
+/* The way is told by the animation's name and not by a variable on :root: that
+   would restyle every element of the page, just when it has to be quick. */
+:root[data-way="back"]::view-transition-new(.words):only-child {
+  animation-name: fade-in, from-previous;
+}
+@keyframes from-next {
+  from {
+    translate: 18px 0;
+  }
+}
+@keyframes from-previous {
+  from {
+    translate: -18px 0;
+  }
+}
+@media (min-width: 64rem) {
+  @keyframes from-next {
+    from {
+      translate: 0 18px;
+    }
+  }
+  @keyframes from-previous {
+    from {
+      translate: 0 -18px;
+    }
+  }
+}
+/* First light along the horizon as a page opens. */
+.horizon-light {
+  position: absolute;
+  inset: -14px 0 auto;
+  height: 28px;
+  background:
+    radial-gradient(50% 1.5px at 50% 14px, var(--dawn), transparent),
+    radial-gradient(42% 14px at 50% 14px, var(--dawn), transparent);
+  clip-path: inset(0 0 13px);
+  opacity: 0;
+  pointer-events: none;
+  animation: first-light 290ms ease-out;
+}
+@keyframes first-light {
+  from {
+    opacity: 1;
+    transform: scaleX(0.5);
+  }
+}
+/* The phone's dock stays in front of the pages. */
 [data-vt="dock"] {
   view-transition-name: dock;
 }
-::view-transition-group(sky),
-::view-transition-group(body) {
-  animation-duration: 280ms;
-  animation-timing-function: var(--ease-out);
+::view-transition-group(dock) {
+  z-index: 3;
+  animation: none;
 }
-::view-transition-old(sky),
-::view-transition-new(sky) {
-  height: 100%;
-  animation-duration: 200ms;
-}
-::view-transition-old(body),
-::view-transition-old(topbar),
-::view-transition-old(rail),
 ::view-transition-old(dock) {
   display: none;
 }
-::view-transition-new(body),
-::view-transition-new(topbar),
-::view-transition-new(rail),
 ::view-transition-new(dock) {
   animation: none;
 }
@@ -509,10 +591,6 @@ body {
   from {
     transform: translateY(10px);
   }
-}
-::view-transition-group(.glide) {
-  animation-duration: 240ms;
-  animation-timing-function: var(--ease-out);
 }
 /* Moving through time: next slides in from the right, previous from the left. */
 ::view-transition-old(.time-next),

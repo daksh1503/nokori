@@ -12,9 +12,8 @@ import { VacationsSection } from "@/components/settings/vacations";
 import { useQuery } from "@/lib/query";
 
 /**
- * Settings (SPEC §12.13), in order of what each part affects: your limits,
- * jobs and vacations change what you can work; the rest changes how Nokori
- * looks. Everything on the page saves as it is changed.
+ * Settings (SPEC §12.13): you first, then your limits, jobs and vacations,
+ * which change what you can work, then how Nokori looks. Everything on the page saves as it is changed.
  */
 export function SettingsPage() {
   const t = useTranslations("Settings");
@@ -40,10 +39,10 @@ export function SettingsPage() {
         <div className="lg:grid lg:grid-cols-[184px_minmax(0,1fr)] lg:gap-x-12 xl:gap-x-16">
           <SectionNav titles={titles} ready={ready} />
           <div className="grid min-w-0 grid-cols-1 gap-14 lg:gap-18">
+            <ProfileSection title={titles.profile} />
             <LimitsSection title={titles.limits} />
             <JobsSection title={titles.jobs} />
             <VacationsSection title={titles.vacations} />
-            <ProfileSection title={titles.profile} />
             <DeviceSection title={titles.appearance} />
             <Section
               id="account"

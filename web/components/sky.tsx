@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
 
 import { useIntro } from "@/components/scene";
-import { CLOUD, skyAt, skyGradient, type Rgb } from "@/lib/sky";
+import { CLOUD, roomFor, skyAt, skyGradient, type Rgb } from "@/lib/sky";
 import { applyTheme, readThemeChoice, type Theme } from "@/lib/theme";
 import { useTheme } from "@/lib/use-theme";
 
@@ -34,7 +34,11 @@ col+=star*s*.7*(1.-smoothstep(.15,.6,y))*vec3(.85,.92,1.);
 col+=(h(gl_FragCoord.xy)-.5)/200.;
 gl_FragColor=vec4(col,1.);}`;
 
-type Painter = { paint: (minute: number, theme: Theme) => void };
+type Painter = {
+  paint: (minute: number, theme: Theme) => void;
+  /** Reads the size of the sky it is in: once per page, as it costs a layout. */
+  measure: () => void;
+};
 
 function createPainter(canvas: HTMLCanvasElement): Painter | null {
   const gl = canvas.getContext("webgl", {
@@ -68,18 +72,33 @@ function createPainter(canvas: HTMLCanvasElement): Painter | null {
   ) as WebGLUniformLocation[];
   const rgb = (loc: WebGLUniformLocation, v: Rgb) =>
     gl.uniform3f(loc, v[0] / 255, v[1] / 255, v[2] / 255);
+  let painted = "";
+  let size = { width: 0, height: 0 };
   return {
+    measure() {
+      const host = canvas.parentElement;
+      if (host) size = { width: host.clientWidth, height: host.clientHeight };
+    },
     paint(minute, theme) {
-      const sky = skyAt(minute, theme);
+      if (!canvas.parentElement) return;
       // Half resolution is plenty for a sky and keeps phones cool.
       const scale = Math.min(window.devicePixelRatio || 1, 2) * 0.6;
-      const w = Math.max(1, Math.round(canvas.clientWidth * scale));
-      const h = Math.max(1, Math.round(canvas.clientHeight * scale));
-      if (canvas.width !== w || canvas.height !== h) {
-        canvas.width = w;
-        canvas.height = h;
-        gl.viewport(0, 0, w, h);
-      }
+      const w = Math.max(1, Math.round(size.width * scale));
+      const h = Math.max(1, Math.round(size.height * scale));
+      // Already on the canvas: a new page often has the sky of the last one.
+      const wanted = [w, h, scale, minute, theme].join();
+      if (wanted === painted) return;
+      painted = wanted;
+      // Every page's sky has its own height, and resizing the canvas makes the
+      // browser wait for the GPU. So it only ever grows; the sky is drawn in
+      // its lower left corner and the host cuts off the rest.
+      const room = roomFor(canvas, w, h);
+      if (canvas.width !== room.width) canvas.width = room.width;
+      if (canvas.height !== room.height) canvas.height = room.height;
+      canvas.style.width = `${room.width / scale}px`;
+      canvas.style.height = `${room.height / scale}px`;
+      gl.viewport(0, 0, w, h);
+      const sky = skyAt(minute, theme);
       gl.uniform2f(r!, w, h);
       rgb(a!, sky.top);
       rgb(b!, sky.mid);
@@ -100,7 +119,7 @@ let shared: { canvas: HTMLCanvasElement; painter: Painter | null } | undefined;
 function sharedSky() {
   if (!shared) {
     const canvas = document.createElement("canvas");
-    canvas.className = "block size-full";
+    canvas.className = "absolute bottom-0 left-0 max-w-none";
     shared = { canvas, painter: createPainter(canvas) };
     // The browser may take the GPU back (sleep, many tabs): the CSS gradient
     // underneath shows until the next page load.
@@ -150,6 +169,7 @@ export function Sky({
     const el = host.current!;
     const { canvas, painter } = sharedSky();
     el.append(canvas);
+    painter?.measure();
     const paintNow = (share = 1) =>
       shared?.painter?.paint(latest.current.minute * share, latest.current.theme);
     paintNow();
@@ -171,7 +191,10 @@ export function Sky({
     }
     const resize =
       typeof ResizeObserver === "function"
-        ? new ResizeObserver(() => !sweeping.current && paintNow())
+        ? new ResizeObserver(() => {
+            shared?.painter?.measure();
+            if (!sweeping.current) paintNow();
+          })
         : null;
     resize?.observe(el);
     return () => {

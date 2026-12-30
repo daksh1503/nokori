@@ -85,3 +85,9 @@ export function skyGradient(minute: number, theme: Theme = "dark"): string {
   const s = skyAt(minute, theme);
   return `linear-gradient(to bottom, ${rgb(s.top)} 0%, ${rgb(s.mid)} 55%, ${rgb(s.low)} 100%)`;
 }
+
+/** The canvas size that fits w × h: never smaller than it was, and in steps. */
+export function roomFor(now: { width: number; height: number }, w: number, h: number) {
+  const step = (v: number) => Math.ceil(v / 128) * 128;
+  return { width: Math.max(now.width, step(w)), height: Math.max(now.height, step(h)) };
+}

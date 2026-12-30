@@ -74,6 +74,17 @@ The product owner asked for a high-tech UI that makes people say "wow" on Home, 
 - **Checked:** the API tests on Postgres and on the in-memory store; 429 unit tests, among them that the engine answers like the real API did in `e2e/recorded`; end-to-end tests on phone and desktop; `demo.spec.ts` also in Playwright's WebKit. There the policy's `upgrade-insecure-requests` has to be left out, because WebKit applies it to `http://localhost` too.
 - **Known:** on a desktop the "Shift deleted. Undo" message lies over the Save button of the shift sheet for up to 20 seconds. Older than this work.
 
+### Smooth page changes (2026-12-31, branch `fix/smooth-navigation`)
+- **Why Calendar and Settings felt slow:** every page's sky has its own height, so each page change resized the WebGL canvas and drew it three times (one first visit to Calendar on the live site froze for 300 ms). Calendar and Settings also loaded their data only once open, so placeholders showed first and Calendar then grew by 132px.
+- **The sky's canvas only grows** (`roomFor` in `lib/sky.ts`); each page draws in a corner of it, once.
+- **The other pages load ahead** (`lib/load-ahead.ts`), 0.6 s after the first page. A failed load ahead is forgotten, so opening the page tries again.
+- **Date formatters are made once** (`dateFormat` in `lib/dates.ts`).
+- **The horizon moves from page to page** (`Screen`, `Words` and the sheet in `app-shell.tsx`, 290 ms in all): the old text leaves in 80 ms, the bare sheet glides to its new height with a line of light on its edge, and the new text drifts in from the side its page lies on. Before, the title was missing until the end, the sheet flew up with the new page on it and the menu jumped. React only animates a new page from its outermost element, so `Screen` must stay there.
+- **Shorter wait after a click:** every element was restyled three times per page change. Two were avoidable: `::selection` with variables in it (now `body ::selection`) and a variable set on `:root` (now an animation name). The sky measures its size once, and the unlit LED dots are one shape. On a processor slowed 4x, the median wait from click to motion went from 132 to 93 ms (Home) and 120 to 97 ms (Calendar). The horizon also starts gently instead of jumping 146px in its first frame.
+- **With a mouse, pages open on the press** (`useAim` in `app-shell.tsx`): with 100 ms between press and release, the time from press to motion went from 144 to 41 ms. Keeping all pages built in the background (`<Activity>`) was tried and gave no clear gain, so it was left out.
+- **Settings starts with "You"**, and "This device" is now "Appearance".
+- **Checked:** 432 unit tests; Playwright 70 passed, 2 skipped. In 8 first visits each, before and after: placeholders in 8, then in none.
+
 ### Faster checks (2026-12-31, branch `ci/faster-checks`)
 - **About 70 seconds instead of 3 minutes** from push to all green, with the same checks and the same 66 browser tests. `ci.yml` became `ci-api.yml` and `ci-web.yml`: their jobs run side by side, and the browser tests are split over 3 machines. The first run after a Go dependency changes takes about 90 seconds, because the Go cache starts empty.
 - **Skipped only when it cannot matter:** documents alone skip both, `web/` alone skips the Go checks. Every push to `main` runs everything.

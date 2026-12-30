@@ -6,9 +6,12 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   ViewTransition,
+  type MouseEvent,
+  type PointerEvent,
   type ReactNode,
 } from "react";
 
@@ -25,6 +28,7 @@ import { useClock } from "@/lib/clock";
 import { todayIn } from "@/lib/dates";
 import { landOnNewPage } from "@/lib/focus";
 import { useFormat } from "@/lib/format";
+import { useLoadAhead } from "@/lib/load-ahead";
 import { useRefreshOnReturn } from "@/lib/query";
 import { useSession, useSignOut } from "@/lib/session";
 
@@ -85,6 +89,60 @@ function useActive() {
   return (href: string) => path === href || path.startsWith(`${href}/`);
 }
 
+/**
+ * Opening a page from the menu. With a mouse it opens on the press, not the
+ * release: the tenth of a second in between is enough to get the page ready.
+ * Letting go anywhere else goes back, so a press can still be called off
+ * (WCAG 2.5.2). A finger only opens on release, as it may be starting a swipe,
+ * but the highlight answers every press at once.
+ */
+function useAim() {
+  const active = useActive();
+  const router = useRouter();
+  const path = usePathname();
+  const at = nav.findIndex(({ href }) => active(href));
+  // Remembers where it was pressed from, so arriving anywhere ends it.
+  const [press, setPress] = useState<{ from: number; to: number; sure: boolean } | null>(null);
+  /** The page already opened by a press whose click is still to come. */
+  const opened = useRef<number | null>(null);
+  const plain = (e: MouseEvent) =>
+    e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+  const undo = () => setPress((p) => (p?.sure ? p : null));
+
+  const open = (link: Element, to: number) => {
+    const back = path + window.location.search;
+    opened.current = to;
+    router.push(nav[to]!.href);
+    const end = (e: Event) => {
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      if (e.type === "pointerup" && link.contains(e.target as Node)) return;
+      opened.current = null;
+      setPress(null);
+      router.replace(back);
+    };
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  };
+  const aim = (to: number) => ({
+    draggable: false,
+    onPointerDown: (e: PointerEvent) => {
+      if (!plain(e)) return;
+      const now = e.pointerType === "mouse" && to !== at;
+      setPress({ from: at, to, sure: now });
+      if (now) open(e.currentTarget, to);
+    },
+    onClick: (e: MouseEvent) => {
+      if (opened.current === to) e.preventDefault();
+      else setPress(plain(e) ? { from: at, to, sure: true } : null);
+      opened.current = null;
+    },
+    onPointerLeave: undo,
+    onPointerCancel: undo,
+  });
+  return { active, aim, shown: press && press.from === at ? press.to : at };
+}
+
 function useLeave() {
   const signOut = useSignOut();
   const router = useRouter();
@@ -135,13 +193,10 @@ const railItem =
 /** The desktop rail: dark at night, white in light mode. */
 function Rail() {
   const t = useTranslations("Nav");
-  const active = useActive();
+  const { active, aim, shown } = useAim();
   const { busy, leave } = useLeave();
   return (
-    <aside
-      data-vt="rail"
-      className="z-30 hidden w-24 shrink-0 border-r border-rail-line bg-rail text-rail-ink forced-color-adjust-none lg:block"
-    >
+    <aside className="z-30 hidden w-24 shrink-0 border-r border-rail-line bg-rail text-rail-ink forced-color-adjust-none lg:block">
       <div className="sticky top-0 flex h-dvh flex-col items-stretch gap-6 overflow-y-auto px-3 py-5">
         <Link
           href="/home"
@@ -150,22 +205,21 @@ function Rail() {
           <LogoMark className="size-8" />
           <span className="sr-only">{t("logoHome")}</span>
         </Link>
-        <nav aria-label={t("label")} className="grid gap-1.5">
-          {nav.map(({ href, key, Icon }) => (
+        <nav aria-label={t("label")} className="relative grid auto-rows-fr gap-1.5">
+          {/* One highlight behind the icons, sliding to the page you open. */}
+          <span
+            aria-hidden="true"
+            style={{ transform: `translateY(calc(${Math.max(shown, 0)} * (100% + 0.375rem)))` }}
+            className={`absolute inset-x-0 top-0 h-[calc((100%-0.75rem)/3)] rounded-2xl bg-rail-active transition-[transform,opacity] duration-200 ease-(--ease-out) ${shown < 0 ? "opacity-0" : ""}`}
+          />
+          {nav.map(({ href, key, Icon }, i) => (
             <Link
               key={href}
               href={href}
+              {...aim(i)}
               aria-current={active(href) ? "page" : undefined}
               className={railItem}
             >
-              {active(href) ? (
-                <ViewTransition name="rail-active" share="glide" default="none">
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-0 -z-10 rounded-2xl bg-rail-active"
-                  />
-                </ViewTransition>
-              ) : null}
               <Icon className="size-[22px]" aria-hidden="true" />
               {t(key)}
             </Link>
@@ -188,18 +242,23 @@ function Rail() {
 /** The phone dock: the rail, laid along the bottom. */
 function Dock() {
   const t = useTranslations("Nav");
-  const active = useActive();
+  const { active, aim, shown } = useAim();
   const sheets = useSheets();
   const item =
     "relative flex min-h-[60px] w-full flex-col items-center justify-center gap-1 rounded-2xl text-[min(0.75rem,3.6vw)] font-medium text-rail-muted transition-colors duration-150 focus-visible:outline-rail-ink aria-[current=page]:text-rail-ink";
-  const link = ({ href, key, Icon }: (typeof nav)[number]) => (
+  const link = ({ href, key, Icon }: (typeof nav)[number], i: number) => (
     <li key={href}>
-      <Link href={href} aria-current={active(href) ? "page" : undefined} className={item}>
+      <Link
+        href={href}
+        {...aim(i)}
+        aria-current={active(href) ? "page" : undefined}
+        className={item}
+      >
         <Icon className="size-[22px]" aria-hidden="true" />
         {t(key)}
         <span
           aria-hidden="true"
-          className={`absolute top-1 h-[3px] w-5 rounded-full bg-rail-mark transition-opacity duration-150 ${active(href) ? "opacity-100" : "opacity-0"}`}
+          className={`absolute top-1 h-[3px] w-5 rounded-full bg-rail-mark transition-opacity duration-150 ${shown === i ? "opacity-100" : "opacity-0"}`}
         />
       </Link>
     </li>
@@ -211,7 +270,7 @@ function Dock() {
       className="fixed inset-x-0 bottom-0 z-30 border-t border-rail-line bg-rail px-2 pb-[env(safe-area-inset-bottom)] text-rail-ink forced-color-adjust-none lg:hidden"
     >
       <ul className="mx-auto grid max-w-lg grid-cols-4 items-center">
-        {nav.slice(0, 2).map(link)}
+        {nav.slice(0, 2).map((x, i) => link(x, i))}
         <li>
           <button
             type="button"
@@ -224,7 +283,7 @@ function Dock() {
             {t("addShift")}
           </button>
         </li>
-        {nav.slice(2).map(link)}
+        {link(nav[2], 2)}
       </ul>
     </nav>
   );
@@ -240,10 +299,7 @@ function TopBar() {
   const kbd =
     "ml-1 hidden min-w-6 rounded-md px-1.5 py-0.5 text-center text-xs font-medium xl:inline-block";
   return (
-    <div
-      data-vt="topbar"
-      className="relative flex min-h-16 flex-wrap items-center gap-x-3 lg:min-h-20"
-    >
+    <div className="relative flex min-h-16 flex-wrap items-center gap-x-3 lg:min-h-20">
       <Link
         href="/home"
         className="flex min-h-11 items-center rounded-lg text-white focus-visible:outline-white lg:hidden"
@@ -286,6 +342,33 @@ function TopBar() {
 }
 
 /**
+ * The sky part of a page, fading in over the one before it. It must be the
+ * outermost thing in PageSky: React only animates a new page
+ * from there, and whatever is left out stays hidden until the fade is over.
+ */
+function Screen({ children }: { children: ReactNode }) {
+  return (
+    <ViewTransition enter="screen" exit="screen" default="none">
+      {children}
+    </ViewTransition>
+  );
+}
+
+/**
+ * What is written on a part of the page. Named after the page, so that on a
+ * page change the old words leave before the new ones arrive, instead of both
+ * being readable on top of each other.
+ */
+function Words({ part, children }: { part: "sky" | "body"; children: ReactNode }) {
+  const page = usePathname().replace(/\W/g, "");
+  return (
+    <div data-vt="words" data-part={part} style={{ viewTransitionName: `words-${part}-${page}` }}>
+      {children}
+    </div>
+  );
+}
+
+/**
  * The top of a page, on the sky (SPEC §9.1): the bar with the clock and
  * actions, then whatever the page puts under it, in white ink. As tall as
  * its content; <PageBody> overlaps its lower edge.
@@ -294,31 +377,35 @@ export function PageSky({ children }: { children: ReactNode }) {
   const user = useUser();
   const { minute } = useClock(user.timezone);
   return (
-    <div className="relative isolate overflow-x-clip pb-7 text-deck-ink forced-color-adjust-none">
-      <div data-vt="sky" className="absolute inset-0 -z-10 overflow-hidden">
-        <Sky minute={minute} className="size-full" />
+    <Screen>
+      <div className="relative isolate overflow-x-clip pb-7 text-deck-ink forced-color-adjust-none">
+        <div className="absolute inset-0 -z-10 overflow-hidden">
+          <Sky minute={minute} className="relative size-full" />
+        </div>
+        {user.isDemo ? <DemoLine /> : null}
+        <div className={gutter}>
+          <TopBar />
+          <Words part="sky">{children}</Words>
+        </div>
       </div>
-      {user.isDemo ? <DemoLine /> : null}
-      <div className={gutter}>
-        <TopBar />
-        <ViewTransition enter="page" exit="page" default="none">
-          <div>{children}</div>
-        </ViewTransition>
-      </div>
-    </div>
+    </Screen>
   );
 }
 
-/** The page's sheet: overlaps the sky with a rounded top edge. */
+/**
+ * The page's sheet: overlaps the sky with a rounded top edge. That edge is the
+ * horizon: on a page change it glides to its new height, lit for a moment.
+ */
 export function PageBody({ children }: { children: ReactNode }) {
   return (
     <div
-      data-vt="body"
+      data-vt="sheet"
       className="relative -mt-7 flex-1 rounded-t-[28px] bg-background pt-6 pb-32 sm:pt-8 lg:pb-14"
     >
-      <ViewTransition enter="page" exit="page" default="none">
-        <div className={gutter}>{children}</div>
-      </ViewTransition>
+      <span aria-hidden="true" className="horizon-light" />
+      <div className={gutter}>
+        <Words part="body">{children}</Words>
+      </div>
     </div>
   );
 }
@@ -358,10 +445,20 @@ export function AppShell({ children }: { children: ReactNode }) {
 function ShellInner({ children }: { children: ReactNode }) {
   const t = useTranslations("Nav");
   useRefreshOnReturn(["status", "calendar", "shifts"]);
+  const today = useToday();
+  useLoadAhead(today);
   // A link inside a page goes away with it. Carry on from the new page's title
   // instead of the top of the document; the rail and dock keep their focus.
   const path = usePathname();
   const shown = useRef(path);
+  // Which way the new page lies in the navigation: its words come from there.
+  const place = nav.findIndex(({ href }) => path.startsWith(href));
+  const from = useRef(place);
+  useLayoutEffect(() => {
+    if (from.current === place) return;
+    document.documentElement.dataset.way = place > from.current ? "on" : "back";
+    from.current = place;
+  }, [place]);
   useEffect(() => {
     if (shown.current === path) return;
     shown.current = path;
@@ -369,7 +466,7 @@ function ShellInner({ children }: { children: ReactNode }) {
     if (!at || at === document.body) return landOnNewPage();
   }, [path]);
   return (
-    <SheetsProvider today={useToday()} timeZone={useUser().timezone}>
+    <SheetsProvider today={today} timeZone={useUser().timezone}>
       <div className="app flex min-h-dvh flex-1 bg-background text-foreground">
         <a
           href="#main"
