@@ -11,8 +11,6 @@ import { TextField } from "@/components/ui/field";
 import { SlipButton } from "@/components/ui/panel";
 import { Segmented } from "@/components/ui/segmented";
 import type { PermitStatus } from "@/lib/api";
-import { todayIn } from "@/lib/dates";
-import { useFormat } from "@/lib/format";
 import { useMovement } from "@/lib/movement";
 import { permitPic } from "@/lib/pixel/extra";
 import { once } from "@/lib/pixel/px";
@@ -147,7 +145,7 @@ export function NameBox({ onClose }: Props) {
       <dl className="flex flex-col gap-3">
         <div>
           <dt className="text-tight font-bold">{t("email")}</dt>
-          <dd className="wrap-anywhere">{user.isDemo ? <DemoNote /> : user.email}</dd>
+          <dd className="wrap-anywhere">{user.isDemo ? t("demoAccount") : user.email}</dd>
         </div>
         <div>
           <dt className="text-tight font-bold">{t("language")}</dt>
@@ -156,16 +154,6 @@ export function NameBox({ onClose }: Props) {
       </dl>
     </SettingBox>
   );
-}
-
-/** What a demo account is, and when it goes. */
-function DemoNote() {
-  const t = useTranslations("Settings");
-  const f = useFormat();
-  const user = useUser();
-  if (!user.demoExpiresAt) return t("demoAccount");
-  const day = todayIn(user.timezone, new Date(user.demoExpiresAt));
-  return t("demoAccountUntil", { date: f.date(day, "weekday") });
 }
 
 export function LeaveBox({ onClose }: Props) {

@@ -6,27 +6,9 @@ import { useRef } from "react";
 import { SceneBox, useScene } from "@/components/town/scene";
 import { Sign } from "@/components/ui/panel";
 import { usePathname } from "@/i18n/navigation";
-import { todayIn } from "@/lib/dates";
-import { useFormat } from "@/lib/format";
 
 import { abovePic, aboveOf } from "./demo-scene";
 import { SignOutButton } from "./sign-out-button";
-import { useUser } from "./user";
-
-/** When the demo ends, on the clock of the student. */
-function useDemoWords(): string {
-  const t = useTranslations("Demo");
-  const f = useFormat();
-  const { demoExpiresAt, timezone } = useUser();
-  if (!demoExpiresAt) return t("banner");
-  const end = new Date(demoExpiresAt);
-  const time = new Intl.DateTimeFormat("en-GB", {
-    timeZone: timezone,
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(end);
-  return t("bannerUntil", { date: f.date(todayIn(timezone, end), "weekday"), time });
-}
 
 /**
  * The sign of the demo: a board on two cords over every screen, hanging from
@@ -34,7 +16,6 @@ function useDemoWords(): string {
  */
 export function DemoBar() {
   const t = useTranslations("Demo");
-  const words = useDemoWords();
   const above = aboveOf(usePathname());
   const signRef = useRef<HTMLDivElement>(null);
   const { boxRef, canvasRef } = useScene(({ g, stage }, { unit, width, height }) => {
@@ -62,7 +43,7 @@ export function DemoBar() {
       >
         <div ref={signRef} className="mt-1 flex min-w-0">
           <Sign className="min-w-0 gap-1! text-label">
-            <span className="min-w-0 font-medium">{words}</span>
+            <span className="min-w-0 font-medium">{t("banner")}</span>
             {/* the board is lower than a finger needs: the key reaches over its edges */}
             <SignOutButton
               className="-mt-3 -mb-2 min-h-11! shrink-0 pt-1! pb-0! text-label"

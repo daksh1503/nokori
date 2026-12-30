@@ -68,6 +68,16 @@ export class FakeApi {
   };
 }
 
+/**
+ * In place of the demo engine (public/demo/worker.js): asks under /api, where the
+ * recorded answers are. demo.spec.ts is about the engine itself.
+ */
+const RECORDED_DEMO = `self.onmessage = async ({ data: { id, method, path, body } }) => {
+  const headers = { "Content-Type": "application/json" };
+  const answer = await fetch(path, { method, headers, body: body || undefined });
+  self.postMessage({ id, status: answer.status, body: await answer.text() });
+};`;
+
 type Fixtures = {
   /** Which recorded account this test is about. */
   account: AccountName;
@@ -87,6 +97,9 @@ export const test = base.extend<Fixtures>({
       await page.route("**/api/**", (route) =>
         // the page may be closed while an answer is on its way
         api.handle(route).catch(() => undefined),
+      );
+      await page.route("**/demo/worker.js", (route) =>
+        route.fulfill({ contentType: "text/javascript", body: RECORDED_DEMO }),
       );
       await use(api);
       await recorder?.save();

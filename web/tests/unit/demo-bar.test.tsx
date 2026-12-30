@@ -15,18 +15,9 @@ const open = (user: Partial<User>) =>
       <DemoBar />
     </UserContext.Provider>,
   );
-const plain = (text: string | null) => text?.replace(/\u00a0/g, " ");
 
-it.each([
-  ["Asia/Tokyo", "Demo: ends Tue 29 Dec, 22:40"],
-  ["Pacific/Auckland", "Demo: ends Wed 30 Dec, 02:40"],
-])("says when the demo ends on the clock of %s", (timezone, words) => {
-  open({ timezone, demoExpiresAt: "2026-12-29T13:40:00Z" });
-  expect(plain(screen.getByText(/^Demo/).textContent)).toBe(words);
-  expect(screen.getByRole("button", { name: "End demo" })).toBeInTheDocument();
-});
-
-it("says how long a demo lasts when its end is not known", () => {
+it("says that a refresh resets the demo, and leads out of it", () => {
   open({});
-  expect(screen.getByText("Demo: data resets in 24 hours")).toBeInTheDocument();
+  expect(screen.getByText("Demo: resets when you refresh")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "End demo" })).toBeInTheDocument();
 });

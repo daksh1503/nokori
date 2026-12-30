@@ -12,11 +12,18 @@ export type SessionState =
   | { status: "error"; user?: undefined; error: unknown; retry: () => void }
   | { status: "signedIn"; user: User };
 
-/** The signed-in user, from GET /api/me (a 401 means signed out). */
+/**
+ * 401: nobody is signed in. 404: this site has no API behind it, only the demo in
+ * the browser, so nobody can be. The API itself never says 404 to this question.
+ */
+const isNobody = (error: unknown) =>
+  error instanceof ApiError && (error.status === 401 || error.status === 404);
+
+/** The signed-in user, from GET /api/me. */
 export function useSession(): SessionState {
   const { data, error, loading, refetch } = useQuery("me", (api) => api.me());
   if (loading) return { status: "loading", retry: refetch };
-  if (error instanceof ApiError && error.status === 401) return { status: "signedOut", was: data };
+  if (isNobody(error)) return { status: "signedOut", was: data };
   // Asked again without an answer: who was there is still there as far as we know.
   if (data) return { status: "signedIn", user: data };
   if (error) return { status: "error", error, retry: refetch };

@@ -20,6 +20,7 @@ import {
 } from "react";
 
 import { createApiClient, type ApiClient } from "./api";
+import { withDemo } from "./demo";
 
 type Entry = {
   data?: unknown;
@@ -187,9 +188,10 @@ type DataContextValue = { api: ApiClient; cache: QueryCache };
 
 /** The real API client. A 401 from any request makes the cache ask for the session again. */
 function watchedClient(cache: QueryCache): ApiClient {
+  const send = withDemo((...request) => fetch(...request));
   return createApiClient({
     fetch: async (...request) => {
-      const response = await fetch(...request);
+      const response = await send(...request);
       if (response.status === 401) cache.recheckSession();
       return response;
     },

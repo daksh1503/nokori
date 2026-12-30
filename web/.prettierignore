@@ -7,3 +7,4 @@ test-results
 package-lock.json
 AGENTS.md
 e2e/recorded
+public/demo/wasm_exec.js

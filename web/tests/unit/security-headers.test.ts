@@ -50,6 +50,12 @@ describe("vercel.json security headers", () => {
     }
   });
 
+  it("lets the WebAssembly of the demo run, only in scripts", () => {
+    const allowing = Object.keys(csp).filter((name) => csp[name]!.includes("'wasm-unsafe-eval'"));
+    expect(allowing).toEqual(["script-src"]);
+    expect(csp["worker-src"]).toEqual(["'self'"]);
+  });
+
   it("only allows Google Sign-In as a third-party origin", () => {
     const external = Object.values(csp)
       .flat()

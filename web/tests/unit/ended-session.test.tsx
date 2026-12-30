@@ -79,6 +79,22 @@ describe("when the session has ended", () => {
     expect(server.asked).toBe(2);
   });
 
+  it("a site without an API behind it is the same as not being signed in", async () => {
+    vi.stubGlobal("fetch", async () => new Response("<h1>Not found</h1>", { status: 404 }));
+    render(
+      <NextIntlClientProvider locale="en" messages={messages} timeZone="Asia/Tokyo">
+        <DataProvider>
+          <AuthGate>
+            <Jobs />
+          </AuthGate>
+          <SessionEnded />
+        </DataProvider>
+      </NextIntlClientProvider>,
+    );
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
+    expect(screen.getByText(/Please sign in or try the demo first/)).toBeInTheDocument();
+  });
+
   it("someone who was never signed in is asked to do that first", async () => {
     open(null);
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));

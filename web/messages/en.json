@@ -120,8 +120,7 @@
   },
   "Demo": {
     "label": "Demo",
-    "banner": "Demo: data resets in 24 hours",
-    "bannerUntil": "Demo: ends {date}, {time}",
+    "banner": "Demo: resets when you refresh",
     "leave": "End demo"
   },
   "Auth": {
@@ -554,8 +553,7 @@
     "displayName": "Your name",
     "displayNameHint": "Only you see it.",
     "email": "Email",
-    "demoAccount": "None. This is a demo account.",
-    "demoAccountUntil": "None. This is a demo account. It is deleted on {date}.",
+    "demoAccount": "None. This is a demo account. It is gone when you refresh or close the page.",
     "language": "Language",
     "languageMore": "English. More languages are coming.",
     "leaveTitle": "Sign out",

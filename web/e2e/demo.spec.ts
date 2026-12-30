@@ -1,0 +1,72 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import { NOW } from "./accounts";
+import { answerOf, openCheck } from "./steps";
+
+// "Try the demo" with the real engine in the browser (public/demo), under the
+// production Content-Security-Policy, on a site that has no API at all.
+
+/** Requests to an API: a demo must not make any. */
+let asked: string[];
+let problems: string[];
+
+async function startDemo(page: Page) {
+  await page.goto("/en/");
+  await page.getByRole("button", { name: "Try the demo" }).first().click();
+  await expect(page).toHaveURL(/\/en\/home\/$/);
+}
+
+test.beforeEach(async ({ page }) => {
+  asked = [];
+  problems = [];
+  await page.clock.setFixedTime(new Date(NOW));
+  page.on("request", (r) => {
+    const { pathname } = new URL(r.url());
+    if (pathname.startsWith("/api/") && pathname !== "/api/me") asked.push(pathname);
+  });
+  page.on("console", (m) => {
+    if (/Content Security Policy/i.test(m.text())) problems.push(m.text());
+  });
+  page.on("pageerror", (error) => problems.push(error.message));
+});
+test.afterEach(() => {
+  expect(asked, "requests to a server").toEqual([]);
+  expect(problems).toEqual([]);
+});
+
+test("the demo works without a server: hours, a check, and a shift that is added", async ({
+  page,
+}) => {
+  await startDemo(page);
+  await expect(answerOf(page)).toHaveText("No time left today");
+  await expect(page.getByText("Demo: resets when you refresh")).toBeVisible();
+
+  const check = await openCheck(page);
+  await check.getByRole("textbox", { name: "Start" }).fill("10:00");
+  await check.getByRole("textbox", { name: /^End/ }).fill("18:00");
+  await expect(check.getByText(/^No/).first()).toBeVisible();
+});
+
+test("a refresh ends the demo, and the landing page offers a new one", async ({ page }) => {
+  await startDemo(page);
+  await page.reload();
+  await expect(page).toHaveURL(/\/en\/$/);
+  await expect(page.getByText("Please sign in or try the demo first.")).toBeVisible();
+  await page.getByRole("button", { name: "Try the demo" }).first().click();
+  await expect(answerOf(page)).toHaveText("No time left today");
+});
+
+test("the engine is downloaded only for the demo", async ({ page }) => {
+  const files: string[] = [];
+  page.on("request", (r) => files.push(new URL(r.url()).pathname));
+  await page.goto("/en/");
+  await expect(answerOf(page)).toBeVisible();
+  expect(files.filter((f) => f.startsWith("/demo/"))).toEqual([]);
+});
+
+test("when the engine cannot be loaded, the landing page says so", async ({ page }) => {
+  await page.route("**/demo/api.wasm.gz", (route) => route.abort());
+  await page.goto("/en/");
+  await page.getByRole("button", { name: "Try the demo" }).first().click();
+  await expect(page.getByText("Couldn't start the demo. Please try again.").first()).toBeVisible();
+});

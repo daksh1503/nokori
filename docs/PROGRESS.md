@@ -133,6 +133,17 @@ Milestone 5: AI shift import (extractor interface, Gemini implementation, valida
 - **`scripts/serve-static.mjs` can proxy `/api/*`** to a local Go API (`API_PROXY=http://localhost:8080`), matching Vercel's rewrite, to try the static build end to end on one origin.
 - **Fixed from Milestone 3:** the shift response still carried an unused `overlapsWith` field (always null); removed here. PR #6's branch still has it until this branch is merged.
 
+### The demo runs in the browser (2026-12-31)
+
+- Asked for by the owner: "Try the demo" works on a site without a backend. Real accounts still need the hosted API; only the demo uses the engine in the browser.
+- **It is the real API, not a copy of the rules:** `api/cmd/demo` compiles the router, validation and rules engine to WebAssembly. Only the store differs: `store.Store` is now an interface with two versions, `store.Postgres` and `internal/memstore`. A new query goes into `store.Querier`, and memstore does not compile until it has it.
+- **Kept apart:** `web/lib/demo.ts` sends every request of a demo to the worker and none to the server; without a demo it is the reverse. Signing in with Google ends a demo first.
+- **Proof that both agree:** the API's own tests also run on memstore (`memory_test.go`), and `demo-engine.test.ts` asks the committed file all 185 answers in `e2e/recorded`, which came from the real API on Postgres.
+- **After changing Go code run `make demo`** and commit `web/public/demo` and `web/scripts/demo-sources.json`; a web test fails until then. The file is committed because Vercel's build has no Go.
+- **A refresh ends the demo**, because shifts may not be kept in browser storage (SPEC §14). The visitor lands on the landing page and can start again. The sign over the screens says so.
+- **Size and speed:** 3.0 MB, downloaded on the tap. Measured from tap to Home on a Mac: about 0.4 s without a limit, 1.1 s at 30 Mbps, 2.9 s at 10 Mbps, 8.5 s at 3 Mbps. After that an answer takes 1 to 3 ms. Not measured on a real phone.
+- `GET /api/me` answered with 404 counts as "not signed in": a site without an API behind it.
+
 ### UI redesign, stage 6 (2026-12-30)
 
 - **Checks after the last change of code:** ESLint, Prettier, TypeScript, 963 unit tests, 164 browser tests (Chromium, phone and desktop size), `go test ./...` and golangci-lint all pass.
@@ -215,7 +226,7 @@ Milestone 5: AI shift import (extractor interface, Gemini implementation, valida
 
 ## Known issues / TODO
 
-- `vercel.json` still contains `REPLACE_WITH_CLOUD_RUN_URL`.
+- `vercel.json` still contains `REPLACE_WITH_CLOUD_RUN_URL`: sign-in does not work on the hosted sites yet. The demo does.
 - `GET /healthz` is not proxied by Vercel (only `/api/*` and `/cal/*`). That's fine because Cloud Run health checks hit the service directly.
 - SPEC typos: §12 subsections are numbered 9.1–9.4, and §6 lists "per-day worked minutes" twice. Cosmetic only.
 

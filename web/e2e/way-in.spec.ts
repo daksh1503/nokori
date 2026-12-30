@@ -29,7 +29,7 @@ test.describe("a visitor", () => {
     await demo.click();
     await expect(page).toHaveURL(/\/en\/home\/$/);
     await expect(answerOf(page)).toHaveText("No time left today");
-    await expect(page.getByText(/^Demo:\sends\sTue\s29\sDec,\s22:40$/)).toBeVisible();
+    await expect(page.getByText("Demo: resets when you refresh")).toBeVisible();
   });
 
   test("starts the demo with the keyboard alone", async ({ page }) => {

@@ -297,7 +297,7 @@ export class ApiError extends Error {
   }
 }
 
-type FetchLike = typeof fetch;
+export type FetchLike = typeof fetch;
 
 /**
  * A question that hangs longer than this has failed. Long enough for a server
