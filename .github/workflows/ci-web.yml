@@ -27,6 +27,7 @@ jobs:
   code:
     name: Web lint, format and types
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -50,6 +51,7 @@ jobs:
   unit:
     name: Web unit tests (${{ matrix.part }}/2)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
@@ -67,6 +69,7 @@ jobs:
   e2e:
     name: Web browser tests (${{ matrix.part }}/12)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     strategy:
       # One failure does not hide the others.
       fail-fast: false
@@ -83,6 +86,11 @@ jobs:
       # the same Playwright version, in a folder that npm ci does not touch.
       - name: Install the test browser, and the packages and the build meanwhile
         run: |
+          # The download server of Ubuntu stalls now and then: give up after 10 s and
+          # ask again. And no index of manual pages for a machine nobody reads them on.
+          printf 'Acquire::http::Timeout "10";\nAcquire::https::Timeout "10";\nAcquire::Retries "3";\n' |
+            sudo tee /etc/apt/apt.conf.d/99-ci > /dev/null
+          sudo rm -f /var/lib/man-db/auto-update
           version=$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")
           (cd "$RUNNER_TEMP" && npx --yes "playwright@$version" install --with-deps --only-shell chromium) &
           browser=$!

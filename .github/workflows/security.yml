@@ -22,6 +22,7 @@ jobs:
   go-vulns:
     name: Go vulnerabilities (govulncheck)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     defaults:
       run:
         working-directory: api
@@ -36,6 +37,7 @@ jobs:
   npm-audit:
     name: npm audit (production deps)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     defaults:
       run:
         working-directory: web
