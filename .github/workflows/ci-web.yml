@@ -1,20 +1,11 @@
 name: CI web
 
-# Skipped only when nothing but documents changed. Go code counts too: the demo in
-# the browser is made from it. Why `main` is not listed: see ci-api.yml.
+# Started by checks.yml, which also decides when it can be skipped.
 on:
-  pull_request:
-    paths-ignore: ["docs/**", "*.md"]
-  push:
-    branches: [redesign/ui-v2]
-    paths-ignore: ["docs/**", "*.md"]
+  workflow_call:
 
 permissions:
   contents: read
-
-concurrency:
-  group: ci-web-${{ github.ref }}
-  cancel-in-progress: true
 
 defaults:
   run:

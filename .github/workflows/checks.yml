@@ -1,0 +1,98 @@
+name: Checks
+
+# Every push to this branch goes through here. Vercel builds it at once, but it goes
+# live only after the last job, "Ready to go live", has passed (Vercel: project
+# nokori-pixel-town, Settings, Build and Deployment, Deployment Checks). Renaming that
+# job means changing it there too, or nothing goes live any more.
+#
+# `main` is not listed: it has its own workflows.
+on:
+  pull_request:
+  push:
+    branches: [redesign/ui-v2]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: What has to be checked
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      api: ${{ steps.needed.outputs.api }}
+      web: ${{ steps.needed.outputs.web }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      # Compared with the last push that passed, not with the push before: that one may
+      # have failed, and a change of documents after it must not take it live.
+      - name: Compare with the last version that passed
+        id: needed
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            base=$(git rev-parse HEAD^1)
+          else
+            base=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/checks.yml/runs" \
+              -f branch="$GITHUB_REF_NAME" -f event=push -f status=success -f per_page=1 \
+              --jq '.workflow_runs[0].head_sha // empty') || base=""
+          fi
+          if [ -n "$base" ] && [ "$base" != "$GITHUB_SHA" ] && git fetch -q --depth=1 origin "$base"; then
+            echo "Compared with $base"
+            git diff --name-only --no-renames "$base" HEAD > "$RUNNER_TEMP/changed"
+            cat "$RUNNER_TEMP/changed"
+            .github/scripts/needed-checks.sh < "$RUNNER_TEMP/changed" | tee -a "$GITHUB_OUTPUT"
+          else
+            echo "Nothing to compare with: everything is checked"
+            printf 'api=true\nweb=true\n' | tee -a "$GITHUB_OUTPUT"
+          fi
+
+  api:
+    name: API
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    uses: ./.github/workflows/ci-api.yml
+
+  web:
+    name: Web
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    uses: ./.github/workflows/ci-web.yml
+
+  security:
+    name: Security
+    uses: ./.github/workflows/security.yml
+
+  # Runs also after a failure or a cancelled job, and then fails: a job that is
+  # skipped would count as passed.
+  ready:
+    name: Ready to go live
+    needs: [changes, api, web, security]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every check has passed, or was not needed
+        shell: bash
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          SECURITY: ${{ needs.security.result }}
+          API: ${{ needs.api.result }} ${{ needs.changes.outputs.api }}
+          WEB: ${{ needs.web.result }} ${{ needs.changes.outputs.web }}
+        run: |
+          echo "changes: $CHANGES, security: $SECURITY, api: $API, web: $WEB"
+          [ "$CHANGES" = success ]
+          [ "$SECURITY" = success ]
+          [ "$API" = "success true" ] || [ "$API" = "skipped false" ]
+          [ "$WEB" = "success true" ] || [ "$WEB" = "skipped false" ]

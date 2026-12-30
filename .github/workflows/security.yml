@@ -4,9 +4,9 @@ name: Security
 # main build. The weekly run catches newly published vulnerabilities in code
 # that hasn't changed.
 on:
-  pull_request:
+  workflow_call: # checks.yml, on pushes to redesign/ui-v2 and on pull requests
   push:
-    branches: [main, redesign/ui-v2]
+    branches: [main]
   schedule:
     - cron: "0 0 * * 1" # Mondays 09:00 JST
   workflow_dispatch:

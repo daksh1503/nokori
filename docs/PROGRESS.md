@@ -146,11 +146,11 @@ Milestone 5: AI shift import (extractor interface, Gemini implementation, valida
 
 ### Checks on every push (2026-12-31)
 
-- **This branch had no checks** although every push goes live. Now `ci-api.yml`, `ci-web.yml` and `security.yml` run on every push to it. The first run was green: all 174 browser tests (12 parts), 987 unit tests (2 parts), the Go tests and every other check.
-- **Measured, from push to the last job:** 80 s with empty caches, 71 s with full ones. About 9 s of that is GitHub starting the machines. The slowest job was a browser part (61 s): 19 to 36 s go to installing the browser and its fonts, 8 to 18 s to the tests. More parts would hardly help.
+- **This branch had no checks** although every push goes live. Now every push to it is checked. The first run was green: all 174 browser tests (12 parts), 987 unit tests (2 parts), the Go tests and every other check.
+- **Measured, from push to the last job:** 80 s with empty caches, 71 to 88 s with full ones, depending on how long GitHub takes to give a machine. About 9 s of that is GitHub starting the machines. The slowest job was a browser part (61 s): 19 to 36 s go to installing the browser and its fonts, 8 to 18 s to the tests. More parts would hardly help.
 - **Known:** in two of the first four runs one of Ubuntu's servers sent the 22 MB of fonts for one browser part so slowly (170 KB/s) that the job took about three minutes. A time limit for silence does not help, because the data keeps coming. So the fonts are kept in GitHub's cache, and every job ends after 5 minutes at the latest. The package lists (7 MB) still come from Ubuntu.
-- **Skipped only when it cannot matter:** documents alone skip both CI workflows, `web/` alone skips the Go checks. `main` is not listed in the two CI files, because `paths-ignore` counts for every branch under `push`; it has its own copies.
-- **They do not hold a deployment back.** Vercel can wait for them (project settings, Deployment Checks), but a skipped workflow never reports back, so the skipping would first have to move inside the workflows.
+- **A push whose checks fail does not go live.** `checks.yml` starts the other three workflows, and its last job, "Ready to go live", passes only if every check passed or was not needed. Vercel (project `nokori-pixel-town`, Deployment Checks) keeps the version before online until then. Renaming that job means changing it in Vercel too.
+- **Skipped only when it cannot matter:** documents alone skip the API and web checks, `web/` alone skips the Go checks (`.github/scripts/needed-checks.sh`). The comparison is with the last push that passed, so a change of documents after a failed push does not take the failure live. `main` has its own workflows.
 
 ### Tests that could not fail (2026-12-31)
 

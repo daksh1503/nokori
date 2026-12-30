@@ -1,22 +1,11 @@
 name: CI API
 
-# Skipped only when a change cannot affect the Go code. GitHub uses the workflow
-# files of the branch that is pushed, and paths-ignore counts for every branch
-# listed under push. So `main` is not listed here: it has its own copy, which
-# runs everything. Should this branch ever be merged, keep the copy of main.
+# Started by checks.yml, which also decides when it can be skipped.
 on:
-  pull_request:
-    paths-ignore: ["docs/**", "*.md", "web/**"]
-  push:
-    branches: [redesign/ui-v2]
-    paths-ignore: ["docs/**", "*.md", "web/**"]
+  workflow_call:
 
 permissions:
   contents: read
-
-concurrency:
-  group: ci-api-${{ github.ref }}
-  cancel-in-progress: true
 
 defaults:
   run:
