@@ -112,7 +112,7 @@ func (q *Queries) JobHasShifts(ctx context.Context, arg JobHasShiftsParams) (boo
 }
 
 const listJobs = `-- name: ListJobs :many
-SELECT id, user_id, name, color, hourly_wage_yen, transport_yen_per_shift, pay_period_close_day, archived, created_at, updated_at FROM jobs WHERE user_id = $1 ORDER BY archived, created_at, id
+SELECT id, user_id, name, color, hourly_wage_yen, transport_yen_per_shift, pay_period_close_day, archived, created_at, updated_at FROM jobs WHERE user_id = $1 ORDER BY archived, created_at, name, id
 `
 
 func (q *Queries) ListJobs(ctx context.Context, userID pgtype.UUID) ([]Job, error) {
