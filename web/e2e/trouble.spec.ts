@@ -78,7 +78,7 @@ test("the calendar takes its signs down when the new hours fail", async ({ page,
   ).toBeVisible();
   const map = page.getByRole("grid");
   await expect(map.getByRole("button", { name: /left|over the limit/ })).toHaveCount(0);
-  await expect(map.getByRole("button", { name: /^Tue 5 Jan, 1 shift/ })).toBeVisible();
+  await expect(map.getByRole("button", { name: /^Tue 5, .*1 shift/ })).toBeVisible();
   // Nobody knows whether it is fixed, so nothing says that it is.
   await expect(page.getByText("is under the limit now")).toHaveCount(0);
 });

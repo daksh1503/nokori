@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import { housesFor, placeRooms, type Room } from "@/components/calendar/houses-scene";
-import { placeLabels, shortTime, timeLines, type WantedLabel } from "@/components/calendar/labels";
+import {
+  labelSizes,
+  placeLabels,
+  shortTime,
+  textWidth,
+  timeLines,
+  type WantedLabel,
+} from "@/components/calendar/labels";
+import { hasRoomToStick } from "@/components/calendar/scrolling";
 import type { Shift } from "@/lib/api";
 import { Road, roadPlanFor } from "@/lib/pixel/road";
 
@@ -108,6 +116,8 @@ describe("the rooms of a house", () => {
     from,
     to,
     late: false,
+    label: 18,
+    beside: false,
   });
 
   it("are high enough to press, stay on the wall and never cover each other", () => {
@@ -122,5 +132,27 @@ describe("the rooms of a house", () => {
     placed
       .slice(1)
       .forEach((r, i) => expect(r.top).toBeGreaterThanOrEqual(placed[i]!.top + placed[i]!.high));
+  });
+});
+
+describe("larger text", () => {
+  it.each([
+    ["a phone", 844, 64, 16, true],
+    ["a phone with Safari's bars", 664, 64, 16, true],
+    ["the smallest phone", 568, 64, 16, true],
+    ["a laptop at 400% zoom", 256, 64, 16, false],
+    ["a laptop at 200% zoom", 450, 64, 16, false],
+    ["a phone with text at 200%", 844, 160, 32, false],
+  ])("on %s (%i px) the box sticks to the window: %s", (_, height, head, rem, sticks) =>
+    expect(hasRoomToStick(height, head, rem)).toBe(sticks),
+  );
+
+  it("gives a plate two lines, and never cuts off the times", () => {
+    const [usual, large] = [labelSizes(51, 1), labelSizes(51, 2)];
+    expect(usual.plate.lines).toBe(1);
+    expect(large.plate.lines).toBe(2);
+    expect(large.plate.height).toBeGreaterThan(usual.plate.height * 3);
+    expect(large.times.font).toBeGreaterThan(usual.times.font);
+    expect(textWidth("15:30", large.times.font)).toBeLessThanOrEqual(large.room + 1);
   });
 });

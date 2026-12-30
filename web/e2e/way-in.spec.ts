@@ -29,7 +29,7 @@ test.describe("a visitor", () => {
     await demo.click();
     await expect(page).toHaveURL(/\/en\/home\/$/);
     await expect(answerOf(page)).toHaveText("No time left today");
-    await expect(page.getByText("Demo: data resets in 24 hours")).toBeVisible();
+    await expect(page.getByText(/^Demo:\sends\sTue\s29\sDec,\s22:40$/)).toBeVisible();
   });
 
   test("starts the demo with the keyboard alone", async ({ page }) => {
@@ -52,7 +52,7 @@ test.describe("a visitor", () => {
 
 test("leaving the demo leads back to the landing page", async ({ page }) => {
   await openHome(page);
-  await page.getByRole("button", { name: "Leave" }).click();
+  await page.getByRole("button", { name: "End demo" }).click();
   await expect(page).toHaveURL(/\/en\/$/);
   await page.goto("/en/home/");
   await expect(page).toHaveURL(/\/en\/$/);

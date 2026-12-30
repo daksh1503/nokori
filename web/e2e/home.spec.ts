@@ -1,7 +1,14 @@
 import type { Locator } from "@playwright/test";
 
 import { expect, test } from "./fake-api";
-import { answerOf, newsOf, openBoard, openCalendar, openHome } from "./steps";
+import {
+  answerOf,
+  expectNoSidewaysScroll,
+  newsOf,
+  openBoard,
+  openCalendar,
+  openHome,
+} from "./steps";
 
 // Journey 3: how much today, what is wrong, and what to do about it.
 
@@ -46,6 +53,32 @@ test("the things in the street lead to every screen", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "My room" })).toBeVisible();
 });
 
+test("the signs in the street never lie on each other, also in letters of twice the size", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await openHome(page);
+  const signs = page.getByRole("navigation", { name: "Places in town" }).locator("[data-sign]");
+  await expect(signs).toHaveCount(4);
+  await expect
+    .poll(async () => {
+      const boxes = await signs.evaluateAll((all) =>
+        all.map((sign) => sign.getBoundingClientRect().toJSON() as DOMRect),
+      );
+      return boxes.some((a, i) =>
+        boxes
+          .slice(i + 1)
+          .some(
+            (b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom,
+          ),
+      );
+    })
+    .toBe(false);
+  await expectNoSidewaysScroll(page);
+});
+
 test.describe("with nothing over a limit", () => {
   test.use({ account: "fine" });
 
@@ -54,7 +87,9 @@ test.describe("with nothing over a limit", () => {
     const news = newsOf(page);
     await expect(news.getByText("Nothing is over the limit in the next 4 weeks.")).toBeVisible();
     await expect(news.getByText("Already booked:")).toBeVisible();
-    await expect(news.getByText(/^Busiest\s7\sdays:\s.*\sbooked\.$/)).toBeVisible();
+    await expect(
+      news.getByText(/^Busiest\s7\sdays\sfrom\stoday\son:\s.*\sbooked\.$/),
+    ).toBeVisible();
     await expect(page.getByRole("link", { name: /^Fix/ })).toHaveCount(0);
   });
 });

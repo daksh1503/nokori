@@ -65,9 +65,57 @@ describe("QueryCache", () => {
     c.clear();
     expect(c.snapshot("status")).toBeUndefined();
   });
+
+  it("never shows the next session a late answer of the last one", async () => {
+    const c = new QueryCache();
+    let answerOld: (hours: string) => void = () => {};
+    c.ensure("status", () => new Promise((resolve) => (answerOld = resolve)));
+    c.clear();
+    c.ensure("status", () => new Promise(() => {}));
+    answerOld("hours of the last student");
+    await tick();
+    expect(c.snapshot("status")).toMatchObject({ loading: true });
+    expect(c.snapshot("status")?.data).toBeUndefined();
+  });
 });
 
 describe("useQuery", () => {
+  it("counts an answer as out of date from the start of a save until the new one is here", async () => {
+    const cache = new QueryCache();
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(DataProvider, { cache, api: {} as ApiClient } as never, children);
+    let answer = 1;
+    const { result } = renderHook(() => useQuery("status:today", async () => answer), { wrapper });
+    await waitFor(() => expect(result.current.data).toBe(1));
+    const seen: boolean[] = [];
+    cache.subscribe(() => seen.push(result.current.refreshing));
+
+    let saved: () => void = () => {};
+    let work: Promise<void> | undefined;
+    act(() => {
+      work = cache.whileSaving(["status"], async () => {
+        await new Promise<void>((resolve) => (saved = resolve));
+        cache.invalidate("status");
+      });
+    });
+    expect(result.current).toMatchObject({ data: 1, refreshing: true });
+    answer = 2;
+    await act(async () => {
+      saved();
+      await work;
+    });
+    await waitFor(() => expect(result.current).toMatchObject({ data: 2, refreshing: false }));
+    expect(seen.slice(1)).not.toContain(false);
+  });
+
+  it("is up to date again after a save that failed and was asked about", async () => {
+    const cache = new QueryCache();
+    await expect(
+      cache.whileSaving(["shifts"], () => Promise.reject(new Error("offline"))),
+    ).rejects.toThrow("offline");
+    expect(cache.isSaving("shifts:a:b")).toBe(false);
+  });
+
   it("never keeps the answer for one range under another after invalidate", async () => {
     const cache = new QueryCache();
     const wrapper = ({ children }: { children: ReactNode }) =>
@@ -86,4 +134,19 @@ describe("useQuery", () => {
     expect(cache.snapshot("calendar:december")?.data).toBe("december");
     expect(cache.snapshot("calendar:january")?.data).toBe("january");
   });
+});
+
+it("is still saving while one of two changes with the same list is on its way", async () => {
+  const cache = new QueryCache();
+  const hours = ["calendar"];
+  const ends: (() => void)[] = [];
+  const work = () => new Promise<void>((resolve) => ends.push(resolve));
+  const slow = cache.change(hours, work);
+  const quick = cache.change(hours, work);
+  ends[1]!();
+  await quick;
+  expect(cache.isSaving("calendar:2026-12-28")).toBe(true);
+  ends[0]!();
+  await slow;
+  expect(cache.isSaving("calendar:2026-12-28")).toBe(false);
 });

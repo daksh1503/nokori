@@ -1,9 +1,16 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ShiftSheet, type ShiftSheetState } from "@/components/shift-sheet";
-import type { ApiClient, Job, Shift } from "@/lib/api";
+import {
+  ApiError,
+  type ApiClient,
+  type Branch,
+  type Job,
+  type LimitSettings,
+  type Shift,
+} from "@/lib/api";
 
 import { checkOf, renderApp } from "../render";
 
@@ -42,6 +49,7 @@ function api(overrides: Partial<ApiClient> = {}): Partial<ApiClient> {
     listJobs: vi.fn(async () => [job]),
     listBranches: vi.fn(async () => []),
     listShifts: vi.fn(async () => []),
+    getLimits: vi.fn(async () => ({ mode: "safe" }) as LimitSettings),
     checkShift: vi.fn(async () => checkOf(180)),
     ...overrides,
   };
@@ -99,6 +107,23 @@ describe("ShiftSheet", () => {
     );
   });
 
+  it("waits for the branches, so that the shift is not saved without its own", async () => {
+    let answer: (branches: Branch[]) => void = () => {};
+    const onSave = vi.fn();
+    renderApp(
+      <ShiftSheet state={state} onClose={() => {}} onSave={onSave} onDelete={() => {}} />,
+      api({
+        checkShift: vi.fn(async () => checkOf(20)),
+        listBranches: () => new Promise((r) => (answer = r)),
+      }),
+    );
+    await screen.findByText("Yes");
+    expect(screen.getByRole("button", { name: "Add this shift" })).toBeDisabled();
+    await act(async () => answer([{ id: "b1", jobId: "j1", name: "Ikebukuro" } as Branch]));
+    await userEvent.click(screen.getByRole("button", { name: "Add this shift" }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ branchId: "b1" }), undefined);
+  });
+
   it("warns about an overlapping shift and blocks saving", async () => {
     const fake = api({
       checkShift: vi.fn(async () =>
@@ -122,6 +147,7 @@ describe("ShiftSheet", () => {
         state={{
           ...state,
           serverError: {
+            error: new ApiError(409, "overlapping_shift", "secret"),
             conflicts: [
               { id: "s9", jobId: "j1", date: "2026-12-19", start: "17:00", end: "22:00" },
             ],
@@ -202,14 +228,13 @@ describe("ShiftSheet", () => {
   });
 
   it.each([
-    ["not_found", "This job, branch or shift is no longer there."],
-    ["rate_limited", "Too many tries in a short time. Wait a minute."],
-    ["http_error", null],
-    [undefined, null],
-  ])("a failed save (%s) keeps the times and the answer", async (code, reason) => {
+    [new ApiError(404, "not_found", "secret"), "This is not here any more."],
+    [new ApiError(429, "rate_limited", "secret"), "Too many tries."],
+    [new ApiError(500, "http_error", "secret"), "Something went wrong on our side."],
+  ])("a failed save (%s) keeps the times and the answer", async (error, reason) => {
     renderApp(
       <ShiftSheet
-        state={{ ...state, serverError: { code } }}
+        state={{ ...state, serverError: { error } }}
         onClose={() => {}}
         onSave={() => {}}
         onDelete={() => {}}
@@ -220,9 +245,26 @@ describe("ShiftSheet", () => {
     expect(notice).toHaveTextContent("Not saved. Your times are still here.");
     expect(notice).toHaveFocus();
     expect(notice).not.toHaveTextContent("secret");
-    if (reason) expect(notice).toHaveTextContent(reason);
+    expect(notice).toHaveTextContent(reason);
     expect(await screen.findByText("No")).toBeInTheDocument();
     expect(screen.getByLabelText("Start")).toHaveValue("18:00");
+  });
+
+  it("does not say that nothing was saved when the answer was lost", async () => {
+    const serverError = { error: new TypeError("secret") };
+    renderApp(
+      <ShiftSheet
+        state={{ ...state, serverError }}
+        onClose={() => {}}
+        onSave={() => {}}
+        onDelete={() => {}}
+      />,
+      api(),
+    );
+    const notice = await screen.findByRole("alert");
+    expect(notice).toHaveTextContent("We don't know if this was saved.");
+    expect(notice).toHaveTextContent("Look in your calendar before you try again.");
+    expect(notice).not.toHaveTextContent(/Not saved|secret/);
   });
 
   it("Enter finishes a time and does not save the form", async () => {
@@ -236,6 +278,22 @@ describe("ShiftSheet", () => {
     await userEvent.type(end, "20{Enter}");
     expect(end).toHaveValue("20:00");
     expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("half a time goes away when the times of last time are used", async () => {
+    const last = { ...shift, date: "2026-12-16", start: "09:00", end: "12:00" };
+    renderApp(
+      <ShiftSheet state={state} onClose={() => {}} onSave={() => {}} onDelete={() => {}} />,
+      api({ listShifts: async () => [last] }),
+    );
+    const end = await screen.findByLabelText("End");
+    await userEvent.clear(end);
+    await userEvent.type(end, "99");
+    await userEvent.tab();
+    expect(end).toHaveValue("99");
+    await userEvent.click(await screen.findByRole("button", { name: /^Same as last time/ }));
+    expect(end).toHaveValue("12:00");
+    expect(end).not.toHaveAttribute("aria-invalid");
   });
 
   it("says on which days there is a shift already", async () => {

@@ -23,12 +23,19 @@ test("no answer before a question; then a No with its reason, a better day, and 
   // Nothing is saved by asking.
   expect(api.changes("POST")).toEqual([]);
   await sheet.getByRole("button", { name: "Add this shift" }).click();
-  const add = page.getByRole("dialog", { name: "Add a shift" });
-  await expect(add.getByRole("radio", { name: /^Tue 12 Jan/ })).toBeChecked();
-  await expect(add.getByRole("textbox", { name: "Start" })).toHaveValue("17:00");
-  await add.getByRole("button", { name: "Add this shift" }).click();
+
+  // Only what is missing is asked, under the same answer; the times are known.
+  await expect(sheet.getByText("Which job?")).toBeVisible();
+  await expect(sheet.getByText("シフトに入れます")).toBeVisible();
+  await expect(sheet.getByText("Tue 12 Jan, 17:00–22:00")).toBeVisible();
+  await expect(sheet.getByRole("textbox", { name: "Start" })).toHaveCount(0);
+  expect(api.changes("POST")).toEqual([]);
+  await sheet.getByRole("button", { name: "Add this shift" }).click();
   await expect(page.getByText("Added: Tue 12 Jan, 17:00–22:00")).toBeVisible();
-  expect(api.changes("POST")[0]?.body).toMatchObject({ date: "2027-01-12", end: "22:00" });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const added = api.changes("POST");
+  expect(added).toHaveLength(1);
+  expect(added[0]?.body).toMatchObject({ date: "2027-01-12", start: "17:00", end: "22:00" });
 });
 
 test("a legal shift that uses the buffer is Risky, and a shorter one is a Yes", async ({

@@ -187,7 +187,7 @@ describe("the words", () => {
     }
     const { container } = renderWithIntl(<Range />);
     expect(container.textContent!.replace(/\u00a0/g, " ")).toBe(
-      "No time left to add: 28 Dec–10 Jan and Thu 11 Feb and later",
+      "No time left for new shifts: 28 Dec–10 Jan and Thu 11 Feb and later",
     );
   });
 });

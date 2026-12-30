@@ -4,7 +4,10 @@ import {
   askedStretch,
   firstWeek,
   joinAnswers,
+  lateShiftsInto,
+  liveStretch,
   questionsFor,
+  questionsForShifts,
   removedAfter,
 } from "@/components/calendar/days";
 import type { Meter, OverStretch, Shift } from "@/lib/api";
@@ -33,23 +36,44 @@ describe("the questions for a range of days", () => {
     for (const q of asked) expect(daysBetween(q.from, q.to)).toBeLessThan(62);
     asked.slice(1).forEach((q, i) => expect(q.from).toBe(addDays(asked[i]!.to, 1)));
   });
+
+  it.each([400, 401, 900])("asks for the shifts of %i days, at most 400 at a time", (count) => {
+    const from = "2026-01-05";
+    const to = addDays(from, count - 1);
+    const asked = questionsForShifts({ from, to });
+    expect(asked.length > 1).toBe(count > 400);
+    expect([asked[0]!.from, asked.at(-1)!.to]).toEqual([from, to]);
+    for (const q of asked) expect(daysBetween(q.from, q.to)).toBeLessThan(400);
+    asked.slice(1).forEach((q, i) => expect(q.from).toBe(addDays(asked[i]!.to, 1)));
+  });
 });
 
 describe("answers put together", () => {
   it("makes one stretch of the two halves, with the worse amount as it was sent", () => {
     const { over } = joinAnswers([
-      { days: [], over: [stretch("2027-01-04", "2027-01-08", -60)] },
-      { days: [], over: [stretch("2027-01-08", "2027-01-12", -90)] },
+      { days: [], over: [stretch("2027-01-04", "2027-01-12", -60)] },
+      { days: [], over: [stretch("2027-01-06", "2027-01-14", -90)] },
     ]);
     expect(over).toHaveLength(1);
-    expect(over[0]).toMatchObject({ from: "2027-01-04", to: "2027-01-12" });
+    expect(over[0]).toMatchObject({ from: "2027-01-04", to: "2027-01-14" });
     expect(over[0]!.worst.remainingMinutes).toBe(-90);
   });
 
-  it("keeps stretches apart that do not meet", () => {
+  it("keeps two problems apart that share days, in one answer and across two", () => {
+    // no 7 days in a row belong to both, so each is a problem of its own
     const over = [
-      stretch("2027-01-04", "2027-01-05", -60),
-      stretch("2027-01-11", "2027-01-12", -60),
+      stretch("2027-01-09", "2027-01-15", -60),
+      stretch("2027-01-13", "2027-01-19", -120),
+    ];
+    const answer = { days: [], over };
+    expect(joinAnswers([answer]).over).toEqual(over);
+    expect(joinAnswers([answer, answer]).over).toEqual(over);
+  });
+
+  it("keeps a vacation day over its limit apart from the 7 days around it", () => {
+    const over = [
+      stretch("2027-02-07", "2027-02-07", -60),
+      stretch("2027-02-07", "2027-02-13", -300),
     ];
     expect(joinAnswers([{ days: [], over }]).over).toEqual(over);
   });
@@ -75,6 +99,28 @@ describe("the stretch a link asks for", () => {
     expect(askedStretch(over, "2027-02-09", null)).toBe(week);
     expect(askedStretch(over, "2027-02-14", null)).toBeUndefined();
   });
+});
+
+describe("the stretch that is being fixed", () => {
+  const next = stretch("2027-01-13", "2027-01-19", -120);
+  const fixed = { from: "2027-01-09", to: "2027-01-15" };
+  it("is not the next problem, which only shares some days", () =>
+    expect(liveStretch([next], fixed)).toBeUndefined());
+  it("is what is left of it", () => {
+    const rest = stretch("2027-01-10", "2027-01-16", -30);
+    expect(liveStretch([next, rest], { from: "2027-01-09", to: "2027-01-17" })).toBe(rest);
+  });
+});
+
+describe("a shift that runs into the next day", () => {
+  const night = (end: string) => ({ date: "2027-01-02", end, endsNextDay: true }) as Shift;
+  it.each([
+    ["00:00", 0],
+    ["00:01", 1],
+    ["05:00", 1],
+  ])("until %s: %i there", (end, count) =>
+    expect(lateShiftsInto([night(end)], "2027-01-03")).toHaveLength(count),
+  );
 });
 
 describe("the first week on the map", () => {

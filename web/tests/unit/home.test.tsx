@@ -21,6 +21,7 @@ import { renderApp, windowOf } from "../render";
 vi.mock("@/components/town/town", () => ({
   TownLink: (props: React.ComponentProps<"a">) => <a {...props} />,
   useDoor: () => {},
+  useTown: () => ({ go() {}, goInside: (open: () => void) => open() }),
 }));
 vi.mock("@/components/sheets", () => ({
   useSheets: () => ({ openBoard() {}, openCheck() {}, openShift() {}, lastChange: null }),
@@ -201,7 +202,8 @@ describe("one strong button at a time", () => {
 
 it("names the limit of the busiest 7 days", async () => {
   openHome();
-  expect(await screen.findByText(/Busiest 7 days/)).toHaveTextContent(
+  // the past days of the calendar may have been busier: say from when it is meant
+  expect(await screen.findByText(/^Busiest 7 days from today on:/)).toHaveTextContent(
     /4–10.Jan, 25h of 28h booked/,
   );
 });
@@ -227,4 +229,108 @@ it("closes the explanation with Escape and gives the focus back to the box", asy
   await userEvent.keyboard("{Escape}");
   expect(screen.queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
   expect(box).toHaveFocus();
+});
+
+describe("around midnight", () => {
+  const yesterday = () => ({ ...statusWith(780), date: "2026-12-27" });
+
+  it("shows no amount of another day, and asks until the days are the same", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-28T00:00:01+09:00") });
+    let answer = yesterday();
+    const status = vi.fn(async () => answer);
+    openHome({ status });
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Counting again");
+    expect(document.body.textContent).not.toMatch(AN_AMOUNT);
+
+    const asked = status.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(status.mock.calls.length).toBe(asked + 1);
+    expect(document.body.textContent).not.toMatch(AN_AMOUNT);
+
+    answer = statusWith(780);
+    await act(() => vi.advanceTimersByTimeAsync(30_100));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("13h 30m left today");
+    const enough = status.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(90_000));
+    expect(status.mock.calls.length).toBe(enough);
+  });
+
+  it("says that the device's date is wrong when asking again does not help", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-28T12:00:00+09:00") });
+    openHome({ status: vi.fn(async () => yesterday()) });
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Counting again");
+    await act(() => vi.advanceTimersByTimeAsync(30_100));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Check the date");
+    expect(screen.getByText(/^In Nokori today is Sun\s27\sDec\./)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(AN_AMOUNT);
+  });
+});
+
+describe("Standard mode", () => {
+  const RISKY = /^Risky: 40h for mixed days counts only if your university confirmed it\.$/;
+  const standard = (rule: Meter["rule"], capMinutes: number): DashboardStatus => ({
+    ...statusWith(780),
+    mode: "standard",
+    today: { ...leftWith(780), binding: { ...meter(780), rule, capMinutes } },
+    currentWindow: { ...windowOf(780, "2026-12-22", "2026-12-28"), isCrossover: true },
+  });
+
+  it("says on Home too that the higher limit needs the university", async () => {
+    openHome({ status: async () => standard("standard_total_cap", 2400) });
+    expect(await screen.findByText(RISKY)).toBeInTheDocument();
+  });
+
+  it("says that vacation days are left out where the class days decide", async () => {
+    openHome({ status: async () => standard("standard_class_day_cap", 1680) });
+    expect(await screen.findByText(/^Risky: vacation days .* not counted/)).toBeInTheDocument();
+    expect(screen.queryByText(RISKY)).not.toBeInTheDocument();
+  });
+
+  it("says nothing of it when all 7 days are class days", async () => {
+    const status = standard("standard_class_day_cap", 1680);
+    status.currentWindow.isCrossover = false;
+    openHome({ status: async () => status });
+    expect(await screen.findByText(/^Busiest/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Risky/)).not.toBeInTheDocument();
+  });
+});
+
+describe("when all jobs are archived", () => {
+  const archived = async () => [{ ...ramen, archived: true }];
+
+  it("keeps the facts and leads to the jobs", async () => {
+    openHome({ listJobs: archived });
+    expect(await screen.findByText("All jobs archived")).toBeInTheDocument();
+    expect(screen.queryByText("No jobs yet")).not.toBeInTheDocument();
+    expect(screen.getByText(/^Busiest/)).toBeInTheDocument();
+    expect(screen.getByText(/17:00/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go to my jobs" })).toHaveAttribute(
+      "href",
+      "/settings#jobs",
+    );
+    expect(strongButtons()).toEqual(["Go to my jobs"]);
+  });
+
+  it("lets a week over the limit come first", async () => {
+    const coming = overOn("2026-12-29", "2027-01-04", 1740);
+    openHome({ listJobs: archived, calendar: async () => calendarWith(coming) });
+    await screen.findByText("All jobs archived");
+    expect(strongButtons()).toEqual(["Fix"]);
+  });
+});
+
+describe("in the evening", () => {
+  const NOTE = "This is the room in your limit. Today itself ends at midnight.";
+  it.each([
+    ["17:59", 780, false],
+    ["18:00", 780, true],
+    ["22:40", 1680, false],
+  ])("at %s with %i minutes used", async (time, used, isSaid) => {
+    vi.setSystemTime(new Date(`2026-12-28T${time}+09:00`));
+    openHome({ status: async () => statusWith(used) });
+    await screen.findByText(/^Busiest/);
+    expect(screen.queryByText(NOTE) !== null).toBe(isSaid);
+  });
 });

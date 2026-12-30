@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { allTimeZones, matchZone, zoneOffset } from "@/components/settings/timezone-picker";
+
+vi.mock("@/i18n/navigation", () => ({}));
 
 describe("time zone picker", () => {
   it("lists Asia/Tokyo first and includes common zones", () => {

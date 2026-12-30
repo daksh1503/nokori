@@ -133,6 +133,17 @@ describe("the notice board", () => {
     expect(screen.queryByRole("link", { name: /^Fix/ })).toBeNull();
   });
 
+  it("a shift that is still being saved cannot be opened yet", async () => {
+    const pending = shiftOn("2027-01-05", "17:00", "22:00", { id: "pending-1", workedMinutes: 0 });
+    const onOpenShift = open({
+      listShifts: async (from) => (from === "2026-12-28" ? [pending] : []),
+    });
+    const slip = await screen.findByRole("button", { name: /17:00–22:00/ });
+    expect(slip).toBeDisabled();
+    await userEvent.click(slip);
+    expect(onOpenShift).not.toHaveBeenCalled();
+  });
+
   it("without a job says that a job comes first, with the way there", async () => {
     open({ listJobs: async () => [] });
     expect(await screen.findByText("Add your job first")).toBeInTheDocument();

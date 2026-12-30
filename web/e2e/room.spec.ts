@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+
 import { expect, test } from "./fake-api";
 import { answerOf, openHome } from "./steps";
 
@@ -5,16 +7,26 @@ import { answerOf, openHome } from "./steps";
 
 const settings = "/en/settings/";
 
-test("every setting stands in the list with what is set now", async ({ page }) => {
+/** The list stands under the room on phones, and behind its key in a wide room. */
+async function openList(page: Page) {
   await page.goto(settings);
+  await expect(answerOf(page)).toHaveText("My room");
+  const key = page.getByRole("button", { name: "All settings" });
+  if (await key.isVisible()) await key.click();
   const list = page.getByRole("region", { name: "All settings" });
+  await expect(list).toBeVisible();
+  return list;
+}
+
+test("every setting stands in the list with what is set now", async ({ page }) => {
+  const list = await openList(page);
   for (const row of [
     /^Jobs 2 jobs (Konbini Ramen shop|Ramen shop Konbini)$/,
     /^Vacations 18 Jan–16 Feb Spring break\. All other days are class days\./,
     /^Work permit Yes/,
     /^Limit mode Safe 28h in any 7 days with a class day in them\./,
     /^Safety buffer 1h 30m/,
-    /^Day or night Match device/,
+    /^Day or night Same as my device/,
     /^Movement On/,
     /^Time zone Asia\/Tokyo, GMT\+9 The work rules are always Japan’s\./,
     /^Name Demo student/,
@@ -28,10 +40,11 @@ test("every setting stands in the list with what is set now", async ({ page }) =
 });
 
 test("a larger buffer changes the hours on Home", async ({ page, api }) => {
-  await page.goto(settings);
-  await page.getByRole("button", { name: /^Safety buffer 1h 30m/ }).click();
+  const list = await openList(page);
+  await list.getByRole("button", { name: /^Safety buffer 1h 30m/ }).click();
   const box = page.getByRole("dialog", { name: "Safety buffer" });
   await box.getByRole("button", { name: "More buffer" }).click();
+  await expect(box.getByText("Not saved yet")).toBeVisible();
   await box.getByRole("button", { name: "Save", exact: true }).click();
   await expect(box.getByText("Saved", { exact: true })).toBeVisible();
   expect(api.changes("PUT")[0]?.body).toMatchObject({ safetyBufferMinutes: 120, mode: "safe" });
@@ -41,8 +54,8 @@ test("a larger buffer changes the hours on Home", async ({ page, api }) => {
 });
 
 test("Standard mode is called risky and asks for the university first", async ({ page, api }) => {
-  await page.goto(settings);
-  await page.getByRole("button", { name: /^Limit mode Safe/ }).click();
+  const list = await openList(page);
+  await list.getByRole("button", { name: /^Limit mode Safe/ }).click();
   const box = page.getByRole("dialog", { name: "Limit mode" });
   await expect(box.getByRole("button", { name: /^Safe Recommended/ })).toHaveAttribute(
     "aria-pressed",
@@ -54,6 +67,67 @@ test("Standard mode is called risky and asks for the university first", async ({
   expect(api.changes("PUT")).toEqual([]);
 });
 
+for (const [thing, title] of [
+  ["limits", "Limit mode"],
+  ["jobs", "Jobs"],
+  ["permit", "Work permit"],
+] as const)
+  test(`a link to #${thing} opens it, and it closes every way`, async ({ page }) => {
+    const ways = [
+      () => page.getByRole("dialog").getByRole("button", { name: "Close" }).click(),
+      () => page.keyboard.press("Escape"),
+      () => page.goBack(),
+    ];
+    for (const close of ways) {
+      await page.goto("/en/home/");
+      await page.goto(`${settings}#${thing}`);
+      await expect(page.getByRole("dialog", { name: title })).toBeVisible();
+      await close();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      // it does not come back by itself, and the room is still there
+      await page.waitForTimeout(400);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(answerOf(page)).toHaveText("My room");
+    }
+  });
+
+test("a box leaves its thing in view, and gives the focus back to it", async ({ page }) => {
+  await page.goto(settings);
+  // Not by role: behind an open box the room is hidden from screen readers.
+  for (const name of ["light", "vacations", "jobs", "buffer", "movement", "name"]) {
+    const thing = page.locator(`nav [data-thing="${name}"]`);
+    await thing.click();
+    const box = page.getByRole("dialog");
+    await expect(box).toBeVisible();
+    await expect
+      .poll(async () => {
+        const [a, b] = [await thing.boundingBox(), await box.boundingBox()];
+        if (!a || !b || a.y < -1) return "out of view";
+        const isApart = a.y + a.height <= b.y || a.x + a.width <= b.x || b.x + b.width <= a.x;
+        return isApart ? "in view" : "covered";
+      })
+      .toBe("in view");
+    await page.keyboard.press("Escape");
+    await expect(box).toHaveCount(0);
+    await expect(thing).toBeFocused();
+  }
+});
+
+test("Tab goes round in the box of a job, past its colours", async ({ page }) => {
+  await page.goto(`${settings}#jobs`);
+  const box = page.getByRole("dialog");
+  await box.getByRole("button", { name: /^Konbini/ }).click();
+  const close = box.getByRole("button", { name: "Close" });
+  await close.focus();
+  let stops = 0;
+  do {
+    await page.keyboard.press("Tab");
+    stops++;
+  } while (stops < 40 && !(await close.evaluate((el) => el === document.activeElement)));
+  expect(stops).toBeGreaterThan(5);
+  expect(stops).toBeLessThan(40);
+});
+
 test("movement can be stopped on Home; the choice stays, also in the room", async ({ page }) => {
   await openHome(page);
   await page.getByRole("button", { name: "Movement: on" }).click();
@@ -61,8 +135,8 @@ test("movement can be stopped on Home; the choice stays, also in the room", asyn
   await expect(page.locator("html")).toHaveAttribute("data-motion", "off");
   await page.reload();
   await expect(page.getByRole("button", { name: "Movement: off" })).toBeVisible();
-  await page.goto(settings);
-  await expect(page.getByRole("button", { name: /^Movement Off/ })).toBeVisible();
+  const list = await openList(page);
+  await expect(list.getByRole("button", { name: /^Movement Off/ })).toBeVisible();
 });
 
 test("with movement off nothing on Home moves by itself", async ({ page }) => {

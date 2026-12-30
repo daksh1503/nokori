@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { busiestMeter, standardCaps, streetColors, troublesOf } from "@/components/home/home-facts";
+import {
+  busiestMeter,
+  isLateToday,
+  mainAction,
+  needsUniversity,
+  standardCaps,
+  streetColors,
+  troublesOf,
+} from "@/components/home/home-facts";
 import {
   boxFill,
   boxPlaces,
@@ -9,7 +17,7 @@ import {
   halvesBetween,
   stepTowards,
 } from "@/components/home/lunch-box";
-import type { Meter, OverStretch, Shift, Window } from "@/lib/api";
+import type { DashboardStatus, Meter, OverStretch, Shift, Window } from "@/lib/api";
 
 const meter = (over: Partial<Meter> = {}): Meter => ({
   rule: "class_window_cap",
@@ -62,6 +70,38 @@ describe("the lunch box", () => {
     [-91, -1, { rice: 0, half: false, crumbs: false, wrapped: 0, wrappedHalf: false }],
   ])("shows %i minutes with the buffer kept, %i in all", (left, remaining, fill) => {
     expect(boxFill({ bufferLeftMinutes: left, remainingMinutes: remaining }, 90)).toEqual(fill);
+  });
+
+  // the wrapped rice is what is left of the buffer: 60 minutes a ball, 30 a half
+  it.each([
+    [90, 90, 1, true],
+    [90, 89, 1, false],
+    [90, 60, 1, false],
+    [90, 59, 0, true],
+    [90, 30, 0, true],
+    [90, 29, 0, false],
+    [30, 30, 0, true],
+    [30, 29, 0, false],
+    [60, 60, 1, false],
+    [120, 120, 2, false],
+    [120, 119, 1, true],
+    [480, 480, 8, false],
+  ])("of a buffer of %i with %i minutes left: %i whole, half: %s", (buffer, left, whole, half) => {
+    const spent = { bufferLeftMinutes: left - buffer, remainingMinutes: left };
+    expect(boxFill(spent, buffer)).toEqual({
+      rice: 0,
+      half: false,
+      crumbs: false,
+      wrapped: whole,
+      wrappedHalf: half,
+    });
+  });
+
+  it("never wraps more than the buffer, and nothing without one", () => {
+    const plenty = { bufferLeftMinutes: 600, remainingMinutes: 630 };
+    expect(boxFill(plenty, 30)).toMatchObject({ rice: 10, wrapped: 0, wrappedHalf: true });
+    const none = { bufferLeftMinutes: 600, remainingMinutes: 600 };
+    expect(boxFill(none, 0)).toMatchObject({ rice: 10, wrapped: 0, wrappedHalf: false });
   });
 
   it("goes from one filling to another by halves: rice first, the buffer last", () => {
@@ -135,18 +175,91 @@ describe("Standard mode", () => {
 });
 
 describe("the colours of the street", () => {
-  it("come from the jobs the student has now", () => {
-    const jobs = [
-      { name: "FamilyMart", color: "#111111", archived: false },
-      { name: "Old ramen shop", color: "#222222", archived: true },
-      { name: "Tutoring", color: "#333333", archived: false },
-    ];
-    expect(streetColors(jobs)).toEqual({
-      slips: ["#111111", "#333333"],
-      konbini: "#111111",
-      noodles: undefined,
+  const jobs = [
+    { id: "a", name: "FamilyMart", color: "#111111", archived: false },
+    { id: "b", name: "Old ramen shop", color: "#222222", archived: true },
+    { id: "c", name: "Tutoring", color: "#333333", archived: false },
+  ];
+  const now = new Date("2027-01-05T00:00:00Z");
+  const on = (day: number, jobId: string) =>
+    shift({
+      jobId,
+      date: `2027-01-0${day}`,
+      startAt: `2027-01-0${day}T08:00:00Z`,
+      endAt: `2027-01-0${day}T13:00:00Z`,
     });
+
+  it("give the shops the colours of the jobs the student has now", () => {
+    expect(streetColors(jobs, [], now)).toMatchObject({ konbini: "#111111", noodles: undefined });
   });
+
+  it("pin one slip for each coming shift, in the order of the days", () => {
+    const shifts = [on(4, "c"), on(6, "a"), on(7, "c"), on(8, "b")];
+    // the shift of the 4th is over; an archived job keeps its colour
+    expect(streetColors(jobs, shifts, now).slips).toEqual(["#111111", "#333333", "#222222"]);
+  });
+
+  it("pin four at most, and none while no shift is known", () => {
+    const five = [5, 6, 7, 8, 9].map((day) => on(day, "a"));
+    expect(streetColors(jobs, five, now).slips).toHaveLength(4);
+    expect(streetColors(jobs, five.slice(0, 1), now).slips).toHaveLength(1);
+    expect(streetColors(jobs, [], now).slips).toEqual([]);
+    expect(streetColors(jobs, null, now).slips).toEqual([]);
+  });
+});
+
+describe("words that go with the answer", () => {
+  it.each([
+    ["2026-12-28T08:59:00Z", "Asia/Tokyo", false],
+    ["2026-12-28T09:00:00Z", "Asia/Tokyo", true],
+    ["2026-12-28T14:59:00Z", "Asia/Tokyo", true],
+    ["2026-12-28T15:00:00Z", "Asia/Tokyo", false],
+    ["2026-12-28T09:00:00Z", "Europe/London", false],
+  ])("late today at %s in %s: %s", (at, zone, isLate) => {
+    expect(isLateToday(new Date(at), zone)).toBe(isLate);
+  });
+
+  const standard = (over: {
+    mode?: string;
+    rule?: Meter["rule"];
+    start?: string;
+    isCrossover?: boolean;
+    /** The first vacation day after the 28th. */
+    vacationFrom?: string;
+  }) =>
+    needsUniversity({
+      mode: over.mode ?? "standard",
+      today: {
+        windowStart: "2026-12-25",
+        windowEnd: "2026-12-31",
+        binding: meter({ rule: over.rule ?? "standard_total_cap" }),
+      },
+      currentWindow: {
+        start: over.start ?? "2026-12-25",
+        isCrossover: over.isCrossover ?? true,
+        days: ["2026-12-25", "2026-12-28"].map((date) => ({ date, kind: "class", minutes: 0 })),
+      },
+      outlook: ["2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01"].map((date) => ({
+        date,
+        kind: over.vacationFrom && date >= over.vacationFrom ? "vacation" : "class",
+      })),
+    } as unknown as DashboardStatus);
+  it("ask for the university only when class and vacation days are mixed", () => {
+    expect(standard({})).toBe(true);
+    const later = { start: "2026-12-22", isCrossover: false };
+    expect(standard({ ...later, vacationFrom: "2026-12-31" })).toBe(true);
+    expect(standard({ ...later, vacationFrom: "2027-01-01" })).toBe(false);
+    expect(standard({ isCrossover: false })).toBe(false);
+    expect(standard({ mode: "safe" })).toBe(false);
+    expect(standard({ rule: "standard_class_day_cap" })).toBe(true);
+    expect(standard({ rule: "vacation_daily_cap" })).toBe(false);
+  });
+});
+
+it("puts a week right before it asks for a job", () => {
+  const home = { isKnown: true, hasPermit: true, hasJobs: false, canFix: true, hasNextShift: true };
+  expect(mainAction(home)).toBe("fix");
+  expect(mainAction({ ...home, canFix: false })).toBe("job");
 });
 
 describe("busiestMeter", () => {

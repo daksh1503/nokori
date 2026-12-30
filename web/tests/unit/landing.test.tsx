@@ -85,14 +85,14 @@ describe("Landing", () => {
     renderLanding(signedOut());
     const manager = within(screen.getByRole("region", { name: messages.Landing.managerTitle }));
     expect(
-      manager.getByText("With this shift, 7–13 Jan would be 31h. The limit is 28h.", {
+      manager.getByText("With this shift, 21–27 Jan would be 31h. The limit is 28h.", {
         normalizer: (s) => plain(getDefaultNormalizer()(s)),
       }),
     ).toBeInTheDocument();
-    await userEvent.click(manager.getByRole("button", { name: /^Try Fri\s15\sJan, same times$/ }));
-    expect(manager.getByRole("radio", { name: /^Fri\s15\sJan, 19:00–22:00$/ })).toBeChecked();
+    await userEvent.click(manager.getByRole("button", { name: /^Try Fri\s29\sJan, same times$/ }));
+    expect(manager.getByRole("radio", { name: /^Fri\s29\sJan, 19:00–22:00$/ })).toBeChecked();
     // The key that was pressed is gone, so the focus goes on.
-    expect(manager.getByRole("radio", { name: /^Fri\s15\sJan, 19:00–22:00$/ })).toHaveFocus();
+    expect(manager.getByRole("radio", { name: /^Fri\s29\sJan, 19:00–22:00$/ })).toHaveFocus();
     expect(manager.getByText("Yes", { selector: "p" })).toBeInTheDocument();
   });
 

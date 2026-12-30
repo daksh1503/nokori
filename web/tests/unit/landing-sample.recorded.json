@@ -1,9 +1,9 @@
 {
   "about": "Answers of the rules engine, recorded as web/components/landing/sample.ts says.",
   "today": {
-    "date": "2027-01-15",
-    "windowStart": "2027-01-09",
-    "windowEnd": "2027-01-15",
+    "date": "2027-01-29",
+    "windowStart": "2027-01-23",
+    "windowEnd": "2027-01-29",
     "binding": {
       "rule": "class_window_cap",
       "capMinutes": 1680,
@@ -194,8 +194,8 @@
   "asks": [
     {
       "busiestAfter": {
-        "start": "2027-01-07",
-        "end": "2027-01-13",
+        "start": "2027-01-21",
+        "end": "2027-01-27",
         "classMinutes": 1860,
         "totalMinutes": 1860,
         "isCrossover": false,
@@ -220,45 +220,45 @@
         ],
         "days": [
           {
-            "date": "2027-01-07",
+            "date": "2027-01-21",
             "kind": "class",
             "minutes": 0
           },
           {
-            "date": "2027-01-08",
+            "date": "2027-01-22",
             "kind": "class",
             "minutes": 360
           },
           {
-            "date": "2027-01-09",
+            "date": "2027-01-23",
             "kind": "class",
             "minutes": 360
           },
           {
-            "date": "2027-01-10",
+            "date": "2027-01-24",
             "kind": "class",
             "minutes": 360
           },
           {
-            "date": "2027-01-11",
+            "date": "2027-01-25",
             "kind": "class",
             "minutes": 240
           },
           {
-            "date": "2027-01-12",
+            "date": "2027-01-26",
             "kind": "class",
             "minutes": 360
           },
           {
-            "date": "2027-01-13",
+            "date": "2027-01-27",
             "kind": "class",
             "minutes": 180
           }
         ]
       },
       "busiestBefore": {
-        "start": "2027-01-07",
-        "end": "2027-01-13",
+        "start": "2027-01-21",
+        "end": "2027-01-27",
         "classMinutes": 1680,
         "totalMinutes": 1680,
         "isCrossover": false,
@@ -283,37 +283,37 @@
         ],
         "days": [
           {
-            "date": "2027-01-07",
+            "date": "2027-01-21",
             "kind": "class",
             "minutes": 0
           },
           {
-            "date": "2027-01-08",
+            "date": "2027-01-22",
             "kind": "class",
             "minutes": 360
           },
           {
-            "date": "2027-01-09",
+            "date": "2027-01-23",
             "kind": "class",
             "minutes": 360
           },
           {
-            "date": "2027-01-10",
+            "date": "2027-01-24",
             "kind": "class",
             "minutes": 360
           },
           {
-            "date": "2027-01-11",
+            "date": "2027-01-25",
             "kind": "class",
             "minutes": 240
           },
           {
-            "date": "2027-01-12",
+            "date": "2027-01-26",
             "kind": "class",
             "minutes": 360
           },
           {
-            "date": "2027-01-13",
+            "date": "2027-01-27",
             "kind": "class",
             "minutes": 0
           }
@@ -322,8 +322,8 @@
       "issues": [
         {
           "rule": "class_window_cap",
-          "windowStart": "2027-01-07",
-          "windowEnd": "2027-01-13",
+          "windowStart": "2027-01-21",
+          "windowEnd": "2027-01-27",
           "capMinutes": 1680,
           "usedMinutes": 1860,
           "remainingMinutes": -180,
@@ -334,8 +334,8 @@
         },
         {
           "rule": "class_window_cap",
-          "windowStart": "2027-01-08",
-          "windowEnd": "2027-01-14",
+          "windowStart": "2027-01-22",
+          "windowEnd": "2027-01-28",
           "capMinutes": 1680,
           "usedMinutes": 1860,
           "remainingMinutes": -180,
@@ -347,16 +347,28 @@
       ],
       "legalMaxMinutes": 0,
       "maxSafeMinutes": 0,
-      "nextSafeDate": "2027-01-15",
+      "nextSafeDate": "2027-01-29",
       "overlaps": [],
       "proposedMinutes": 180,
       "safe": false,
-      "safetyBufferMinutes": 90
+      "safetyBufferMinutes": 90,
+      "tightest": {
+        "windowStart": "2027-01-21",
+        "windowEnd": "2027-01-27",
+        "meter": {
+          "rule": "class_window_cap",
+          "capMinutes": 1680,
+          "usedMinutes": 1860,
+          "remainingMinutes": -180,
+          "bufferLeftMinutes": -270,
+          "status": "over"
+        }
+      }
     },
     {
       "busiestAfter": {
-        "start": "2027-01-09",
-        "end": "2027-01-15",
+        "start": "2027-01-23",
+        "end": "2027-01-29",
         "classMinutes": 1500,
         "totalMinutes": 1500,
         "isCrossover": false,
@@ -381,45 +393,45 @@
         ],
         "days": [
           {
-            "date": "2027-01-09",
+            "date": "2027-01-23",
             "kind": "class",
             "minutes": 360
           },
           {
-            "date": "2027-01-10",
+            "date": "2027-01-24",
             "kind": "class",
             "minutes": 360
           },
           {
-            "date": "2027-01-11",
+            "date": "2027-01-25",
             "kind": "class",
             "minutes": 240
           },
           {
-            "date": "2027-01-12",
+            "date": "2027-01-26",
             "kind": "class",
             "minutes": 360
           },
           {
-            "date": "2027-01-13",
+            "date": "2027-01-27",
             "kind": "class",
             "minutes": 0
           },
           {
-            "date": "2027-01-14",
+            "date": "2027-01-28",
             "kind": "class",
             "minutes": 0
           },
           {
-            "date": "2027-01-15",
+            "date": "2027-01-29",
             "kind": "class",
             "minutes": 180
           }
         ]
       },
       "busiestBefore": {
-        "start": "2027-01-09",
-        "end": "2027-01-15",
+        "start": "2027-01-23",
+        "end": "2027-01-29",
         "classMinutes": 1320,
         "totalMinutes": 1320,
         "isCrossover": false,
@@ -444,37 +456,37 @@
         ],
         "days": [
           {
-            "date": "2027-01-09",
+            "date": "2027-01-23",
             "kind": "class",
             "minutes": 360
           },
           {
-            "date": "2027-01-10",
+            "date": "2027-01-24",
             "kind": "class",
             "minutes": 360
           },
           {
-            "date": "2027-01-11",
+            "date": "2027-01-25",
             "kind": "class",
             "minutes": 240
           },
           {
-            "date": "2027-01-12",
+            "date": "2027-01-26",
             "kind": "class",
             "minutes": 360
           },
           {
-            "date": "2027-01-13",
+            "date": "2027-01-27",
             "kind": "class",
             "minutes": 0
           },
           {
-            "date": "2027-01-14",
+            "date": "2027-01-28",
             "kind": "class",
             "minutes": 0
           },
           {
-            "date": "2027-01-15",
+            "date": "2027-01-29",
             "kind": "class",
             "minutes": 0
           }
@@ -487,12 +499,24 @@
       "overlaps": [],
       "proposedMinutes": 180,
       "safe": true,
-      "safetyBufferMinutes": 90
+      "safetyBufferMinutes": 90,
+      "tightest": {
+        "windowStart": "2027-01-23",
+        "windowEnd": "2027-01-29",
+        "meter": {
+          "rule": "class_window_cap",
+          "capMinutes": 1680,
+          "usedMinutes": 1500,
+          "remainingMinutes": 180,
+          "bufferLeftMinutes": 90,
+          "status": "ok"
+        }
+      }
     },
     {
       "busiestAfter": {
-        "start": "2027-01-09",
-        "end": "2027-01-15",
+        "start": "2027-01-23",
+        "end": "2027-01-29",
         "classMinutes": 1620,
         "totalMinutes": 1620,
         "isCrossover": false,
@@ -517,45 +541,45 @@
         ],
         "days": [
           {
-            "date": "2027-01-09",
+            "date": "2027-01-23",
             "kind": "class",
             "minutes": 360
           },
           {
-            "date": "2027-01-10",
+            "date": "2027-01-24",
             "kind": "class",
             "minutes": 360
           },
           {
-            "date": "2027-01-11",
+            "date": "2027-01-25",
             "kind": "class",
             "minutes": 240
           },
           {
-            "date": "2027-01-12",
+            "date": "2027-01-26",
             "kind": "class",
             "minutes": 360
           },
           {
-            "date": "2027-01-13",
+            "date": "2027-01-27",
             "kind": "class",
             "minutes": 0
           },
           {
-            "date": "2027-01-14",
+            "date": "2027-01-28",
             "kind": "class",
             "minutes": 0
           },
           {
-            "date": "2027-01-15",
+            "date": "2027-01-29",
             "kind": "class",
             "minutes": 300
           }
         ]
       },
       "busiestBefore": {
-        "start": "2027-01-09",
-        "end": "2027-01-15",
+        "start": "2027-01-23",
+        "end": "2027-01-29",
         "classMinutes": 1320,
         "totalMinutes": 1320,
         "isCrossover": false,
@@ -580,37 +604,37 @@
         ],
         "days": [
           {
-            "date": "2027-01-09",
+            "date": "2027-01-23",
             "kind": "class",
             "minutes": 360
           },
           {
-            "date": "2027-01-10",
+            "date": "2027-01-24",
             "kind": "class",
             "minutes": 360
           },
           {
-            "date": "2027-01-11",
+            "date": "2027-01-25",
             "kind": "class",
             "minutes": 240
           },
           {
-            "date": "2027-01-12",
+            "date": "2027-01-26",
             "kind": "class",
             "minutes": 360
           },
           {
-            "date": "2027-01-13",
+            "date": "2027-01-27",
             "kind": "class",
             "minutes": 0
           },
           {
-            "date": "2027-01-14",
+            "date": "2027-01-28",
             "kind": "class",
             "minutes": 0
           },
           {
-            "date": "2027-01-15",
+            "date": "2027-01-29",
             "kind": "class",
             "minutes": 0
           }
@@ -619,8 +643,8 @@
       "issues": [
         {
           "rule": "class_window_cap",
-          "windowStart": "2027-01-09",
-          "windowEnd": "2027-01-15",
+          "windowStart": "2027-01-23",
+          "windowEnd": "2027-01-29",
           "capMinutes": 1680,
           "usedMinutes": 1620,
           "remainingMinutes": 60,
@@ -632,11 +656,23 @@
       ],
       "legalMaxMinutes": 360,
       "maxSafeMinutes": 270,
-      "nextSafeDate": "2027-01-16",
+      "nextSafeDate": "2027-01-30",
       "overlaps": [],
       "proposedMinutes": 300,
       "safe": true,
-      "safetyBufferMinutes": 90
+      "safetyBufferMinutes": 90,
+      "tightest": {
+        "windowStart": "2027-01-23",
+        "windowEnd": "2027-01-29",
+        "meter": {
+          "rule": "class_window_cap",
+          "capMinutes": 1680,
+          "usedMinutes": 1620,
+          "remainingMinutes": 60,
+          "bufferLeftMinutes": -30,
+          "status": "caution"
+        }
+      }
     }
   ]
 }

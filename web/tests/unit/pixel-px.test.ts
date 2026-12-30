@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import { Bento, clothPic, lidPic, riceSprites } from "@/lib/pixel/bento";
 import * as extra from "@/lib/pixel/extra";
 import { drawableLetter } from "@/lib/pixel/glyphs";
-import { backStreetPic, dayWallPic, houseWallPic, litRoomPic } from "@/lib/pixel/houses";
+import { roadPic, weekStreetPic } from "@/lib/pixel/day-house";
+import { bedroomPic } from "@/lib/pixel/day-room";
+import { backStreetPic } from "@/lib/pixel/houses";
 import { heroSprites, keeperSprites } from "@/lib/pixel/people";
 import {
   NEUTRAL_JOB,
@@ -211,9 +213,14 @@ describe("scenes", () => {
     ["clock", () => clockPic(1335, true), 25, 25],
     ["room", () => roomPic(480, 300, jobs, false), 480, 300],
     ["moving day", () => movingRoomPic(130, 282), 130, 282],
-    ["seven houses", () => dayWallPic(195, 300, 70, 160), 195, 300],
-    ["house", () => houseWallPic(22, 180, 5, true), 22, 189],
-    ["lit room", () => litRoomPic(20, 40, "#123"), 20, 40],
+    [
+      "sky of the seven houses",
+      () => weekStreetPic({ width: 195, height: 300, first: 40, high: 160, road: 280 }),
+      195,
+      300,
+    ],
+    ["road before the seven houses", () => roadPic(200, 40), 200, 40],
+    ["bedroom", () => bedroomPic(20, 16, 1), 20, 16],
     ["back street", () => backStreetPic(300), 300, 66],
     ["uniform", () => extra.uniformPic("#fff", "é"), 24, 32],
     ["jar", () => extra.plumJarPic(99), 28, 32],

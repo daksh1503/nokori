@@ -7,10 +7,10 @@ import {
   isSameTime,
   mainIssues,
   momentIn,
-  nearestLimit,
   openingDay,
   questionOf,
   shorterQuestion,
+  tightestLimit,
   verdictOf,
 } from "@/components/check/question";
 import { lastShift } from "@/components/check/use-shift-form";
@@ -123,22 +123,20 @@ describe("the answer", () => {
     expect(mainIssues(checkOf(10))).toEqual([]);
   });
 
-  it("names the nearest weekly limit of the busiest 7 days for a yes", () => {
+  it("names the tightest limit, also when it is the one of a single day", () => {
     const check = checkOf(20);
-    const busiest = check.busiestAfter;
-    const meter = (extra: Partial<Meter>): Meter => ({ ...busiest.binding, ...extra });
-    const week = meter({ remainingMinutes: 100 });
-    const classDays = meter({ rule: "standard_class_day_cap", remainingMinutes: 99 });
-    const day = meter({ rule: "vacation_daily_cap", date: "2026-12-19", remainingMinutes: 10 });
-    const nearest = (caps: Meter[]) =>
-      nearestLimit({ ...check, busiestAfter: { ...busiest, caps } });
-    expect(nearest([week, classDays, day])).toMatchObject({
-      rule: "standard_class_day_cap",
-      windowStart: busiest.start,
-      windowEnd: busiest.end,
+    const { meter } = check.tightest;
+    expect(tightestLimit(check)).toMatchObject({
+      rule: "class_window_cap",
+      windowStart: "2026-12-15",
+      windowEnd: "2026-12-21",
     });
-    expect(nearest([week, day])).toMatchObject({ rule: week.rule });
-    expect(nearest([day])).toMatchObject({ rule: busiest.binding.rule });
+    const day: Meter = { ...meter, rule: "vacation_daily_cap", date: "2026-12-19" };
+    const tightest = { ...check.tightest, meter: day };
+    expect(tightestLimit({ ...check, tightest })).toMatchObject({
+      rule: "vacation_daily_cap",
+      date: "2026-12-19",
+    });
   });
 
   it("asks about the longest safe length on a quarter of an hour", () => {

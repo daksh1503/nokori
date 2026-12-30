@@ -1,9 +1,7 @@
 /* eslint-disable no-restricted-properties -- these tests inspect raw storage */
-import { fireEvent, render, screen } from "@testing-library/react";
-import { NextIntlClientProvider } from "next-intl";
+import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ThemeSwitch } from "@/components/theme-switch";
 import { THEME_BOOT_SCRIPT } from "@/lib/storage";
 import {
   THEME_COLORS,
@@ -13,7 +11,7 @@ import {
   saveThemeChoice,
   type ThemeChoice,
 } from "@/lib/theme";
-import messages from "@/messages/en.json";
+import { useThemeChoice } from "@/lib/use-theme-choice";
 
 const KEY = "nokori.pref.theme";
 let deviceDark = false;
@@ -104,29 +102,13 @@ describe("THEME_BOOT_SCRIPT", () => {
   });
 });
 
-describe("ThemeSwitch", () => {
-  const wrap = (compact = false) =>
-    render(
-      <NextIntlClientProvider locale="en" messages={messages}>
-        <ThemeSwitch compact={compact} />
-      </NextIntlClientProvider>,
-    );
-
-  it("offers Match device, Light and Dark as a radio group and applies the pick", () => {
-    wrap();
-    expect(screen.getByRole("group", { name: "Theme" })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "Match device" })).toBeChecked();
-    fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
-    expect(screen.getByRole("radio", { name: "Dark" })).toBeChecked();
+describe("useThemeChoice", () => {
+  it("follows the device until day or night is picked, and applies the pick at once", () => {
+    const { result } = renderHook(() => useThemeChoice());
+    expect(result.current[0]).toBe("system");
+    act(() => result.current[1]("dark"));
+    expect(result.current[0]).toBe("dark");
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(window.localStorage.getItem(KEY)).toBe("dark");
-  });
-
-  it("keeps the names for screen readers when only icons show", () => {
-    wrap(true);
-    for (const name of ["Match device", "Light", "Dark"]) {
-      expect(screen.getByRole("radio", { name })).toBeInTheDocument();
-    }
-    expect(screen.queryByText("Light", { selector: ":not(.sr-only)" })).toBeNull();
   });
 });

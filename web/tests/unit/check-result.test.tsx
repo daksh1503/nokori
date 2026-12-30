@@ -27,6 +27,11 @@ const job: Job = {
   updatedAt: "",
 };
 
+const known: Partial<ApiClient> = {
+  listBranches: async () => [],
+  getLimits: async () => ({ mode: "safe" }) as LimitSettings,
+};
+
 const press = () => userEvent.click(screen.getByRole("button", { name: "Check these times" }));
 
 /** Opens "Can I take this shift?" for Sat 19 Dec, 18:00–21:00, without asking yet. */
@@ -38,7 +43,7 @@ function open(checkShift: ApiClient["checkShift"], more: Partial<ApiClient> = {}
       onClose={() => {}}
       onAdd={onAdd}
     />,
-    { checkShift, listJobs: async () => [job], listShifts: async () => [], ...more },
+    { checkShift, listJobs: async () => [job], listShifts: async () => [], ...known, ...more },
   );
   return { onAdd };
 }
@@ -80,8 +85,12 @@ describe("the answer", () => {
       "With this shift, 15–21 Dec would be 28h 1m. The limit is 28h.",
     );
     await userEvent.click(screen.getByRole("button", { name: "What does the law allow?" }));
-    expect(screen.getByText("With your safety buffer kept: up to 30m.")).toBeVisible();
-    expect(screen.getByText(/the law allows up to 2h\. Risky:/)).toBeVisible();
+    expect(
+      screen.getByText("With your safety buffer kept: up to 30m, if no other shift is in the way."),
+    ).toBeVisible();
+    expect(
+      screen.getByText(/the law allows up to 2h, if no other shift is in the way\. Risky:/),
+    ).toBeVisible();
     expect(
       screen.getByText(
         "The busiest 7 days with this shift: 28h 1m, 15–21 Dec. Without it: 26h, 15–21 Dec.",
@@ -125,10 +134,63 @@ describe("the answer", () => {
     );
   });
 
+  it("waits with a yes until the mode is known", async () => {
+    let answer = (() => {}) as (limits: LimitSettings) => void;
+    open(async () => checkOf(20), { getLimits: () => new Promise((r) => (answer = r)) });
+    await press();
+    await act(() => new Promise((done) => setTimeout(done, WAIT_MS + 200)));
+    expect(screen.queryByText("Yes")).not.toBeInTheDocument();
+    await act(async () => answer({ mode: "safe" } as LimitSettings));
+    expect(await screen.findByText("Yes")).toBeInTheDocument();
+  });
+
+  it("gives no yes when the mode cannot be loaded, and asks for it again", async () => {
+    const getLimits = vi
+      .fn(async () => ({ mode: "standard" }) as LimitSettings)
+      .mockRejectedValueOnce(new TypeError("offline"));
+    open(async () => checkOf(20), { getLimits });
+    await press();
+    expect(await screen.findByText("Not checked")).toBeInTheDocument();
+    expect(screen.queryByText("Yes")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Yes")).toBeInTheDocument();
+    expect(dialog()).toHaveTextContent("Counted in Standard mode");
+  });
+
+  it("still says no when the mode cannot be loaded", async () => {
+    open(async () => checkOf(121), { getLimits: () => Promise.reject(new TypeError("offline")) });
+    await press();
+    expect(await screen.findByText("No")).toBeInTheDocument();
+  });
+
+  it("says every line of the answer to screen readers", async () => {
+    const check = checkOf(121);
+    check.issues[0]!.preExisting = true;
+    await ask(check);
+    await screen.findByText("No");
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "No. With this shift, 15–21 Dec would be 28h 1m. The limit is 28h. It is already 26h without it.",
+      ),
+    );
+  });
+
+  it("only the chosen one of each group of choices is a stop for Tab", async () => {
+    open(async () => checkOf(20));
+    const stops = screen
+      .getAllByRole<HTMLInputElement>("radio")
+      .filter((radio) => radio.tabIndex >= 0);
+    expect(stops.map((radio) => radio.checked)).toEqual([true, true]); // the day and the break
+  });
+
   it("has nothing risky to name when the law allows no more than the safe time", async () => {
     await ask(checkOf(121, { maxSafeMinutes: 60, legalMaxMinutes: 60 }));
     await userEvent.click(await screen.findByRole("button", { name: "What does the law allow?" }));
-    expect(await screen.findByText("With your safety buffer kept: up to 1h.")).toBeVisible();
+    expect(
+      await screen.findByText(
+        "With your safety buffer kept: up to 1h, if no other shift is in the way.",
+      ),
+    ).toBeVisible();
     expect(screen.queryByText(/Risky:/)).not.toBeInTheDocument();
   });
 

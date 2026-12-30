@@ -187,6 +187,16 @@ describe("Onboarding", () => {
     expect(screen.getByText(words.permitSkip)).toBeInTheDocument();
   });
 
+  it("does not send a wage with a fraction, and says why", async () => {
+    begin("#2");
+    await userEvent.type(await screen.findByLabelText(/Job name/), "Lawson");
+    await userEvent.type(screen.getByLabelText(/Hourly wage/), "1150.5{Enter}");
+    expect(
+      await screen.findByText(messages.Errors.codes.invalid_hourlyWageYen),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Lawson/ })).not.toBeInTheDocument();
+  });
+
   it("puts the focus on a new job, and in the form for the next one", async () => {
     begin("#2");
     await userEvent.type(await screen.findByLabelText(/Job name/), "Lawson");

@@ -14,6 +14,7 @@ import { renderApp, renderWithIntl } from "../render";
 vi.mock("@/components/town/town", () => ({
   TownLink: (props: React.ComponentProps<"a">) => <a {...props} />,
   useDoor: () => {},
+  useTown: () => ({ go() {}, goInside: (open: () => void) => open() }),
 }));
 vi.mock("@/components/sheets", () => ({
   useSheets: () => ({ openBoard() {}, openCheck() {}, openShift() {}, lastChange: null }),
