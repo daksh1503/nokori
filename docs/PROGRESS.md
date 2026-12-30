@@ -51,6 +51,12 @@ The product owner asked for a high-tech UI that makes people say "wow" on Home, 
 - **Three reviews, then fixes** (visual, correctness, accessibility). The ones that mattered most, several of them older than the redesign: an old "Safe to take" stayed on screen while new times were being checked, and Save worked without a warning; Home kept yesterday's figures after midnight; days were called "Free" when the shifts request failed; opening a healthy week said "Fixed"; a five-digit year crashed the app; a failed save in Settings overwrote a newer one that had worked; closing a sheet while it saved could lose typing; "max safe length" was an hour off on nights the clocks change.
 - **Checked:** 364 unit tests and 45 end-to-end tests pass (1 skipped: a desktop shortcut on the phone project). axe finds nothing in 32 views (Home, month, fixing a week, week, Settings, both sheets; desktop and phone; light and dark). Home does not move while it loads, and the calendar keeps its height through months, weeks and slow connections (both tested). With the CPU slowed 4×, worst frame while dragging the window 33 ms on desktop and 50 ms on a phone.
 
+### Night sky landing and a new light mode (2026-12-31, branch `feat/night-sky`, from `feat/ui-redesign`)
+- The owner picked this design again from a recording, likes the dark version, and asked for a landing page that matches and a better light mode. SPEC §9.1 and §9.2 updated first.
+- **Landing:** opens on the same sky as Home (it runs from midnight to the time in Tokyo), with the 残り LED digits reading out the hours left in the rolling 7-day window under them. The phone mockup and icon cards are gone; the rule is drawn as three pictures. The sample's figures (`web/lib/landing-sample.ts`) were worked out by `api/internal/rules`; a test catches them drifting from the shifts drawn.
+- **Light mode:** the same sky with its light turned up (`LIGHT` in `web/lib/sky.ts`), white rail, sky-tinted page, cleaner day strips, bright shift blocks with dark ink (`.shift-block`), cobalt for today and the selected day (`--pick`). Contrast is tested for all 1440 minutes in both themes. Dark mode keeps its colours.
+- **Not deployed yet.** The hosted demo needs either a hosted API or sample data in the frontend; `vercel.json` still has the placeholder API address.
+
 ## Next
 
 Milestone 5: AI shift import (extractor interface, Gemini implementation, validation + retry, review UI, FakeExtractor, demo samples).
