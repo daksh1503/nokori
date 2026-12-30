@@ -4,7 +4,7 @@ Claude Code updates this file at the end of every milestone.
 
 ## Current milestone
 
-Milestone 4: Core UI (done, 2026-12-19, on `feat/core-ui`, branched from `feat/data-auth-v2` because PR #6 is not merged yet). Waiting for the go-ahead on Milestone 5.
+Milestone 4: Core UI (done, 2026-12-19). Milestones 1–4 and the follow-up Home/theme fixes (PRs #1–#3, #6–#9) are all merged into `main`. Waiting for the go-ahead on Milestone 5.
 
 ## Done
 
@@ -133,9 +133,11 @@ Milestone 5: AI shift import (extractor interface, Gemini implementation, valida
 - **Colour key toggle** (branch/job/status/custom) is Milestone 10; the calendar colours by job for now with a legend.
 - **Dates are handled as plain calendar strings** (`lib/dates.ts`) and today's date comes from the user's IANA zone, so the browser's own zone never shifts a day.
 - **`scripts/serve-static.mjs` can proxy `/api/*`** to a local Go API (`API_PROXY=http://localhost:8080`), matching Vercel's rewrite, to try the static build end to end on one origin.
-- **Fixed from Milestone 3:** the shift response still carried an unused `overlapsWith` field (always null); removed here. PR #6's branch still has it until this branch is merged.
+- **Fixed from Milestone 3:** the shift response still carried an unused `overlapsWith` field (always null); removed here.
 
 ## Known issues / TODO
+
+- Dependabot PR #10 (web dev tools) was closed on 2026-12-28 without merging. It failed CI because it mixed safe bumps with major jumps: TypeScript 5.9 → 7.1, jsdom 27 → 31 and @types/node 24 → 26. PR #11 changes `.github/dependabot.yml` so npm groups take only minor and patch updates, majors come as separate PRs, and TypeScript and @types/node majors are ignored. TypeScript 7 is a planned upgrade for later. (Actions PR #4 merged 2026-12-28.)
 
 - `vercel.json` still contains `REPLACE_WITH_CLOUD_RUN_URL`.
 - `GET /healthz` is not proxied by Vercel (only `/api/*` and `/cal/*`). That's fine because Cloud Run health checks hit the service directly.
