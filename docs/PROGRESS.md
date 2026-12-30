@@ -74,6 +74,11 @@ The product owner asked for a high-tech UI that makes people say "wow" on Home, 
 - **Checked:** the API tests on Postgres and on the in-memory store; 429 unit tests, among them that the engine answers like the real API did in `e2e/recorded`; end-to-end tests on phone and desktop; `demo.spec.ts` also in Playwright's WebKit. There the policy's `upgrade-insecure-requests` has to be left out, because WebKit applies it to `http://localhost` too.
 - **Known:** on a desktop the "Shift deleted. Undo" message lies over the Save button of the shift sheet for up to 20 seconds. Older than this work.
 
+### Faster checks (2026-12-31, branch `ci/faster-checks`)
+- **About 70 seconds instead of 3 minutes** from push to all green, with the same checks and the same 66 browser tests. `ci.yml` became `ci-api.yml` and `ci-web.yml`: their jobs run side by side, and the browser tests are split over 3 machines. The first run after a Go dependency changes takes about 90 seconds, because the Go cache starts empty.
+- **Skipped only when it cannot matter:** documents alone skip both, `web/` alone skips the Go checks. Every push to `main` runs everything.
+- **If checks are ever made required** in GitHub's branch rules: a skipped workflow never reports back, so such a pull request would wait for ever. Change how they skip first.
+
 ## Next
 
 Milestone 5: AI shift import (extractor interface, Gemini implementation, validation + retry, review UI, FakeExtractor, demo samples).
