@@ -1,0 +1,74 @@
+name: CI web
+
+# Skipped only when a pull request changes nothing but documents. Go code counts
+# too: the demo in the browser is made from it. Every push to main runs everything.
+on:
+  pull_request:
+    paths-ignore: ["docs/**", "*.md"]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-web-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: web
+
+# The jobs run side by side, so the slowest one decides how long it takes.
+jobs:
+  code:
+    name: Web lint, format and types
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+
+  unit:
+    name: Web unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  e2e:
+    name: Web browser tests (${{ matrix.part }}/3)
+    runs-on: ubuntu-latest
+    strategy:
+      # One failure does not hide the others.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Build, and install the test browser meanwhile
+        run: |
+          npx playwright install --with-deps --only-shell chromium &
+          browser=$!
+          npm run build
+          wait "$browser"
+      - run: npm run test:e2e -- --shard=${{ matrix.part }}/3
