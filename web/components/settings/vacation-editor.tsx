@@ -10,8 +10,11 @@ import type { VacationPeriod } from "@/lib/api";
 import { useApi, useCache } from "@/lib/query";
 
 import { Refused, SaveRow, goToProblem } from "./box-parts";
+import { useTryOn } from "./room-box";
 import { useAsking } from "./use-asking";
 import { useSaving } from "./use-saving";
+
+const byStart = (a: VacationPeriod, b: VacationPeriod) => a.startDate.localeCompare(b.startDate);
 
 /** Adds, changes or removes one vacation. The hours of every day in it change with it. */
 export function VacationForm({
@@ -38,8 +41,17 @@ export function VacationForm({
     end !== (vacation?.endDate ?? "");
   useEffect(() => onUnsaved?.(unsaved), [unsaved, onUnsaved]);
 
+  // The calendar on the wall turns to the month and marks the days.
+  useTryOn({
+    vacation: { id: vacation?.id ?? null, startDate: start, endDate: end },
+    isSaved: !unsaved,
+  });
+
   const backwards = !!start && !!end && end < start;
-  const refresh = () => cache.invalidate("vacations", "status", "calendar");
+  /** The list is right at once, so the wall does not show the old dates for a moment. */
+  const show = (change: (all: VacationPeriod[]) => VacationPeriod[]) =>
+    cache.update<VacationPeriod[]>("vacations", change);
+  const HOURS = ["vacations", "status", "calendar"];
   const typed = (set: (value: string) => void) => (e: { target: { value: string } }) => {
     saving.touch();
     set(e.target.value);
@@ -51,20 +63,25 @@ export function VacationForm({
     setTried(true);
     if (!start || !end || backwards) return goToProblem(form);
     const input = { label: label.trim(), startDate: start, endDate: end };
-    const done = await saving.run(async () => {
-      if (vacation) await api.updateVacation(vacation.id, input);
-      else await api.createVacation(input);
-      refresh();
-    });
+    const done = await saving.run(() =>
+      cache.change(HOURS, async () => {
+        const now = vacation
+          ? await api.updateVacation(vacation.id, input)
+          : await api.createVacation(input);
+        show((all) => [...all.filter((v) => v.id !== now.id), now].sort(byStart));
+      }),
+    );
     if (done) onDone();
     else goToProblem(form);
   };
   const remove = async () => {
     if (!vacation) return;
-    const gone = await saving.run(async () => {
-      await api.deleteVacation(vacation.id);
-      refresh();
-    });
+    const gone = await saving.run(() =>
+      cache.change(HOURS, async () => {
+        await api.deleteVacation(vacation.id);
+        show((all) => all.filter((v) => v.id !== vacation.id));
+      }),
+    );
     if (gone) onDone();
     else drop();
   };
@@ -75,7 +92,7 @@ export function VacationForm({
       : saving.at("dates");
 
   return (
-    <form onSubmit={save} noValidate className="flex flex-col gap-4">
+    <form onSubmit={save} noValidate className="@container flex flex-col gap-4">
       <TextField
         label={t("vacationLabel")}
         placeholder={t("vacationLabelPlaceholder")}
@@ -85,7 +102,7 @@ export function VacationForm({
         error={saving.at("label")}
         onChange={typed(setLabel)}
       />
-      <div className="grid gap-4 min-[430px]:grid-cols-2">
+      <div className="grid gap-4 @min-[21rem]:grid-cols-2">
         <TextField
           type="date"
           label={t("vacationStart")}
@@ -116,7 +133,7 @@ export function VacationForm({
           <p>{t("removeVacationBody")}</p>
         </Confirm>
       ) : (
-        <SaveRow saved={false} busy={saving.busy}>
+        <SaveRow saved={false} unsaved={unsaved} busy={saving.busy}>
           {vacation ? (
             <Button ref={trigger} variant="ghost" onClick={ask}>
               {t("remove")}

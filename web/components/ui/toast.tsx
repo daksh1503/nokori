@@ -6,18 +6,20 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
   type ReactNode,
   type RefObject,
 } from "react";
+import { createPortal } from "react-dom";
 
 import { PixelIcon } from "@/components/pixel-icon";
 import { Sprite } from "@/components/town/sprite";
 import { sparrowSprites } from "@/lib/pixel/sprites";
 
-import { toastsTop } from "./toast-place";
+import { ToastHome, toastsTop } from "./toast-place";
 
 const sparrow = () => sparrowSprites()[0];
 
@@ -25,6 +27,8 @@ type Toast = {
   id: number;
   kind: "success" | "error";
   message: ReactNode;
+  /** A newer message about the same thing takes the place of this one. */
+  about?: string;
   action?: { label: ReactNode; run: () => void };
 };
 
@@ -32,7 +36,19 @@ type Toast = {
 const PLAIN_MS = 4000;
 const ACTION_MS = 8000;
 
-type Toasts = { push: (t: Omit<Toast, "id">) => void; clear: () => void };
+/** Whatever a message waits for, it comes after this time. */
+const LONGEST_WAIT_MS = 2500;
+
+/** What has to be seen before a message may lie over it; null when there is nothing. */
+type Wait = () => Promise<unknown> | null;
+
+type Toasts = {
+  push: (t: Omit<Toast, "id">) => void;
+  clear: () => void;
+  home: ToastHome | null;
+  /** Returns the way to call it off. */
+  waitFor: (wait: Wait) => () => void;
+};
 
 const ToastContext = createContext<Toasts | null>(null);
 
@@ -89,35 +105,95 @@ function usePlace(region: RefObject<HTMLDivElement | null>, isShown: boolean) {
   }, [region, isShown]);
 }
 
+const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 /** Short messages ("Shift saved", with Undo), announced politely. */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [home, setHome] = useState<ToastHome | null>(null);
   const nextId = useRef(0);
   const region = useRef<HTMLDivElement>(null);
+  const wait = useRef<Wait | null>(null);
+  const cleared = useRef(0);
   usePlace(region, toasts.length > 0);
+  const findHome = useCallback((place: HTMLDivElement | null) => {
+    setHome(place && new ToastHome(place));
+  }, []);
   const dismiss = useCallback((id: number) => setToasts((ts) => ts.filter((x) => x.id !== id)), []);
-  const push = useCallback((toast: Omit<Toast, "id">) => {
+  const push = useCallback(async (toast: Omit<Toast, "id">) => {
     nextId.current += 1;
     const id = nextId.current;
-    setToasts((ts) => [...ts.slice(-1), { ...toast, id }]);
+    const seen = toast.kind === "success" ? wait.current?.() : null;
+    if (seen) {
+      const before = cleared.current;
+      await Promise.race([seen, later(LONGEST_WAIT_MS)]);
+      if (before !== cleared.current) return;
+    }
+    setToasts((ts) => {
+      const others = ts.filter((x) => !toast.about || x.about !== toast.about);
+      return [...others.slice(-1), { ...toast, id }];
+    });
   }, []);
   // An error stays: it often is the reason why the sheet opens again.
-  const clear = useCallback(() => setToasts((ts) => ts.filter((x) => x.kind === "error")), []);
-  const value = useMemo(() => ({ push, clear }), [push, clear]);
+  const clear = useCallback(() => {
+    cleared.current += 1;
+    setToasts((ts) => ts.filter((x) => x.kind === "error"));
+  }, []);
+  const waitFor = useCallback((next: Wait) => {
+    wait.current = next;
+    return () => {
+      if (wait.current === next) wait.current = null;
+    };
+  }, []);
+  const value = useMemo<Toasts>(
+    () => ({ push: (toast) => void push(toast), clear, home, waitFor }),
+    [push, clear, home, waitFor],
+  );
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div
-        ref={region}
-        aria-live="polite"
-        className="toasts pointer-events-none flex flex-col items-center gap-1 p-1 pt-[max(4px,env(safe-area-inset-top))] pb-[max(4px,env(safe-area-inset-bottom))]"
-      >
-        {toasts.map((x) => (
-          <ToastBox key={x.id} toast={x} onDone={() => dismiss(x.id)} />
-        ))}
-      </div>
+      <div ref={findHome} />
+      {home
+        ? createPortal(
+            <div
+              ref={region}
+              // the only live region: a second one inside it would say everything twice
+              aria-live="polite"
+              className="toasts pointer-events-none flex flex-col items-center gap-1 p-1 pt-[max(4px,env(safe-area-inset-top))] pb-[max(4px,env(safe-area-inset-bottom))]"
+            >
+              {toasts.map((x) => (
+                <ToastBox key={x.id} toast={x} onDone={() => dismiss(x.id)} />
+              ))}
+            </div>,
+            home.box,
+          )
+        : null}
     </ToastContext.Provider>
   );
+}
+
+/**
+ * The place for messages in a sheet: put one into its content. The keyboard cannot
+ * leave an open sheet, so while there is an outlet the messages stand in the last one.
+ * Put it last: the first key of a sheet takes the focus when it opens.
+ */
+export function ToastOutlet() {
+  const home = useContext(ToastContext)?.home;
+  const enter = useCallback(
+    (outlet: HTMLDivElement | null) => (outlet && home ? home.add(outlet) : undefined),
+    [home],
+  );
+  return <div ref={enter} className="contents" />;
+}
+
+/**
+ * For a picture that shows what a message says: the message waits until `wait` is
+ * over, so that it does not lie over the movement. Errors never wait.
+ */
+export function useMessageWait(wait: Wait): void {
+  const waitFor = useContext(ToastContext)?.waitFor;
+  const onMessage = useEffectEvent(wait);
+  useEffect(() => waitFor?.(() => onMessage()), [waitFor]);
 }
 
 function ToastBox({ toast, onDone }: { toast: Toast; onDone: () => void }) {
@@ -138,9 +214,8 @@ function ToastBox({ toast, onDone }: { toast: Toast; onDone: () => void }) {
   const error = toast.kind === "error";
   return (
     <div
-      role={error ? "alert" : "status"}
       data-toast=""
-      className="panel pointer-events-auto flex w-full max-w-[34rem] animate-rise items-center gap-2"
+      className="panel pointer-events-auto flex w-full max-w-[34rem] animate-rise flex-wrap items-center gap-2"
       onPointerEnter={() => setHeld(true)}
       onPointerLeave={() => setHeld(false)}
       onFocus={() => setHeld(true)}
@@ -151,31 +226,34 @@ function ToastBox({ toast, onDone }: { toast: Toast; onDone: () => void }) {
       ) : (
         <Sprite pic={sparrow} lit />
       )}
-      <span className="min-w-0 flex-1 font-bold">{toast.message}</span>
-      {toast.action ? (
+      <span className="min-w-0 flex-[1_1_7rem] font-bold">{toast.message}</span>
+      {/* with large text the keys stand below, never on the words */}
+      <div className="ml-auto flex items-center gap-2">
+        {toast.action ? (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              toast.action?.run();
+              onDone();
+              keepFocus();
+            }}
+          >
+            {toast.action.label}
+          </button>
+        ) : null}
         <button
           type="button"
-          className="btn"
+          className="btn size-12 !p-0 !pb-1"
+          aria-label={t("close")}
           onClick={() => {
-            toast.action?.run();
             onDone();
             keepFocus();
           }}
         >
-          {toast.action.label}
+          <PixelIcon name="close" />
         </button>
-      ) : null}
-      <button
-        type="button"
-        className="btn size-12 !p-0 !pb-1"
-        aria-label={t("close")}
-        onClick={() => {
-          onDone();
-          keepFocus();
-        }}
-      >
-        <PixelIcon name="close" />
-      </button>
+      </div>
     </div>
   );
 }

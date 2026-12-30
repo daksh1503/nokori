@@ -11,10 +11,12 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { Counting } from "@/components/ui/states";
 import { useQuery } from "@/lib/query";
 import type { CalendarDay, Job, OverStretch, Shift } from "@/lib/api";
-import { nextWithTime, noTimeRuns } from "@/lib/facts";
+import { nextWithTime } from "@/lib/facts";
 import { useFormat } from "@/lib/format";
 import type { Freshness } from "@/lib/use-slow-refresh";
 import { useWords } from "@/lib/words";
+
+import { useNoTimeWords } from "./no-time";
 
 /** What the map says as a whole: every stretch over a limit, and where no time is left. */
 export function OverviewBox({
@@ -41,10 +43,9 @@ export function OverviewBox({
   const t = useTranslations("Calendar");
   const tf = useTranslations("Facts");
   const f = useFormat();
-  const words = useWords();
   const sheets = useSheets();
   const coming = over.filter((s) => s.to >= today);
-  const noTime = noTimeRuns(days);
+  const noTime = useNoTimeWords()(days, today);
   const problems = coming.map((s) => (
     <Trouble key={`${s.worst.rule}${s.from}`} stretch={s} days={days} today={today} onFix={onFix} />
   ));
@@ -92,9 +93,7 @@ export function OverviewBox({
           <p className="text-tight">{t("clear", { date: f.date(last.date, "weekday") })}</p>
         </div>
       ) : null}
-      {noTime.length ? (
-        <p className="font-bold text-status-caution">{words.noTime(noTime)}</p>
-      ) : null}
+      {noTime ? <p className="font-bold text-status-caution">{noTime}</p> : null}
       <p className="text-tight text-soft [@media(max-height:700px)_and_(max-width:999px)]:hidden">
         {t("signs")} {tf("share")}
       </p>

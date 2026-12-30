@@ -3,10 +3,11 @@
 import { useEffect, useEffectEvent, useRef, useSyncExternalStore, type RefObject } from "react";
 
 import { useScene, type Scene } from "@/components/town/scene";
-import { useDoor } from "@/components/town/town";
+import { useDoor, useTown } from "@/components/town/town";
+import { useMessageWait } from "@/components/ui/toast";
 import { canMove, useMovement } from "@/lib/movement";
 import type { BentoPlaces } from "@/lib/pixel/model";
-import type { Grid, Stage } from "@/lib/pixel/stage";
+import type { Grid, Point, Stage } from "@/lib/pixel/stage";
 
 import { type HomeChange, type HomeFacts, HomePlay } from "./home-play";
 import {
@@ -34,6 +35,10 @@ export type HomeStreet = Scene & {
   panelRef: RefObject<HTMLDivElement | null>;
   /** The student walks to a thing that opens in front of the street. */
   visit: (name: PlaceName) => void;
+  /** Into the telephone box, and `open` opens what is inside. */
+  enterBooth: (open: () => void) => void;
+  /** A finger is on the telephone box, or has slid away again. */
+  approachBooth: (isNear: boolean) => void;
 };
 
 const onResize = (changed: () => void) => {
@@ -138,9 +143,10 @@ export function useHomeStreet({
     hasOpened = true;
     if (on.still) on.redraw();
   });
+  // The change can come before its hours or after them: the check tells it only once it is closed.
   useEffect(() => {
     if (stage && facts) tell(stage, facts);
-  }, [stage, facts]);
+  }, [stage, facts, change]);
 
   const wait = useEffectEvent((on: Stage) => {
     hasOpened = true;
@@ -178,14 +184,15 @@ export function useHomeStreet({
     return () => observer.disconnect();
   }, [stage, moving]);
 
-  /** Where the student is, in CSS pixels of the window. */
-  const spot = () => {
-    const at = play.current?.spot;
+  /** A place in the picture, in CSS pixels of the window. */
+  const inWindow = (at: Point | null | undefined) => {
     const box = boxRef.current?.getBoundingClientRect();
     return at && box && grid
       ? { x: box.left + at.x * grid.unit, y: box.top + at.y * grid.unit }
       : null;
   };
+  /** Where the student is. */
+  const spot = () => inWindow(play.current?.spot);
   useDoor(stage !== null, {
     leave: async (href) => {
       await play.current?.walkTo(placeOf(href));
@@ -198,8 +205,23 @@ export function useHomeStreet({
     },
   });
 
+  // On phones a message lies over the feet of the street: first the rice is seen to move.
+  useMessageWait(() =>
+    moving && !failed && grid && !grid.wide ? (play.current?.whenMoved() ?? null) : null,
+  );
+
+  const { goInside } = useTown();
   return {
     ...scene,
+    enterBooth: (open) =>
+      goInside(() => {
+        open();
+        void play.current?.stayInBooth();
+      }, inWindow(play.current?.boothSpot)),
+    approachBooth: (isNear) => {
+      if (isNear) void play.current?.approachBooth();
+      else play.current?.leaveBooth();
+    },
     street: streetFor(grid ?? FIRST_GUESS, windowHeight),
     skyRef,
     streetRef,
@@ -209,19 +231,19 @@ export function useHomeStreet({
   };
 }
 
-/** The signs drop in one after the other and swing to rest. A tap ends it. */
+/** The signs swing one after the other when the hours are known. They never go away: they are keys. */
 function swingSigns(street: HTMLElement | null): void {
-  const drop = (dots: number) => `translateY(calc(var(--u) * ${dots}))`;
+  const at = (dots: number) => `translateY(calc(var(--u) * ${dots}))`;
   street?.querySelectorAll<HTMLElement>("[data-sign]").forEach((sign, i) => {
     const swing = sign.animate(
       [
-        { transform: drop(-20), opacity: 0 },
-        { transform: drop(-20), opacity: 1, offset: 0.01 },
-        { transform: drop(3), offset: 0.6 },
-        { transform: drop(-2), offset: 0.8 },
+        { transform: "none" },
+        { transform: at(-4), offset: 0.3 },
+        { transform: at(2), offset: 0.65 },
+        { transform: at(-1), offset: 0.85 },
         { transform: "none" },
       ],
-      { duration: 420, delay: 300 + i * 130, easing: "steps(9)", fill: "backwards" },
+      { duration: 420, delay: 300 + i * 130, easing: "steps(9)" },
     );
     const end = () => swing.finish();
     window.addEventListener("pointerdown", end, { once: true, capture: true });

@@ -14,14 +14,16 @@ import {
 
 import { BoardSheet } from "@/components/board-sheet";
 import { CheckSheet, type CheckValues } from "@/components/check-sheet";
+import type { Refusal } from "@/components/check/not-saved";
 import type { ShiftFormValues } from "@/components/shift-form";
 import { ShiftSheet, toInput, type ShiftSheetState } from "@/components/shift-sheet";
 import { useToast } from "@/components/ui/toast";
 import { usePathname } from "@/i18n/navigation";
-import { ApiError, overlapConflicts, type Shift } from "@/lib/api";
+import { isLostAnswer } from "@/lib/error-words";
+import { overlapConflicts, type Shift } from "@/lib/api";
 import { useFormat } from "@/lib/format";
 import { shiftToInput, useShiftMutations } from "@/lib/shifts";
-import { useBackEntry } from "@/lib/use-back-closes";
+import { closeTopLayer, useBackEntry } from "@/lib/use-back-closes";
 
 type Sheets = {
   /** Opens the add-shift sheet (optionally on a date or prefilled) or edits a shift. */
@@ -61,7 +63,8 @@ function valuesOf(s: Shift): ShiftFormValues {
 /** Whether a key press came from a text field (where shortcuts must not fire). */
 function typing(e: KeyboardEvent) {
   const el = e.target as HTMLElement | null;
-  return !!el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
+  if (!el || el.matches("input[type=radio], input[type=checkbox]")) return false;
+  return el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName);
 }
 
 const inSheet = (el: Element | null) => !!el?.closest("[data-sheet]");
@@ -89,6 +92,9 @@ function useFocusReturn(anyOpen: boolean) {
   return remember;
 }
 
+/** Until the sheet that comes back is on the screen. */
+const BOARD_IS_BACK_MS = 60;
+
 /** Radix waits a moment before it gives the focus back; what comes later wins. */
 const AFTER_RADIX_MS = 30;
 
@@ -115,7 +121,7 @@ function focusOnBoard(place: BoardPlace) {
 type Open = {
   sheet:
     | { kind: "shift"; state: ShiftSheetState }
-    | { kind: "check"; values: CheckValues }
+    | { kind: "check"; values: CheckValues; refusal?: Refusal }
     | { kind: "board"; isAgain: boolean }
     | null;
   behind: BoardPlace | null;
@@ -141,6 +147,18 @@ const instead =
 const closed = ({ behind }: Open): Open =>
   behind ? { sheet: { kind: "board", isAgain: true }, behind: null } : CLOSED;
 
+let formCount = 0;
+/** Every form that opens is a new one, also right after another. */
+const newForm = (state: Omit<ShiftSheetState, "id">): ShiftSheetState => ({
+  ...state,
+  id: ++formCount,
+});
+
+const refusalOf = (error: unknown): Refusal => ({
+  error,
+  conflicts: overlapConflicts(error) ?? undefined,
+});
+
 export function SheetsProvider({ today, children }: { today: string; children: ReactNode }) {
   const t = useTranslations("Board");
   const f = useFormat();
@@ -159,6 +177,13 @@ export function SheetsProvider({ today, children }: { today: string; children: R
     [],
   );
 
+  // A shift that was not saved comes back as soon as nobody is busy with another one.
+  const [failed, setFailed] = useState<ShiftSheetState[]>([]);
+  if (failed[0] && (sheet === null || sheet.kind === "board")) {
+    setFailed(failed.slice(1));
+    setOpen(instead({ kind: "shift", state: failed[0] }));
+  }
+
   // Another screen, by a link in a sheet or the browser's Back: no sheet comes along.
   const path = usePathname();
   const [lastPath, setLastPath] = useState(path);
@@ -166,6 +191,14 @@ export function SheetsProvider({ today, children }: { today: string; children: R
     setLastPath(path);
     setOpen(CLOSED);
   }
+
+  // What is open when a save has come back, which can be long after it began.
+  const openNow = useRef(sheet);
+  useEffect(() => {
+    openNow.current = sheet;
+  }, [sheet]);
+  const isOpenNow = (one: Open["sheet"]) => openNow.current === one;
+  const isBusyNow = () => openNow.current !== null && openNow.current.kind !== "board";
 
   const show = useCallback(
     (next: Open["sheet"]) => {
@@ -181,7 +214,7 @@ export function SheetsProvider({ today, children }: { today: string; children: R
       const values = shift
         ? valuesOf(shift)
         : { ...empty, date, start: "17:00", end: "22:00", ...prefill };
-      show({ kind: "shift", state: { editing: shift, values } });
+      show({ kind: "shift", state: newForm({ editing: shift, values }) });
     },
     [show],
   );
@@ -220,7 +253,11 @@ export function SheetsProvider({ today, children }: { today: string; children: R
   }, [openShift, openCheck, isBusy]);
 
   const whenOf = useCallback(
-    (s: Shift) => ({ date: f.date(s.date, "weekday"), start: s.start, end: s.end }),
+    (s: Pick<Shift, "date" | "start" | "end">) => ({
+      date: f.date(s.date, "weekday"),
+      start: s.start,
+      end: s.end,
+    }),
     [f],
   );
 
@@ -234,22 +271,57 @@ export function SheetsProvider({ today, children }: { today: string; children: R
       changed(kind, saved);
       toast({ kind: "success", message: t(kind, whenOf(saved)) });
     } catch (err) {
-      const serverError = {
-        code: err instanceof ApiError ? err.code : undefined,
-        conflicts: overlapConflicts(err) ?? undefined,
-      };
-      show({ kind: "shift", state: { editing, values, serverError } });
+      comeBack(newForm({ editing, values, serverError: refusalOf(err) }));
+    }
+  };
+
+  /** Never over what is open now: the message says it, and leads back when it is wanted. */
+  const comeBack = (state: ShiftSheetState) => {
+    rememberOpener();
+    setFailed((all) => [...all, state]);
+    if (!isBusyNow()) return;
+    const isLost = isLostAnswer(state.serverError?.error);
+    /** What was open is closed already, and the form came back by itself. */
+    const isBack = () => openNow.current?.kind === "shift" && openNow.current.state === state;
+    toast({
+      kind: "error",
+      message: t(isLost ? "notSure" : "notSaved", whenOf(state.values)),
+      action: { label: t("openAgain"), run: () => !isBack() && closeTopLayer() },
+    });
+  };
+
+  /**
+   * After a "yes" at the shop: the shift is saved from there, once, and seen being
+   * handed over before the check closes. It waits only as long as the check is open.
+   */
+  const addChecked = async (values: ShiftFormValues, showIt: () => Promise<void>) => {
+    const asked = sheet;
+    try {
+      const saved = await mutations.create(toInput(values));
+      if (isOpenNow(asked)) await showIt();
+      // It may have been closed, or left for something else, in the meantime.
+      if (isOpenNow(asked)) close();
+      // The board has to be there first: it shows the new slip being pinned up.
+      await new Promise((r) => setTimeout(r, BOARD_IS_BACK_MS));
+      changed("added", saved);
+      toast({ kind: "success", message: t("added", whenOf(saved)) });
+    } catch (err) {
+      if (asked?.kind === "check" && isOpenNow(asked))
+        setOpen((now) => ({ ...now, sheet: { ...asked, refusal: refusalOf(err) } }));
+      else comeBack(newForm({ values, serverError: refusalOf(err) }));
     }
   };
 
   const removeShift = useCallback(
     async (s: Shift) => {
       close();
+      const about = `remove:${s.id}`;
       try {
         await mutations.remove(s);
         changed("removed", s);
         toast({
           kind: "success",
+          about,
           message: t("removed", whenOf(s)),
           action: {
             label: tc("undo"),
@@ -257,11 +329,17 @@ export function SheetsProvider({ today, children }: { today: string; children: R
               void mutations
                 .create(shiftToInput(s))
                 .then((back) => changed("added", back))
-                .catch(() => toast({ kind: "error", message: te("undoFailed") })),
+                .catch((err) =>
+                  toast({
+                    kind: "error",
+                    message: te(isLostAnswer(err) ? "undoNotSure" : "undoFailed"),
+                  }),
+                ),
           },
         });
-      } catch {
-        toast({ kind: "error", message: te("deleteFailed") });
+      } catch (err) {
+        const message = te(isLostAnswer(err) ? "deleteNotSure" : "deleteFailed");
+        toast({ kind: "error", about, message });
       }
     },
     [mutations, toast, t, te, tc, changed, whenOf, close],
@@ -294,7 +372,8 @@ export function SheetsProvider({ today, children }: { today: string; children: R
       <CheckSheet
         initial={sheet?.kind === "check" ? sheet.values : null}
         onClose={close}
-        onAdd={(values) => openShift({ prefill: { ...values } })}
+        refusal={sheet?.kind === "check" ? sheet.refusal : undefined}
+        onAdd={addChecked}
       />
     </SheetsContext.Provider>
   );

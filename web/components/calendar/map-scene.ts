@@ -6,6 +6,8 @@ import { puffSprites } from "@/lib/pixel/sprites";
 import { type Frame, type Point, type Stage, lampsTo } from "@/lib/pixel/stage";
 import { futonSprites } from "@/lib/pixel/things";
 
+import { isSameProblem } from "./days";
+
 /*
  * The town map in movement. It knows the days as drawings only; what is true
  * about them stands in the HTML above it.
@@ -103,9 +105,7 @@ export class MapScene {
     this.map = map;
     if (before && before.road !== map.road) this.walkerAt = null;
     if (!hoursKnown) return;
-    const gone = this.over.find(
-      (a) => !map.data.over.some((b) => a.from <= b.to && b.from <= a.to),
-    );
+    const gone = this.over.find((a) => !map.data.over.some((b) => isSameProblem(a, b)));
     this.over = map.data.over;
     if (gone && !stage.still) this.waking = { range: gone, startedAt: now };
   }

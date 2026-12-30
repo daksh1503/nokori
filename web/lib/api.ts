@@ -264,6 +264,8 @@ export type ShiftCheck = {
   issues: ShiftIssue[];
   busiestBefore: Window;
   busiestAfter: Window;
+  /** The limit with the least left after the shift, of all it counts towards. Name this one. */
+  tightest: { windowStart: DateString; windowEnd: DateString; meter: Meter };
   /** Existing shifts at the same time: a shift like this can't be saved. */
   overlaps: ShiftConflict[];
   /** The first later day these times are safe and free; null when the shift is fine or none was found. */
@@ -418,8 +420,6 @@ export function createApiClient(opts: ApiClientOptions = {}) {
       request<{ shifts: Shift[] }>(`/api/shifts?from=${enc(from)}&to=${enc(to)}`).then(
         (r) => r.shifts,
       ),
-    getShift: (id: string) =>
-      request<{ shift: Shift }>(`/api/shifts/${enc(id)}`).then((r) => r.shift),
     createShift: (shift: ShiftInput) =>
       send<{ shift: Shift }>("POST", "/api/shifts", shift).then((r) => r.shift),
     updateShift: (id: string, patch: Partial<ShiftInput>) =>

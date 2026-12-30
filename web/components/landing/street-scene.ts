@@ -6,9 +6,9 @@ import { shopPic, type ShopSize } from "@/lib/pixel/shop";
 import { sleepLetters, treeSprites } from "@/lib/pixel/sprites";
 import { Hero, type Frame, type Grid, type Stage } from "@/lib/pixel/stage";
 import { futonSprites } from "@/lib/pixel/things";
-import { skyPic } from "@/lib/pixel/town";
+import { drawFarTown } from "@/lib/pixel/far";
+import { farTownPic, skyPic } from "@/lib/pixel/town";
 
-import { drawFarTown } from "./far-town";
 import {
   FRAME_DAYS,
   frameLeft,
@@ -98,7 +98,11 @@ function paintBackground({ frame, grid, view, layout }: Place): void {
     0,
     0,
   );
-  drawFarTown(frame, W, ground - 112, 20 + Math.round(view.at * 4));
+  drawFarTown(g, stage.layer("far", farTownPic), {
+    width: W,
+    y: ground - 112,
+    shift: 20 + Math.round(view.at * 4),
+  });
   g.drawImage(
     stage.layer(`road${size}`, () => landingRoadPic(W, H, ground)),
     0,

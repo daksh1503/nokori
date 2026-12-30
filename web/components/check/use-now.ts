@@ -39,8 +39,8 @@ export function useHasPermit(): boolean {
   return useSession().user?.permitStatus !== "none";
 }
 
-/** Whether the hours are counted in Standard mode; undefined while that is not known yet. */
-export function useIsStandard(): boolean | undefined {
-  const limits = useQuery("limits", (api) => api.getLimits());
-  return limits.loading ? undefined : limits.data?.mode === "standard";
+/** The limit mode: undefined while it is not known, with the reason when it did not load. */
+export function useMode() {
+  const { data, error, refetch } = useQuery("limits", (api) => api.getLimits());
+  return { mode: data?.mode, error: data ? undefined : error, retry: refetch };
 }

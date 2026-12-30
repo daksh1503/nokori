@@ -33,9 +33,19 @@ export function ClockField({
   // Text that is not a time yet; null while the field shows the value.
   const [draft, setDraft] = useState<string | null>(null);
   const [isLeft, setIsLeft] = useState(false);
+  /** The time that the text in the field stands for. Another one came from outside, and wins. */
+  const [meant, setMeant] = useState(value);
+  if (value !== meant) {
+    setMeant(value);
+    setDraft(null);
+  }
+  const write = (time: TimeString) => {
+    setMeant(time);
+    if (time !== value) onChange(time);
+  };
   const step = (by: 1 | -1) => {
     setDraft(null);
-    onChange(stepTime(value, by, start));
+    write(stepTime(value, by, start));
   };
   /** Reads "9" as 09:00 when the student is done with the field. */
   const finish = () => {
@@ -44,7 +54,7 @@ export function ClockField({
     setIsLeft(true);
     if (!time) return;
     setDraft(null);
-    onChange(time);
+    write(time);
   };
   const problem = isLeft && draft?.trim() ? t("timeError") : undefined;
   return (
@@ -58,7 +68,7 @@ export function ClockField({
       <div className="flex items-center">
         <button
           type="button"
-          className="btn w-12 shrink-0 !px-0"
+          className="btn w-12 shrink-0 !px-0 max-[11em]:w-11"
           aria-label={t("earlier", { label })}
           onClick={() => step(-1)}
         >
@@ -77,7 +87,7 @@ export function ClockField({
             const time = readTime(e.target.value);
             setIsLeft(false);
             setDraft(time ? null : e.target.value);
-            if (time !== value) onChange(time);
+            write(time);
           }}
           onBlur={finish}
           onKeyDown={(e) => {
@@ -92,7 +102,7 @@ export function ClockField({
         />
         <button
           type="button"
-          className="btn w-12 shrink-0 !px-0"
+          className="btn w-12 shrink-0 !px-0 max-[11em]:w-11"
           aria-label={t("later", { label })}
           onClick={() => step(1)}
         >

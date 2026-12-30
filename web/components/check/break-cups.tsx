@@ -7,17 +7,17 @@ import { Sprite } from "@/components/town/sprite";
 import { TextField } from "@/components/ui/field";
 import { Plate, Sign } from "@/components/ui/panel";
 import { useFormat } from "@/lib/format";
-import { cupPic, pencilSprite } from "@/lib/pixel/extra";
-import { once } from "@/lib/pixel/px";
+import { pencilSprite } from "@/lib/pixel/extra";
+import { breakPics } from "@/lib/pixel/shop";
 
-import { NameTag, Shelf, shelfChoice } from "./shelf";
+import { NameTag, Shelf, shelfChoice, tabStop } from "./shelf";
 
-/** The usual breaks; the longer the break, the more tea in the cup. */
+/** The usual breaks; the longer the break, the more there is to see on the shelf. */
 const CUPS = [
-  { minutes: "", pic: once(() => cupPic(0)) },
-  { minutes: "30", pic: once(() => cupPic(2)) },
-  { minutes: "45", pic: once(() => cupPic(3)) },
-  { minutes: "60", pic: once(() => cupPic(4)) },
+  { minutes: "", pic: breakPics.none },
+  { minutes: "30", pic: breakPics.tea },
+  { minutes: "45", pic: breakPics.cracker },
+  { minutes: "60", pic: breakPics.lunch },
 ];
 
 export const isBreak = (minutes: string): boolean => /^\d{0,3}$/.test(minutes);
@@ -69,6 +69,7 @@ export function BreakCups({
                 name={name}
                 value={c.key}
                 checked={c.isPicked}
+                tabIndex={tabStop(c.isPicked)}
                 onChange={c.pick}
                 className="sr-only"
               />

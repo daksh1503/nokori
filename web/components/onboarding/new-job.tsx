@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { goToProblem, Refused, SaveRow } from "@/components/settings/box-parts";
+import { jobFaults } from "@/components/settings/job-editor";
 import { nextColor } from "@/components/settings/job-colors";
 import { useSaving } from "@/components/settings/use-saving";
 import { Button } from "@/components/ui/button";
@@ -30,6 +31,7 @@ export function NewJob({
 }) {
   const t = useTranslations("Settings");
   const tc = useTranslations("Common");
+  const te = useTranslations("Errors.codes");
   const api = useApi();
   const cache = useCache();
   const saving = useSaving();
@@ -40,14 +42,13 @@ export function NewJob({
   const color = picked ?? nextColor(jobs);
   const unsaved = name !== "" || wage !== "" || picked !== null;
   useEffect(() => onUnsaved(unsaved), [unsaved, onUnsaved]);
-  const noName = name.trim() === "";
-  const noWage = wage === "";
+  const faults = jobFaults({ name, color, wage, transport: "", closeDay: "" });
 
   const save = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = e.currentTarget;
     setTried(true);
-    if (noName || noWage) return goToProblem(form);
+    if (Object.values(faults).some(Boolean)) return goToProblem(form);
     const isSaved = await saving.run(async () => {
       const job = await api.createJob({
         name: name.trim(),
@@ -65,7 +66,7 @@ export function NewJob({
 
   return (
     <form onSubmit={save} noValidate className="flex flex-col gap-3">
-      <div className="grid gap-3 min-[430px]:grid-cols-2">
+      <div className="grid gap-3 min-[26.875em]:grid-cols-2">
         <TextField
           label={t("jobName")}
           placeholder={t("jobNamePlaceholder")}
@@ -73,7 +74,7 @@ export function NewJob({
           required
           autoFocus={takesFocus}
           maxLength={100}
-          error={tried && noName ? t("jobNameMissing") : saving.at("name")}
+          error={tried && faults.name ? t("jobNameMissing") : saving.at("name")}
           onChange={(e) => {
             saving.touch();
             setName(e.target.value);
@@ -86,7 +87,13 @@ export function NewJob({
           label={t("wage")}
           value={wage}
           required
-          error={tried && noWage ? t("wageMissing") : saving.at("hourlyWageYen")}
+          error={
+            tried && faults.noWage
+              ? t("wageMissing")
+              : tried && faults.wage
+                ? te("invalid_hourlyWageYen")
+                : saving.at("hourlyWageYen")
+          }
           onChange={(e) => {
             saving.touch();
             setWage(e.target.value);

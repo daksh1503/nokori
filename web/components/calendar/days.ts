@@ -1,22 +1,41 @@
 import type { CalendarRange, DateString, HoursLeft, OverStretch, Shift } from "@/lib/api";
 import type { ShiftChange } from "@/components/sheets";
 import { addDays, daysBetween, startOfWeek } from "@/lib/dates";
-import { byDate, decidingDays } from "@/lib/facts";
+import { runsIntoNextDay, byDate, decidingDays } from "@/lib/facts";
 
 /* Which days the calendar loads and shows. No hours are worked out here. */
 
-/** The calendar API answers at most this many days at once. */
-const MOST_DAYS = 62;
-/** Whole weeks that fit into one question. */
-const CHUNK_DAYS = 56;
+/** The API answers for at most so many days at once, and whole weeks that fit into one question. */
+const CALENDAR_DAYS = { most: 62, chunk: 56 };
+const SHIFT_DAYS = { most: 400, chunk: 392 };
+/** A limit counts 7 days in a row; only a vacation day over its own limit is a stretch by itself. */
+const WINDOW_DAYS = 7;
 
 export type Days = { from: DateString; to: DateString };
 
-/** Cuts a long range into questions the API accepts. */
-export function questionsFor({ from, to }: Days): Days[] {
-  if (daysBetween(from, to) < MOST_DAYS) return [{ from, to }];
-  const end = addDays(from, CHUNK_DAYS - 1);
-  return [{ from, to: end }, ...questionsFor({ from: addDays(end, 1), to })];
+/** Cuts a long range into questions the calendar API accepts. */
+export const questionsFor = (days: Days): Days[] => cut(days, CALENDAR_DAYS);
+
+/** The same for the list of shifts, which takes a longer range. */
+export const questionsForShifts = (days: Days): Days[] => cut(days, SHIFT_DAYS);
+
+function cut({ from, to }: Days, size: typeof CALENDAR_DAYS): Days[] {
+  if (daysBetween(from, to) < size.most) return [{ from, to }];
+  const end = addDays(from, size.chunk - 1);
+  return [{ from, to: end }, ...cut({ from: addDays(end, 1), to }, size)];
+}
+
+const isOneDay = (s: Days): boolean => s.from === s.to;
+
+/**
+ * Whether two stretches are the same problem: at least one 7 days in a row lies in
+ * both. Two problems can share days without that ("1h over, 9–15 Jan" and "2h
+ * over, 13–19 Jan"), and then each is put right on its own.
+ */
+export function isSameProblem(a: Days, b: Days): boolean {
+  if (isOneDay(a) || isOneDay(b)) return a.from === b.from && a.to === b.to;
+  const lastStart = (s: Days) => addDays(s.to, 1 - WINDOW_DAYS);
+  return a.from <= lastStart(b) && b.from <= lastStart(a);
 }
 
 /**
@@ -27,9 +46,7 @@ export function questionsFor({ from, to }: Days): Days[] {
 export function joinAnswers(answers: CalendarRange[]): CalendarRange {
   const over: OverStretch[] = [];
   for (const s of answers.flatMap((a) => a.over)) {
-    const k = over.findIndex(
-      (o) => o.worst.rule === s.worst.rule && o.from <= s.to && s.from <= o.to,
-    );
+    const k = over.findIndex((o) => isSameProblem(o, s));
     if (k < 0) over.push(s);
     else over[k] = joinStretch(over[k]!, s);
   }
@@ -60,7 +77,8 @@ export const askedStretch = (
 
 /** The stretch that is being fixed, as it is now: its dates may have changed. */
 export const liveStretch = (over: OverStretch[], days: Days): OverStretch | undefined =>
-  over.find((s) => s.from === days.from && s.to === days.to) ?? over.find((s) => touches(s, days));
+  over.find((s) => s.from === days.from && s.to === days.to) ??
+  over.find((s) => isSameProblem(s, days));
 
 /**
  * The first week on the map: the week of the asked day, or an earlier one if
@@ -88,7 +106,7 @@ export const shiftsOf = (shifts: Shift[], date: DateString): Shift[] =>
 /** Shifts of the day before that run past midnight into this day. */
 export const lateShiftsInto = (shifts: Shift[], date: DateString): Shift[] => {
   const before = addDays(date, -1);
-  return shifts.filter((s) => s.date === before && s.endsNextDay && s.end !== "00:00");
+  return shifts.filter((s) => s.date === before && runsIntoNextDay(s));
 };
 
 /** The saved shift is not back from the server yet. */

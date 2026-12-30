@@ -5,7 +5,7 @@
  */
 import { Bento, clothEar, clothPic, lidPic, sauceFish } from "@/lib/pixel/bento";
 import { cupPic, pencilSprite } from "@/lib/pixel/extra";
-import type { BentoFill, BentoPlaces, StreetColors } from "@/lib/pixel/model";
+import type { BentoFill, BentoPlaces } from "@/lib/pixel/model";
 import { css, type Pic, stamp } from "@/lib/pixel/px";
 import { neighbourSprites } from "@/lib/pixel/people";
 import { tangerines } from "@/lib/pixel/room";
@@ -20,13 +20,19 @@ import {
 import { type Frame, type Grid, type Hero, Keep } from "@/lib/pixel/stage";
 import {
   benchPic,
+  BLOCK_BOOTH_HEIGHT,
   BLOCK_PLACES,
   blockPic,
+  BOOTH_DOOR,
+  openBooth,
+  SQUARE_BOOTH,
   SQUARE_THINGS,
   SQUARE_WALK,
   squareLeft,
   squarePic,
+  type StreetState,
 } from "@/lib/pixel/street";
+import { futonSprites, LYING_FUTON, lyingFuton } from "@/lib/pixel/things";
 import { BLOCK_GROUND, BLOCK_WIDTH, curtainFrames, farTownPic, skyPic } from "@/lib/pixel/town";
 
 import type { StreetLife } from "./street-life";
@@ -58,6 +64,10 @@ export type Street = {
   /** Where the student rests. */
   rest: number;
   places: Record<PlaceName, Place>;
+  /** The telephone box itself: its left edge, its foot and its height. */
+  booth: { x: number; foot: number; height: number };
+  /** Where the Big Futon sleeps, in front of the town map: its left edge and its foot. */
+  futon: { x: number; foot: number };
   /** A wide but low window: the smaller heading, and less road. */
   isLow: boolean;
 };
@@ -96,6 +106,8 @@ function square(width: number): Street {
     walk: SQUARE_WALK,
     rest: left + 34,
     isLow: false,
+    booth: { x: left + SQUARE_BOOTH.x, foot: SQUARE_THINGS, height: SQUARE_BOOTH.height },
+    futon: { x: left + 89, foot: PHONE_BENCH - 1 },
     places: {
       settings: { x: left + 1, y: 14, width: 42, height: 29, heroX: left + 2, floor: 41 },
       check: thing(3, 34, 48, 11),
@@ -124,6 +136,8 @@ function block(width: number, cut: keyof typeof BLOCK_CUTS): Street {
     camera: spare < 0 ? Math.round(spare / 2) : Math.min(spare, width < 470 ? 26 : 40),
     walk: BLOCK_GROUND + 13,
     rest: 296,
+    booth: { x: booth, foot: ground, height: BLOCK_BOOTH_HEIGHT },
+    futon: { x: map - 2, foot: BLOCK_GROUND + 14 },
     places: {
       settings: thing(door - 5, 28, 42, door + 2),
       check: thing(booth - 3, 36, 60, booth + 8),
@@ -179,9 +193,18 @@ export type HomeMoment = {
   livelyBall: number;
   isSnowing: boolean;
   isEmpty: boolean;
+  /** There is time left today, and it is known. */
+  isOpen: boolean;
+  /** Days ahead are over a limit, and that is known. */
+  isOver: boolean;
+  /** The Big Futon: asleep, or on its way since a moment ago. */
+  futon: { leavingSince: number | null } | null;
+  /** When the door of the telephone box began to open. */
+  doorSince: number | null;
 };
 
-export type HomeColors = StreetColors & { noodles?: string };
+/** What the street wears; what is open and what is over comes with the moment. */
+export type HomeColors = Omit<StreetState, "isOpen" | "isOver"> & { noodles?: string };
 
 const NOODLES = "#C2410C";
 
@@ -201,8 +224,9 @@ export function bentoFor(
 export function drawHome(f: Frame, plan: HomePlan, now: HomeMoment, colors: HomeColors): void {
   const { camera } = plan.street;
   drawBackground(f, plan);
-  drawStreet(f, plan, colors);
-  drawStreetLife(f, plan, colors, now.life);
+  drawStreet(f, plan, { ...colors, isOpen: now.isOpen, isOver: now.isOver });
+  drawBoothDoor(f, plan, now.doorSince);
+  drawStreetLife(f, plan, colors, now);
   f.stage.particles.draw(f.g, f.night, { dx: -camera, dy: plan.top });
   drawStudent(f, plan, now);
   if (now.isSnowing && !f.still) drawSnow(f, plan);
@@ -222,13 +246,14 @@ function drawBackground({ g, stage }: Frame, { wide, width, height, street, top 
   for (let x = start; x < width; x += far.width) g.drawImage(far, x, top + (wide ? 30 : -44));
 }
 
-function drawStreet({ g, stage }: Frame, plan: HomePlan, colors: HomeColors): void {
+function drawStreet({ g, stage }: Frame, plan: HomePlan, state: StreetState): void {
   const { width, top, street } = plan;
-  const painted = [...colors.slips, colors.konbini].join();
+  const { slips, konbini, isOpen, isOver } = state;
+  const painted = [...slips, konbini, isOpen, isOver].join();
   if (!plan.wide) {
     const key = `square${width}|${plan.signCovered}|${painted}`;
     g.drawImage(
-      stage.layer(key, () => squarePic(width, colors, !plan.signCovered)),
+      stage.layer(key, () => squarePic(width, state, !plan.signCovered)),
       0,
       top,
     );
@@ -240,7 +265,7 @@ function drawStreet({ g, stage }: Frame, plan: HomePlan, colors: HomeColors): vo
     const poleTop = x + POLE.x < right ? Math.max(0, end) : 0;
     const key = `block|${poleTop}|${painted}`;
     g.drawImage(
-      stage.layer(key, () => blockUnderHeading(colors, poleTop)),
+      stage.layer(key, () => blockUnderHeading(state, poleTop)),
       x,
       top,
     );
@@ -258,8 +283,8 @@ const WIRES = [
 ] as const;
 
 /** The block with a pole that ends below the heading, so that no letter stands on it. */
-function blockUnderHeading(colors: StreetColors, poleTop: number): Pic {
-  const picture = blockPic(colors);
+function blockUnderHeading(state: StreetState, poleTop: number): Pic {
+  const picture = blockPic(state);
   if (poleTop <= POLE_TOP) return picture;
   for (let y = 0; y < poleTop; y++) {
     const row = y * picture.w + POLE.x;
@@ -274,10 +299,15 @@ function blockUnderHeading(colors: StreetColors, poleTop: number): Pic {
 /** Lamps come on from the left; before that the things near them are dark. */
 const lampLight = (f: Frame): 0 | 2 => (f.night === 1 && f.lamps < 0.5 ? 0 : 2);
 
-function drawStreetLife(f: Frame, plan: HomePlan, colors: HomeColors, life: StreetLife): void {
+function drawStreetLife(
+  f: Frame,
+  plan: HomePlan,
+  colors: HomeColors,
+  { life, futon }: HomeMoment,
+): void {
   drawCurtain(f, plan, colors.noodles ?? NOODLES);
   if (f.night > 0.6) drawMoth(f, plan);
-  else drawSparrows(f, plan, life.progress("birds", f.time));
+  else drawSparrows(f, plan, life.progress("birds", f.time), futon?.leavingSince === null);
   if (plan.wide) {
     drawFan(f, plan);
     if (f.night > 0.6) drawWashing(f, plan);
@@ -285,6 +315,47 @@ function drawStreetLife(f: Frame, plan: HomePlan, colors: HomeColors, life: Stre
   }
   const passed = life.progress("neighbour", f.time);
   if (passed !== null) drawNeighbour(f, plan, passed);
+  if (futon) drawFuton(f, plan, futon.leavingSince);
+}
+
+const DOOR_MS = 80;
+
+/** The door folds away when the student comes. */
+function drawBoothDoor({ g, stage, night }: Frame, plan: HomePlan, since: number | null): void {
+  if (since === null) return;
+  const { booth, camera } = plan.street;
+  const step = stage.progress(since, DOOR_MS) < 1 ? 1 : 2;
+  const pic = stage.pic(`booth${booth.height}|${step}`, () => openBooth(booth.height, step));
+  const x = booth.x - camera - BOOTH_DOOR;
+  stamp(g, pic, x, plan.top + booth.foot - booth.height, night, 2);
+}
+
+/** How much of the futon is still flat in each step while it rolls up. */
+const ROLLING_UP = [1, 0.8, 0.6, 0.45];
+const ROLL_MS = 450;
+const HOPS_OFF = { shortestMs: 700, msADot: 6, hops: 4, high: 9 };
+const BREATH_MS = { all: 2800, in: 1500 };
+
+/** The Big Futon in front of the town map. When all is put right it rolls up and hops away. */
+function drawFuton(f: Frame, { street, top, width }: HomePlan, since: number | null): void {
+  const { g, stage, time, night } = f;
+  const x = street.futon.x - street.camera;
+  const foot = top + street.futon.foot;
+  const lie = (share: number, breath: 0 | 1) => {
+    const wide = Math.round(LYING_FUTON.width * share);
+    const pic = stage.pic(`futon${wide}|${breath}`, () => lyingFuton(wide, breath));
+    stamp(g, pic, x, foot - pic.h, night, lampLight(f));
+  };
+  if (since === null) return lie(1, time % BREATH_MS.all < BREATH_MS.in ? 0 : 1);
+  const rolled = stage.progress(since, ROLL_MS);
+  if (rolled < 1) return lie(ROLLING_UP[(rolled * ROLLING_UP.length) | 0]!, 0);
+  const way = width - x;
+  const ms = Math.max(HOPS_OFF.shortestMs, way * HOPS_OFF.msADot);
+  const gone = stage.progress(since + ROLL_MS, ms);
+  if (gone >= 1) return;
+  const { nap } = futonSprites();
+  const up = Math.abs(Math.sin(gone * Math.PI * HOPS_OFF.hops)) * HOPS_OFF.high;
+  stamp(g, nap, Math.round(x + gone * gone * way), Math.round(foot - nap.h - up), night, 2);
 }
 
 /** Somebody on the way home, on the far side of the pavement, behind the student. */
@@ -335,19 +406,25 @@ function drawMoth({ g, time, still }: Frame, { wide, width, street, top }: HomeP
   stamp(g, wings, Math.round(x + dx), Math.round(top + y + dy), 0, 2);
 }
 
+/** Where a bird sits on the futon of a phone, in rows of the street. */
+const FUTON_BACK = PHONE_BENCH - LYING_FUTON.height - 7;
+
 /** The birds sit; when it is their turn they pick, and then hop one after the other. */
 function drawSparrows(
   { g, night }: Frame,
   { wide, width, street, top }: HomePlan,
   busy: number | null,
+  hasFuton: boolean,
 ): void {
   const left = wide ? -street.camera : squareLeft(width);
   const beat = busy === null ? -1 : Math.floor(busy * 20);
   (wide ? [272, 280, 295] : [68, 77, 112]).forEach((x, i) => {
     const jumps = beat === 13 + i * 2;
     const picks = [1, 2, 5, 6].includes(beat - i);
-    const y = wide ? 31 : SQUARE_WALK - 8 + (i % 2) * 3;
     const bird = sparrowSprites()[picks ? 1 : 0]!;
+    // one of them likes it warm: it sits on the futon
+    const ground = hasFuton && i === 2 ? FUTON_BACK : SQUARE_WALK - 8 + (i % 2) * 3;
+    const y = wide ? 31 : ground;
     stamp(g, bird, left + x - 3, top + y - (jumps ? 2 : 0), night, 2, i === 1);
   });
 }

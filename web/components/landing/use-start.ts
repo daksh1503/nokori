@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useTown } from "@/components/town/town";
 import { useRouter } from "@/i18n/navigation";
 import { ApiError, type User } from "@/lib/api";
+import { useErrorWords } from "@/lib/error-words";
 import { useApi, useCache } from "@/lib/query";
 import { useSession } from "@/lib/session";
 
@@ -25,6 +26,7 @@ export function useStart(): Start {
   const town = useTown();
   const session = useSession();
   const t = useTranslations("Auth");
+  const errorWords = useErrorWords();
   const [busy, setBusy] = useState<Start["busy"]>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,13 +40,17 @@ export function useStart(): Start {
     setError(null);
     try {
       const user = await signIn();
-      const jobs = await api.listJobs().catch(() => []);
+      // Unknown jobs are not "no jobs": Home says itself when it cannot load.
+      const hasJobs = await api.listJobs().then(
+        (jobs) => jobs.length > 0,
+        () => true,
+      );
       cache.update<User>("me", () => user);
       cache.invalidate("me");
-      town.go(jobs.length ? "/home" : "/onboarding");
+      town.go(hasJobs ? "/home" : "/onboarding");
     } catch (err) {
       const tooMany = err instanceof ApiError && err.status === 429;
-      setError(tooMany ? err.message : failed);
+      setError(tooMany ? errorWords(err) : failed);
       setBusy(null);
     }
   };

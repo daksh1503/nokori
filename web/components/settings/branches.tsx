@@ -27,10 +27,10 @@ export function Branches({ job, onUnsaved }: { job: Job; onUnsaved: (unsaved: bo
     setSaved(false);
     setEditing(id);
   };
-  const close = (done: boolean) => {
+  const close = (done: boolean, isGone = false) => {
     onUnsaved(false);
     setSaved(done);
-    giveBack(editing === "new" ? null : editing);
+    giveBack(editing === "new" || isGone ? null : editing);
     setEditing(null);
   };
   const form = (branch?: Branch) => (
@@ -94,7 +94,7 @@ function BranchForm({
 }: {
   job: Job;
   branch?: Branch;
-  onClose: (saved: boolean) => void;
+  onClose: (saved: boolean, isGone?: boolean) => void;
   onUnsaved: (unsaved: boolean) => void;
 }) {
   const t = useTranslations("Settings");
@@ -130,7 +130,7 @@ function BranchForm({
       await api.deleteBranch(job.id, branch.id);
       cache.invalidate(`branches:${job.id}`, "shifts");
     });
-    if (gone) onClose(true);
+    if (gone) onClose(true, true);
     else setAsking(false);
   };
 

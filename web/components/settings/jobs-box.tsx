@@ -3,18 +3,18 @@
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
-import { JobName } from "@/components/job-name";
 import { PixelIcon } from "@/components/pixel-icon";
 import { Button } from "@/components/ui/button";
-import { SlipButton } from "@/components/ui/panel";
 import { ErrorState, Loading } from "@/components/ui/states";
 import type { Job } from "@/lib/api";
-import { useFormat } from "@/lib/format";
+import { hangerPic } from "@/lib/pixel/room";
 import { useQuery } from "@/lib/query";
 
-import { BackToList, SettingBox } from "./box-parts";
+import { BackToList } from "./box-parts";
+import { SettingBox } from "./room-box";
 import { Branches } from "./branches";
 import { JobEnd, JobForm } from "./job-editor";
+import { Hook, JobHook, Rail } from "./job-hooks";
 import { useRowFocus } from "./use-row-focus";
 
 type View = { kind: "list" } | { kind: "new" } | { kind: "job"; id: string; justAdded: boolean };
@@ -57,7 +57,7 @@ export function JobsBox({ onClose }: { onClose: () => void }) {
   }
   if (view.kind === "job" && job) {
     return (
-      <SettingBox title={job.name} unsaved={unsaved} onClose={onClose}>
+      <SettingBox title={job.name} isTyped unsaved={unsaved} onClose={onClose}>
         {back}
         <JobForm
           key={job.id}
@@ -107,42 +107,30 @@ function JobList({
   return (
     <>
       {jobs.length === 0 ? <p>{t("noJobs")}</p> : null}
-      <ul className="flex flex-col gap-1">
+      <Rail>
         {shown.map((job) => (
-          <li key={job.id}>
-            <JobRow job={job} onOpen={() => onOpen(job.id)} />
+          <li key={job.id} className="min-w-0">
+            <JobHook job={job} onOpen={() => onOpen(job.id)} />
           </li>
         ))}
-      </ul>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button data-add="" onClick={onAdd}>
-          <PixelIcon name="plus" />
-          {t("addJob")}
-        </Button>
-        {archived.length > 0 ? (
-          <Button
-            variant="ghost"
-            aria-expanded={showArchived}
-            onClick={() => setShowArchived((s) => !s)}
-          >
-            {t(showArchived ? "hideArchived" : "showArchived", { count: archived.length })}
+        <li className="flex min-w-0 flex-col">
+          <Hook pic={hangerPic} />
+          <Button data-add="" className="mx-1" onClick={onAdd}>
+            <PixelIcon name="plus" />
+            {t("addJob")}
           </Button>
-        ) : null}
-      </div>
+        </li>
+      </Rail>
+      {archived.length > 0 ? (
+        <Button
+          variant="ghost"
+          className="self-start"
+          aria-expanded={showArchived}
+          onClick={() => setShowArchived((s) => !s)}
+        >
+          {t(showArchived ? "hideArchived" : "showArchived", { count: archived.length })}
+        </Button>
+      ) : null}
     </>
-  );
-}
-
-function JobRow({ job, onOpen }: { job: Job; onOpen: () => void }) {
-  const t = useTranslations("Settings");
-  const f = useFormat();
-  return (
-    <SlipButton data-row={job.id} className="pb-2.5!" onClick={onOpen}>
-      <JobName color={job.color} name={job.name} className="font-bold" />
-      <span className="block text-tight text-soft">
-        {t("wageValue", { amount: f.yen(job.hourlyWageYen) })}
-        {job.archived ? ` ${t("archived")}` : ""}
-      </span>
-    </SlipButton>
   );
 }

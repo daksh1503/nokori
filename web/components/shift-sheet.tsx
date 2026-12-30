@@ -1,34 +1,33 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 
-import { AnswerLine, OverlapList } from "@/components/check-result";
+import { AnswerLine } from "@/components/check-result";
 import { AnswerCard, isSavable } from "@/components/check/answer-card";
+import { NoJobs } from "@/components/check/job-fields";
+import { NotSaved, type Refusal } from "@/components/check/not-saved";
 import { isSameTime, questionOf } from "@/components/check/question";
 import { useAnswer, useAnswerWords } from "@/components/check/use-answer";
 import { useNow } from "@/components/check/use-now";
 import { useShiftForm } from "@/components/check/use-shift-form";
 import { useShortScreen } from "@/components/check/use-short-screen";
+import { BoardRoof } from "@/components/frame/board-roof";
 import { Cork } from "@/components/frame/cork";
-import { PixelIcon } from "@/components/pixel-icon";
 import { ShiftFields, type ShiftFormValues } from "@/components/shift-form";
-import { Sprite } from "@/components/town/sprite";
-import { TownLink } from "@/components/town/town";
-import { buttonClass } from "@/components/ui/button";
 import { Plate, Sign } from "@/components/ui/panel";
 import { Sheet } from "@/components/ui/sheet";
-import { EmptyState, ErrorState, Loading } from "@/components/ui/states";
-import type { Job, Shift, ShiftConflict, ShiftInput } from "@/lib/api";
-import { NEUTRAL_JOB } from "@/lib/pixel/px";
-import { shopPic } from "@/lib/pixel/shop";
+import { ErrorState, Loading } from "@/components/ui/states";
+import type { Shift, ShiftInput } from "@/lib/api";
 
 export type ShiftSheetState = {
+  /** A number for each opening: what was typed in one form never shows up in another. */
+  id?: number;
   /** The shift being edited; absent when adding. */
   editing?: Shift;
   values: ShiftFormValues;
-  /** Set when the last save failed. `code` is the server's; only known ones get a reason. */
-  serverError?: { code?: string; conflicts?: ShiftConflict[] };
+  /** Set when the last save failed. */
+  serverError?: Refusal;
 };
 
 export function toInput(v: ShiftFormValues): ShiftInput {
@@ -52,11 +51,17 @@ type Handlers = {
 /** Add or change a shift, on the notice board. */
 export function ShiftSheet({ state, ...handlers }: { state: ShiftSheetState | null } & Handlers) {
   if (!state) return null;
-  return <OpenShiftSheet key={state.editing?.id ?? "new"} state={state} {...handlers} />;
+  return (
+    <OpenShiftSheet key={state.id ?? state.editing?.id ?? "new"} state={state} {...handlers} />
+  );
 }
 
-/** Lower than this, the answer is one line at the top, and the keys end the form. */
+/**
+ * Lower than this, the answer is one line at the top, and the keys end the form.
+ * On wide screens the form has two halves and needs less height.
+ */
 const SHORT = 740;
+const SHORT_WIDE = 640;
 
 function OpenShiftSheet({
   state,
@@ -67,7 +72,7 @@ function OpenShiftSheet({
   const t = useTranslations("Shift");
   const { editing, serverError } = state;
   const formId = useId();
-  const isShort = useShortScreen(SHORT);
+  const isShort = useShortScreen(SHORT, SHORT_WIDE);
   const now = useNow();
   const form = useShiftForm({ given: state.values, editing, isReturned: !!serverError, now });
   const { values } = form;
@@ -83,7 +88,11 @@ function OpenShiftSheet({
   };
   // A new note or another branch changes no hours: that needs no answer.
   const isSame = !!editing && isSameTime(question, editing);
-  const canSave = (isSame || isSavable(answer.kind)) && !refusal?.conflicts?.length;
+  const canSave =
+    (isSame || isSavable(answer.kind)) &&
+    !refusal?.conflicts?.length &&
+    // else it would be saved without its branch, and nobody would say so
+    !form.isLoadingBranches;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (canSave) onSave(values, editing);
@@ -121,6 +130,8 @@ function OpenShiftSheet({
       open
       onOpenChange={(open) => !open && onClose()}
       title={<Sign>{editing ? t("editTitle") : t("addTitle")}</Sign>}
+      scene={<BoardRoof className="[@media(max-height:799px)]:hidden" />}
+      sceneFrom="wide"
       wall={<Cork />}
       unsaved={form.isChanged}
       bar={bar}
@@ -133,6 +144,7 @@ function OpenShiftSheet({
             editing={editing}
             jobs={form.jobs}
             branches={form.branches}
+            retryBranches={form.retryBranches}
             last={form.last}
             today={now.date}
             onChange={change}
@@ -145,63 +157,11 @@ function OpenShiftSheet({
           ) : form.error ? (
             <ErrorState error={form.error} onRetry={form.retry} />
           ) : (
-            <NoJobs onClose={onClose} />
+            <NoJobs onLeave={onClose} />
           )}
         </Plate>
       )}
       {isShort ? <div className="mt-3">{card}</div> : null}
     </Sheet>
-  );
-}
-
-const KNOWN_REASONS = ["not_found", "rate_limited", "invalid_request"] as const;
-
-/** The save failed: nothing is lost, and why, when that is known. */
-function NotSaved({
-  refusal,
-  jobs,
-}: {
-  refusal: NonNullable<ShiftSheetState["serverError"]>;
-  jobs?: Job[];
-}) {
-  const t = useTranslations("Shift");
-  const tc = useTranslations("Check");
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => box.current?.focus(), []);
-  const conflicts = refusal.conflicts ?? [];
-  const reason = KNOWN_REASONS.find((code) => code === refusal.code);
-  return (
-    <div ref={box} tabIndex={-1} role="alert" className="plate">
-      <p className="flex gap-2 font-bold text-status-over">
-        <PixelIcon name="alert" />
-        {t("notSaved")}
-      </p>
-      {reason ? <p>{t(`refused_${reason}`)}</p> : null}
-      {conflicts.length ? (
-        <>
-          <p>{tc("overlap")}</p>
-          <OverlapList overlaps={conflicts} jobs={jobs} />
-          <p>{t("overlapFix")}</p>
-        </>
-      ) : null}
-    </div>
-  );
-}
-
-const closedShop = () => shopPic({ color: NEUTRAL_JOB, letter: "", open: false, size: "medium" });
-
-function NoJobs({ onClose }: { onClose: () => void }) {
-  const t = useTranslations("Shift");
-  return (
-    <EmptyState
-      icon={<Sprite pic={closedShop} />}
-      title={t("noJobsTitle")}
-      body={t("noJobsBody")}
-      action={
-        <TownLink href="/settings#jobs" onClick={onClose} className={buttonClass("primary")}>
-          {t("noJobsAction")}
-        </TownLink>
-      }
-    />
   );
 }

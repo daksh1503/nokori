@@ -10,7 +10,7 @@ import {
   hasBegun,
   isLong,
   mainIssues,
-  nearestLimit,
+  tightestLimit,
   verdictOf,
   type Counted,
   type Doubt,
@@ -19,7 +19,7 @@ import {
   type Verdict,
 } from "./question";
 import { useCheck, type CheckState } from "./use-check";
-import { useHasPermit, useIsStandard, useNow } from "./use-now";
+import { useHasPermit, useMode, useNow } from "./use-now";
 
 /**
  * "ask": may the student say yes to it? Never yes to a time that has begun.
@@ -71,14 +71,16 @@ function stopped({ purpose, question, isAsked, now, hasPermit }: Facts): AnswerK
   return isLong(question) ? "long" : null;
 }
 
-function kindOf(facts: Facts, asked: CheckState, isStandard: boolean | undefined): AnswerKind {
+type Mode = ReturnType<typeof useMode>;
+
+function kindOf(facts: Facts, asked: CheckState, { mode, error }: Mode): AnswerKind {
   const stop = stopped(facts);
   if (stop) return stop;
   if (asked.state === "failed") return "failed";
   if (asked.state !== "answered") return "checking";
   const verdict = verdictOf(asked.check);
   // A yes in Standard mode needs its warning, so it waits until the mode is known.
-  if (verdict === "yes" && isStandard === undefined) return "checking";
+  if (verdict === "yes" && !mode) return error ? "failed" : "checking";
   if (facts.purpose === "ask" || verdict === "overlap") return verdict;
   if (hasBegun(facts.question, facts.now)) return "record";
   if (!facts.hasPermit) return "permit";
@@ -91,11 +93,11 @@ const OFFERS: readonly AnswerKind[] = ["no", "risky", "overlap"];
 export function useAnswer(asked: Asked): Answer {
   const now = useNow();
   const hasPermit = useHasPermit();
-  const isStandard = useIsStandard();
+  const limits = useMode();
   const facts = { ...asked, now, hasPermit };
   const { question, excludeShiftId } = asked;
   const state = useCheck(stopped(facts) ? null : { ...question, excludeShiftId }, now.date);
-  const kind = kindOf(facts, state, isStandard);
+  const kind = kindOf(facts, state, limits);
   switch (state.state) {
     case "idle":
       return { kind, now, complete: true };
@@ -105,6 +107,9 @@ export function useAnswer(asked: Asked): Answer {
       return { kind, now, complete: true, error: state.error, retry: state.retry };
     case "answered": {
       const { check, shorter, complete } = state;
+      if (kind === "failed")
+        return { kind, now, complete: true, error: limits.error, retry: limits.retry };
+      const isStandard = limits.mode === "standard";
       const answer = { kind, now, check, complete: true, isStandard };
       if (!OFFERS.includes(kind)) return answer;
       return {
@@ -163,12 +168,10 @@ export function useAnswerWords(answer: Answer, question: Question): AnswerWords 
 
   /** How much of the buffer is in use: with other shifts, not by this one alone. */
   const bufferLines = (c: ShiftCheck) => {
-    const worst = mainIssues(c)[0];
-    if (!worst) return [];
     const buffer = f.duration(c.safetyBufferMinutes);
     return [
-      t("within", amounts(worst)),
-      t(worst.remainingMinutes > 0 ? "buffer" : "bufferAll", { buffer }),
+      t("within", amounts(tightestLimit(c))),
+      t(c.tightest.meter.remainingMinutes > 0 ? "buffer" : "bufferAll", { buffer }),
     ];
   };
 
@@ -205,7 +208,7 @@ export function useAnswerWords(answer: Answer, question: Question): AnswerWords 
         short: t("record"),
       };
     case "yes": {
-      const limit = check && nearestLimit(check);
+      const limit = check && tightestLimit(check);
       return {
         word: t("yes"),
         ja: t("yesJa"),
@@ -225,7 +228,7 @@ export function useAnswerWords(answer: Answer, question: Question): AnswerWords 
         word: t("risky"),
         ja: t("riskyJa"),
         lines: [...(check ? bufferLines(check) : []), t("late"), ...standardLine, ...longLine],
-        short: shortOf(check && mainIssues(check)[0]),
+        short: shortOf(check && tightestLimit(check)),
       };
     case "overlap":
       return {

@@ -4,22 +4,17 @@ import { useTranslations } from "next-intl";
 
 import { Sign } from "@/components/ui/panel";
 import type { CalendarDay, Job, Shift } from "@/lib/api";
-import { hasTime } from "@/lib/facts";
+import { letterOf, hasTime } from "@/lib/facts";
 import { useFormat } from "@/lib/format";
 import type { Road } from "@/lib/pixel/road";
 import { useWords } from "@/lib/words";
 
 import { lateShiftsInto, shiftsOf } from "./days";
-import { LetterChip, letterOf } from "./job-letter";
-import { shortTime, textWidth, timeLines } from "./labels";
+import { LetterChip } from "./job-letter";
+import { type LabelSizes, shortTime, textWidth, timeLines } from "./labels";
 
-/** Plots at least this wide (CSS pixels) show the job's name and full times. */
-const ROOM_FOR_NAMES = 92;
-/** Padding and outline of a label, left and right together. */
-const LABEL_EDGE = 6;
 /** The letter of a job before a time, with its gap. */
 const LETTER_WIDTH = 16;
-const LINE_HEIGHT = 15;
 const BETWEEN_LABELS = 3;
 
 /** A night shift that ends on a day: a dark label with the letter of its own job. */
@@ -35,18 +30,18 @@ type DayFacts = {
   date: string;
   shifts: Shift[];
   jobs: Map<string, Job>;
-  cellWidth: number;
+  sizes: LabelSizes;
 };
 
 /** The times of a day: its own under its shops, then the end of a shift from the night before. */
 export function useTimeLabels() {
   const t = useTranslations("Calendar");
-  return ({ date, shifts, jobs, cellWidth }: DayFacts): TimeLabel[] => {
-    const names = cellWidth >= ROOM_FOR_NAMES;
+  return ({ date, shifts, jobs, sizes }: DayFacts): TimeLabel[] => {
+    const { names, room, times } = sizes;
     const name = (s: Shift) => (names ? (jobs.get(s.jobId)?.name ?? "") : null);
     const late = lateShiftsInto(shifts, date).map((s) => {
       const short = t("until", { end: shortTime(s.end) });
-      const fits = textWidth(short, 12) + LETTER_WIDTH <= cellWidth - LABEL_EDGE;
+      const fits = textWidth(short, times.font) + LETTER_WIDTH <= room;
       const { color = "", name: jobName = "" } = jobs.get(s.jobId) ?? {};
       return {
         id: s.id,
@@ -60,7 +55,7 @@ export function useTimeLabels() {
       name: name(s),
       lines: names
         ? [t("range", { start: s.start, end: s.end })]
-        : timeLines(s.start, s.end, cellWidth - LABEL_EDGE),
+        : timeLines(s.start, s.end, room, times.font),
       nightEnd: null,
     }));
     return [...own, ...late];
@@ -68,10 +63,10 @@ export function useTimeLabels() {
 }
 
 /** Height of a day's labels beyond the one line every row has room for, in CSS pixels. */
-export function extraHeight(labels: TimeLabel[]): number {
+export function extraHeight(labels: TimeLabel[], { times }: LabelSizes): number {
   if (!labels.length) return 0;
   const lines = labels.reduce((n, l) => n + l.lines.length + (l.name ? 1 : 0), 0);
-  return (lines - 1) * LINE_HEIGHT + (labels.length - 1) * BETWEEN_LABELS;
+  return (lines - 1) * times.line + (labels.length - 1) * BETWEEN_LABELS;
 }
 
 /** One day on the map: a real button over its plot, with everything it says in its name. */
@@ -81,6 +76,7 @@ export function DayPlot({
   shifts,
   jobs,
   road,
+  sizes,
   row,
   column,
   permit,
@@ -95,6 +91,7 @@ export function DayPlot({
   shifts: Shift[];
   jobs: Map<string, Job>;
   road: Road;
+  sizes: LabelSizes;
   row: number;
   column: number;
   permit: boolean;
@@ -105,7 +102,9 @@ export function DayPlot({
   focusable: boolean;
   onSelect: (date: string) => void;
 }) {
-  const name = useDayName({ day, shifts, jobs, permit, over, today });
+  // narrow plots have no room for the month: there it stands on the road only
+  const withMonth = day.date.endsWith("-01") && road.cell > 33;
+  const name = useDayName({ day, shifts, jobs, permit, over, today, withMonth });
   const { date } = day;
   const height = road.rowHeight(row);
   const plotLeft = road.plots[column]!.x - road.cell / 2;
@@ -130,17 +129,22 @@ export function DayPlot({
           style={{ left: `calc(${dots(plotLeft)} - ${hitLeft})`, width: dots(road.cell) }}
         >
           <span className="absolute top-0 left-1/2 -translate-x-1/2">
-            {/* narrow plots have no room for the month: there it stands on the road only */}
-            <DayPlate
-              date={date}
-              today={today}
-              withMonth={date.endsWith("-01") && road.cell > 33}
-            />
+            <DayPlate date={date} today={today} withMonth={withMonth} lines={sizes.plate.lines} />
           </span>
           {!hasShop && day.left ? (
-            <DaySign day={day} permit={permit} bottom={dots(height - 2 - road.floor + 4)} />
+            <DaySign
+              day={day}
+              permit={permit}
+              font={sizes.sign.font}
+              bottom={dots(height - 2 - road.floor + 4)}
+            />
           ) : null}
-          <DayTimes labels={labels} past={date < today} top={dots(road.floor)} />
+          <DayTimes
+            labels={labels}
+            font={sizes.times.font}
+            past={date < today}
+            top={dots(road.floor)}
+          />
         </span>
       </button>
     </div>
@@ -152,12 +156,15 @@ export function DayPlate({
   date,
   today,
   withMonth = false,
+  lines = 1,
 }: {
   date: string;
   today: string;
   withMonth?: boolean;
+  /** Two: the weekday over the number, for large text on narrow plots. */
+  lines?: 1 | 2;
 }) {
-  const f = useFormat();
+  const plate = usePlateText();
   const look =
     date === today
       ? "bg-picked text-picked-ink"
@@ -166,25 +173,54 @@ export function DayPlate({
         : "bg-action text-action-ink";
   return (
     <span
-      className={`block border-2 border-line px-1 text-label leading-[14px] font-bold whitespace-nowrap group-hover:brightness-110 max-[369px]:px-0 max-[369px]:text-[12px] ${look}`}
+      data-today={date === today ? "" : undefined}
+      className={`day-plate block border-2 border-line text-center text-label leading-[1.08] font-bold group-hover:brightness-110 max-[369px]:px-0 max-[369px]:tracking-tight ${
+        lines === 1 ? "px-1 whitespace-nowrap" : "w-min"
+      } ${look}`}
     >
-      {f.date(date, "weekdayShort")} {withMonth ? f.date(date) : Number(date.slice(8))}
+      {plate(date, withMonth)}
     </span>
   );
 }
 
+/** "Tue 29", or "Fri 1 Jan" where a month begins. */
+function usePlateText() {
+  const f = useFormat();
+  return (date: string, withMonth = false) =>
+    withMonth
+      ? f.date(date, "weekday")
+      : `${f.date(date, "weekdayShort")} ${Number(date.slice(8))}`;
+}
+
+/** How the name of a day begins: with what is seen, its plate and the sign before it. */
+export function useDayWords() {
+  const t = useTranslations("Calendar");
+  const f = useFormat();
+  const words = useWords();
+  const plate = usePlateText();
+  return (day: CalendarDay | undefined, date: string, permit: boolean, withMonth = false) => [
+    plate(date, withMonth),
+    day?.left
+      ? t("nameLeft", { time: permit ? words.timeLeft(day.left.binding) : f.duration(0) })
+      : "",
+    withMonth ? "" : f.date(date, "month"),
+  ];
+}
+
 const dots = (n: number) => `calc(var(--u) * ${n})`;
 
-function DaySign({ day, permit, bottom }: { day: CalendarDay; permit: boolean; bottom: string }) {
+type SignOf = { day: CalendarDay; permit: boolean; font: number };
+
+function DaySign({ bottom, ...sign }: SignOf & { bottom: string }) {
   return (
     <span className="absolute left-1/2 -translate-x-1/2" style={{ bottom }}>
-      <TimeSign day={day} permit={permit} />
+      <TimeSign {...sign} />
     </span>
   );
 }
 
 /** The time left on a coming day, on a small wooden sign; with snow on it when there is none. */
-export function TimeSign({ day, permit }: { day: CalendarDay; permit: boolean }) {
+export function TimeSign({ day, permit, font }: SignOf) {
   const t = useTranslations("Calendar");
   const f = useFormat();
   const words = useWords();
@@ -194,7 +230,8 @@ export function TimeSign({ day, permit }: { day: CalendarDay; permit: boolean })
   return (
     <Sign
       tone={time ? "wood" : "snow"}
-      className="flex-col !gap-0 !px-px text-label leading-[14px] whitespace-nowrap max-[369px]:text-[12px] md:!px-1"
+      className="flex-col !gap-0 !px-px leading-[1.08] whitespace-nowrap md:!px-1"
+      style={{ fontSize: font }}
     >
       <span className="md:flex md:gap-1">
         {amount.map((part) => (
@@ -203,22 +240,32 @@ export function TimeSign({ day, permit }: { day: CalendarDay; permit: boolean })
           </span>
         ))}
       </span>
-      <span className="hidden text-[12px] leading-[13px] md:block">{t("signLeft")}</span>
+      <span className="block">{t("signLeft")}</span>
     </Sign>
   );
 }
 
-function DayTimes({ labels, past, top }: { labels: TimeLabel[]; past: boolean; top: string }) {
+function DayTimes({
+  labels,
+  font,
+  past,
+  top,
+}: {
+  labels: TimeLabel[];
+  font: number;
+  past: boolean;
+  top: string;
+}) {
   if (!labels.length) return null;
   return (
     <span
       className="absolute left-1/2 flex w-full -translate-x-1/2 flex-col items-center"
-      style={{ top: `calc(${top} + 2px)`, gap: BETWEEN_LABELS }}
+      style={{ top: `calc(${top} + 2px)`, gap: BETWEEN_LABELS, fontSize: font }}
     >
       {labels.map((l) => (
         <span
           key={l.id}
-          className={`block max-w-full border border-line px-0.5 text-center text-[12px] leading-[14px] font-bold md:px-1.5 ${
+          className={`block max-w-full border border-line px-0.5 text-center leading-[1.08] font-bold max-[369px]:px-0 md:px-1.5 ${
             l.nightEnd ? "bg-ink text-paper" : past ? "bg-paper text-soft" : "bg-paper text-ink"
           }`}
         >
@@ -235,7 +282,7 @@ function DayTimes({ labels, past, top }: { labels: TimeLabel[]; past: boolean; t
   );
 }
 
-/** "Sat 9 Jan, 2 shifts, 9h, 0h left, over the limit. Konbini 09:00 to 13:00, …" */
+/** "Sat 9, 0h left, January, 2 shifts, 9h, over the limit. Konbini 09:00 to 13:00, …" */
 function useDayName({
   day,
   shifts,
@@ -243,6 +290,7 @@ function useDayName({
   permit,
   over,
   today,
+  withMonth,
 }: {
   day: CalendarDay;
   shifts: Shift[];
@@ -250,21 +298,21 @@ function useDayName({
   permit: boolean;
   over: boolean;
   today: string;
+  withMonth: boolean;
 }): string {
   const t = useTranslations("Calendar");
   const tf = useTranslations("Facts");
   const f = useFormat();
-  const words = useWords();
+  const dayWords = useDayWords();
   const own = shiftsOf(shifts, day.date);
   const late = lateShiftsInto(shifts, day.date);
   const job = (s: Shift) => jobs.get(s.jobId)?.name ?? "";
-  const date = f.date(day.date, "weekday");
   const facts = [
-    day.date === today ? t("nameToday", { date }) : date,
+    ...dayWords(day, day.date, permit, withMonth),
+    day.date === today ? t("nameToday") : "",
     own.length || !late.length ? t("nameShifts", { count: own.length }) : "",
     day.minutes ? f.duration(day.minutes) : "",
-    day.left &&
-      (permit ? t("nameLeft", { time: words.timeLeft(day.left.binding) }) : tf("noPermit")),
+    day.left && !permit ? tf("noPermit") : "",
     over ? t("nameOver") : "",
     day.kind === "vacation" ? t("nameVacation") : "",
   ];

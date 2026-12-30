@@ -160,6 +160,64 @@ aaabppaaaaaaappbbbccc
   ),
 }));
 
+/** The futon's face while it sleeps on a road, and breathing out. */
+export const futonFaces = /* @__PURE__ */ once(() =>
+  [
+    `
+.aaaaaaaaaa.
+aaaaaaaaaabb
+aaoaaaaaoabb
+aaaooaooaabb
+appaaaaappbc
+abaaaooaabbc
+.bbbbbbbbcc.`,
+    `
+.aaaaaaaaaa.
+aaaaaaaaaabb
+aaoaaaaaoabb
+aaaooaooaabb
+appaaoaappbc
+abaaoooabbbc
+.bbbbbbbbcc.`,
+  ].map((s) => outline(spr(s, { a: "fut0", b: "fut1", c: "fut2", o: "ink0", p: "pink1" }), "ink0")),
+);
+
+/** The whole futon asleep in the street is this wide and high; rolled up it is shorter. */
+export const LYING_FUTON = { width: 40, height: 17 };
+
+/** The futon of the calendar's road, lying flat with its head on the left. breath: 0 or 1. */
+export function lyingFuton(width: number, breath: 0 | 1 = 0): Pic {
+  const inner = width - 2;
+  const p = new Pic(inner, LYING_FUTON.height - 2);
+  const middle = 7.5;
+  const halfAt = (x: number) => {
+    const end = Math.min(x, inner - 1 - x);
+    return end < 6 ? 6.5 * Math.sqrt(1 - (1 - end / 6) ** 2) : 6.5;
+  };
+  for (let x = 0; x < inner; x++) {
+    const half = halfAt(x);
+    const puff = 0.6 * Math.sin((x / 11) * Math.PI * 2) + (x > 12 ? breath * 0.7 : 0);
+    const top = Math.round(middle - half - puff);
+    const bottom = Math.round(middle + half);
+    for (let y = Math.max(0, top); y <= Math.min(p.h - 1, bottom); y++) {
+      const seam = x % 11 === 0 || y === 8;
+      const light =
+        1.4 + (y < top + 3 ? -0.85 : 0) + (y > bottom - 3 ? 1.1 : 0) + (seam ? 0.75 : 0);
+      const shade = Math.max(0, Math.min(3.95, light));
+      const ink = x < 11 ? "cloth" + Math.min(2, shade | 0) : "fut" + ditherStep(shade, x, y);
+      p.dot(x, y, x === 11 || x === 12 ? "cloth0" : ink);
+    }
+  }
+  const flower = spr(".a.a.\naAaAa\n.ana.\naAaAa\n.a.a.", { a: "nav0", A: "nav1", n: "must0" });
+  for (const [x, y] of [
+    [17, 3],
+    [28, 8],
+  ])
+    if (x + 8 < inner) p.put(flower, x, y);
+  const lying = outline(p, "ink0");
+  return width < 20 ? lying : lying.put(futonFaces()[breath], 0, 4);
+}
+
 /** The futon folded in three, as it lies in the student's room by day. */
 export const foldedFuton = /* @__PURE__ */ once(() => {
   const p = new Pic(46, 30);

@@ -168,16 +168,15 @@ function apartmentStairs(p: Pic, x: number, y: number, b: number): void {
 
 // ---- the noodle shop -------------------------------------------------------------
 
-/** The noodle shop of the wide street, 88 wide and 112 high. */
-export function noodleShop(p: Pic, x: number, b: number): void {
+/** The noodle shop of the wide street, 88 wide and 112 high. isOpen: its sign says so. */
+export function noodleShop(p: Pic, x: number, b: number, isOpen = false): void {
   const y = b - 112;
   noodleUpstairs(p, x, y);
   noodleGroundFloor(p, x, y, b);
-  noodleLampSign(p, x + 85, y + 20);
+  noodleLampSign(p, x + 85, y + 20, isOpen);
   noodleCrates(p, x, b);
-  p.pool(x + 44, b - 22, 58, 32, 1.35)
-    .pool(x + 44, b + 6, 62, 22, 1.5)
-    .pool(x + 94, y + 46, 26, 36, 0.8);
+  p.pool(x + 44, b - 22, 58, 32, 1.35).pool(x + 44, b + 6, 62, 22, 1.5);
+  if (isOpen) p.pool(x + 94, y + 46, 26, 36, 0.8);
 }
 
 /** The owner's rooms, the roof, a fan coil unit and the eave over the shop. */
@@ -251,9 +250,16 @@ function noodleGroundFloor(p: Pic, x: number, y: number, b: number): void {
   p.shade(x + 1, y + 69, w - 2, 9, 0.3);
 }
 
-/** The upright lamp sign on the corner: "open for business". */
-function noodleLampSign(p: Pic, x: number, y: number): void {
-  p.rect(x, y, 20, 53, "met4").rect(x + 1, y + 1, 18, 51, "sgn0");
+/** The upright lamp sign on the corner: "open for business", or dark and "closed for now". */
+function noodleLampSign(p: Pic, x: number, y: number, isOpen: boolean): void {
+  p.rect(x - 2, y + 8, 3, 2, "met3").rect(x - 2, y + 40, 3, 2, "met3");
+  p.rect(x, y, 20, 53, "met4");
+  if (!isOpen) {
+    p.rect(x + 1, y + 1, 18, 51, "cloth2").rect(x + 1, y + 1, 1, 51, "cloth1");
+    p.sign("準備中", x + 2, y + 2, "ink0", true);
+    return;
+  }
+  p.rect(x + 1, y + 1, 18, 51, "sgn0");
   p.dither(
     x + 1,
     y + 1,
@@ -263,7 +269,6 @@ function noodleLampSign(p: Pic, x: number, y: number): void {
     (u, v) => Math.abs(v - 0.5) * 1.3 - 0.25 + (u > 0.8 ? 0.3 : 0),
   );
   p.sign("営業中", x + 2, y + 2, "redl", true);
-  p.rect(x - 2, y + 8, 3, 2, "met3").rect(x - 2, y + 40, 3, 2, "met3");
 }
 
 /** Bottle crates and a red can of heating oil. */
@@ -598,11 +603,14 @@ export function farTownPic(): Pic {
   return p;
 }
 
+/** Every wave fits a whole number of times into the picture, so its two ends meet. */
 function farHills(p: Pic): void {
   const W = p.w;
+  const wave = (x: number, times: number, from = 0) =>
+    Math.sin((x / W) * times * 2 * Math.PI + from);
   for (let x = 0; x < W; x++) {
-    const h = 34 + Math.sin(x / 47) * 12 + Math.sin(x / 19 + 1) * 5 + Math.sin(x / 7) * 1.2,
-      g = 58 + Math.sin(x / 61 + 2) * 9 + Math.sin(x / 13) * 2;
+    const h = 34 + wave(x, 1, 2.6) * 6 + wave(x, 2) * 9 + wave(x, 4, 1) * 5 + wave(x, 10) * 1.2,
+      g = 58 + wave(x, 1, 2) * 9 + wave(x, 6) * 2;
     p.rect(x, h | 0, 1, 120, "hill0");
     p.rect(x, (h + 1) | 0, 1, 3, "hill0");
     p.rect(x, g | 0, 1, 120, "hill1");
@@ -611,28 +619,39 @@ function farHills(p: Pic): void {
   p.dither(0, 66, W, 54, "hill2", (u, v) => v);
 }
 
+/** The last house ends where the first one begins, so that none is cut at the edge. */
 function farHouses(p: Pic): void {
   const W = p.w;
   const R = seeded(23);
-  for (let x = -6; x < W;) {
-    const w = 22 + ((R() * 18) | 0),
-      h = 18 + ((R() * 20) | 0),
-      y = 112 - h;
-    p.rect(x, y, w, 120 - y, "far1").rect(x + w - 4, y, 4, 120, "far2");
-    for (let k = 0; k < 6; k++)
-      p.rect(x - 2 + k, y - k, w + 4 - k * 2, 1, k === 5 ? "far1" : "far3");
-    if (R() < 0.75) {
-      const a = x + 4 + ((R() * (w - 14)) | 0),
-        v = y + 5 + ((R() * 6) | 0);
-      p.rect(a, v, 7, 6, R() < 0.55 ? "farw" : "far3").rect(a + 3, v, 1, 6, "far2");
-    }
-    if (R() < 0.5) p.rect(x + w - 8, y + 14, 5, 5, R() < 0.5 ? "farv" : "far3");
-    if (R() < 0.35) {
-      p.rect(x + 6, y - 14, 1, 10, "far3")
-        .rect(x + 3, y - 13, 7, 1, "far3")
-        .rect(x + 4, y - 11, 5, 1, "far3");
-    }
-    x += w + 1 + ((R() * 4) | 0);
+  for (let x = 0; x < W;) {
+    let w = 22 + ((R() * 18) | 0);
+    const gap = 1 + ((R() * 4) | 0);
+    if (W - x - w - gap < 26) w = Math.min(44, W - x - 1);
+    farHouse(p, x, w, R);
+    x += w + gap;
+  }
+}
+
+function farHouse(p: Pic, x: number, w: number, R: () => number): void {
+  const W = p.w;
+  const h = 18 + ((R() * 20) | 0),
+    y = 112 - h;
+  p.rect(x, y, w, 120 - y, "far1").rect(x + w - 4, y, 4, 120, "far2");
+  for (let k = 0; k < 6; k++) {
+    const ink = k === 5 ? "far1" : "far3";
+    // the eaves hang over; at the edge they come in again on the other side
+    for (const from of [x - W, x, x + W]) p.rect(from - 2 + k, y - k, w + 4 - k * 2, 1, ink);
+  }
+  if (R() < 0.75) {
+    const a = x + 4 + ((R() * (w - 14)) | 0),
+      v = y + 5 + ((R() * 6) | 0);
+    p.rect(a, v, 7, 6, R() < 0.55 ? "farw" : "far3").rect(a + 3, v, 1, 6, "far2");
+  }
+  if (R() < 0.5) p.rect(x + w - 8, y + 14, 5, 5, R() < 0.5 ? "farv" : "far3");
+  if (R() < 0.35) {
+    p.rect(x + 6, y - 14, 1, 10, "far3")
+      .rect(x + 3, y - 13, 7, 1, "far3")
+      .rect(x + 4, y - 11, 5, 1, "far3");
   }
 }
 

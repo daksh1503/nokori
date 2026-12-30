@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useMemo, useState } from "react";
 
 import { useToday, useUser } from "@/components/frame/user";
 import { useSheets } from "@/components/sheets";
@@ -15,22 +15,38 @@ import type { CalendarRange, DashboardStatus, HoursLeft, Job, Shift } from "@/li
 import { comingShifts, daysAhead, leftKind, nextWithTime, noTimeRuns } from "@/lib/facts";
 import { useFormat } from "@/lib/format";
 import { useQuery } from "@/lib/query";
+import { useNow } from "@/lib/use-now";
 import { useFreshness } from "@/lib/use-slow-refresh";
 import { shiftsKey } from "@/lib/shifts";
+import { useTodaysStatus } from "@/lib/use-todays-status";
 import { useWords } from "@/lib/words";
 
-import { mainAction, streetColors, type Trouble, troublesOf } from "./home-facts";
+import {
+  isLateToday,
+  mainAction,
+  needsUniversity,
+  streetColors,
+  type Trouble,
+  troublesOf,
+} from "./home-facts";
 import type { HomeFacts } from "./home-play";
 import { bentoFor } from "./home-scene";
 import { LunchBox } from "./lunch";
 import { boxFill, boxPlaces, energyFor } from "./lunch-box";
-import { Ahead, BoxMeaning, FirstStep, NextShift, StandardHours, Troubles } from "./news";
+import {
+  Ahead,
+  BoxMeaning,
+  FirstStep,
+  NextShift,
+  StandardHours,
+  Troubles,
+  UniversityFirst,
+} from "./news";
 import { Places } from "./places";
 import { Switches } from "./switches";
 import { useHomeStreet } from "./use-home-street";
 
 const DAYS_AHEAD = 62;
-const MINUTE_MS = 60_000;
 /** The box while nothing is known yet; its lid is on. */
 const CLOSED_BOX = { rice: 27, wrapped: 2 };
 const NO_JOBS: Job[] = [];
@@ -44,31 +60,12 @@ type HomeData = {
   jobs: Job[];
 };
 
-/** The clock, so that a shift that ends or a new day changes the screen by itself. */
-function useNow(): Date {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), MINUTE_MS);
-    return () => window.clearInterval(id);
-  }, []);
-  return now;
-}
-
 function useHomeData(today: string) {
   const { from, to } = daysAhead(today, DAYS_AHEAD);
-  const status = useQuery("status", (api) => api.status());
+  const { status, isOtherDay, askedAgain } = useTodaysStatus(today);
   const calendar = useQuery(`calendar:${from}:${to}`, (api) => api.calendar(from, to));
   const shifts = useQuery(shiftsKey(from, to), (api) => api.listShifts(from, to));
   const jobs = useQuery("jobs", (api) => api.listJobs());
-
-  // "Today" is the server's word; after midnight it is asked again.
-  const asked = useRef(today);
-  const { refetch } = status;
-  useEffect(() => {
-    if (asked.current === today) return;
-    asked.current = today;
-    refetch();
-  }, [today, refetch]);
 
   const all = [status, calendar, shifts, jobs];
   const freshness = useFreshness(all);
@@ -86,10 +83,12 @@ function useHomeData(today: string) {
   );
   return {
     /** Null while nothing is known, and when what we have may be out of date. */
-    data: freshness === "known" ? loaded : null,
+    data: freshness === "known" && !isOtherDay ? loaded : null,
     jobs: jobs.data ?? NO_JOBS,
     isStale: freshness === "old",
-    isCounting: freshness === "counting",
+    /** The day it is, when the device keeps saying another one. */
+    rightDay: isOtherDay && askedAgain && freshness !== "old" ? status.data?.date : undefined,
+    isCounting: freshness === "counting" || (freshness === "known" && isOtherDay),
     error: all.find((q) => q.error)?.error,
     retry: () => all.filter((q) => q.error).forEach((q) => q.refetch()),
   };
@@ -105,13 +104,14 @@ export function Home() {
   const user = useUser();
   const now = useNow();
   const today = useToday();
-  const { data, jobs, isStale, isCounting, error, retry } = useHomeData(today);
+  const { data, jobs, isStale, isCounting, rightDay, error, retry } = useHomeData(today);
   const { lastChange } = useSheets();
   const [isAsking, setAsking] = useState(false);
   const panelId = useId();
 
   const hasPermit = user.permitStatus !== "none";
   const status = data?.status;
+  const isOver = (data?.calendar.over.length ?? 0) > 0;
   const meter = status?.today.binding;
   const buffer = status?.safetyBufferMinutes ?? 0;
   const facts = useMemo<HomeFacts | null>(() => {
@@ -121,20 +121,24 @@ export function Home() {
     return {
       fill: boxFill(hasPermit ? m : empty, status.safetyBufferMinutes),
       energy: energyFor(m, hasPermit),
+      isOver,
     };
-  }, [status, hasPermit]);
+  }, [status, hasPermit, isOver]);
   const places = meter ? boxPlaces(meter, buffer) : CLOSED_BOX;
-  const colors = useMemo(() => streetColors(jobs), [jobs]);
+  const colors = useMemo(
+    () => streetColors(jobs, data?.shifts ?? null, now),
+    [jobs, data?.shifts, now],
+  );
 
-  const { boxRef, canvasRef, skyRef, streetRef, lunchRef, panelRef, grid, street, visit } =
-    useHomeStreet({
-      facts,
-      failed: isStale || (!data && !!error),
-      counting: isCounting,
-      places,
-      colors,
-      change: lastChange,
-    });
+  const home = useHomeStreet({
+    facts,
+    failed: isStale || (!data && !!error),
+    counting: isCounting,
+    places,
+    colors,
+    change: lastChange,
+  });
+  const { boxRef, canvasRef, skyRef, streetRef, lunchRef, panelRef, grid, street } = home;
   // The explanation is longer than the news: bring all of it into view.
   useEffect(() => {
     if (isAsking) panelRef.current?.scrollIntoView?.({ block: "nearest" });
@@ -181,7 +185,9 @@ export function Home() {
         left={hasPermit ? (status?.today ?? null) : null}
         again={again}
         state={data ? "known" : isCounting ? "counting" : isStale || error ? "failed" : "loading"}
+        rightDay={rightDay}
         hasPermit={hasPermit}
+        isLate={isLateToday(now, user.timezone)}
         isBiggest={(grid?.wide ?? false) && !street.isLow}
       />
       <Places
@@ -189,7 +195,9 @@ export function Home() {
         street={street}
         grid={grid}
         isMain={main === "check"}
-        onVisit={visit}
+        onVisit={home.visit}
+        onBooth={home.enterBooth}
+        onNearBooth={home.approachBooth}
       />
       <div className="flex flex-col gap-[calc(var(--u)*2)] px-[calc(var(--u)*1)] pt-[calc(var(--u)*5)] pb-[calc(var(--u)*2)] min-[1000px]:min-h-[calc(var(--u)*60)] min-[1000px]:flex-row min-[1000px]:items-start min-[1000px]:gap-[calc(var(--u)*8)] min-[1000px]:px-[calc(var(--u)*9)]">
         <LunchBox
@@ -222,7 +230,7 @@ export function Home() {
                   onClose={closeMeaning}
                 />
               ) : (
-                <News data={data} next={next} hasPermit={hasPermit} noJobs={!hasJobs} />
+                <News data={data} next={next} hasPermit={hasPermit} isJobMain={main === "job"} />
               )}
             </Panel>
           ) : isStale ? (
@@ -247,7 +255,9 @@ function Answer({
   left,
   again,
   state,
+  rightDay,
   hasPermit,
+  isLate,
   isBiggest,
 }: {
   skyRef: React.Ref<HTMLDivElement>;
@@ -255,7 +265,10 @@ function Answer({
   left: HoursLeft | null;
   again: HoursLeft | null;
   state: "loading" | "counting" | "failed" | "known";
+  rightDay: string | undefined;
   hasPermit: boolean;
+  /** It is evening: what is left today is less than the limit allows. */
+  isLate: boolean;
   /** The largest letters, where the window has room for them. */
   isBiggest: boolean;
 }) {
@@ -263,7 +276,11 @@ function Answer({
   const tf = useTranslations("Facts");
   const f = useFormat();
   const words = useWords();
-  const unknown = { loading: t("title"), counting: tf("counting"), failed: t("failed") };
+  const unknown = {
+    loading: t("title"),
+    counting: rightDay ? t("wrongDate") : tf("counting"),
+    failed: t("failed"),
+  };
   const answer =
     state !== "known"
       ? { en: unknown[state], ja: "" }
@@ -271,7 +288,19 @@ function Answer({
         ? words.today(left.binding)
         : { en: tf("noPermit"), ja: tf("noPermitJa") };
   const nothingLeft = left !== null && leftKind(left.binding) !== "time";
-  const hasNote = state === "known" && (nothingLeft || !hasPermit);
+  const knownNote = !hasPermit
+    ? t("noPermitNote")
+    : nothingLeft
+      ? words.again(again)
+      : isLate
+        ? t("lateNote")
+        : null;
+  const wrongDateNote =
+    state === "counting" && rightDay
+      ? t("wrongDateNote", { date: f.date(rightDay, "weekday") })
+      : null;
+  const note = state === "known" ? knownNote : wrongDateNote;
+  const hasNote = note !== null;
   return (
     <div className="flex-1 pt-[calc(var(--u)*2)] pr-[calc(var(--u)*2)] pl-[calc(var(--u)*3)] min-[1000px]:px-[calc(var(--u)*8)] min-[1000px]:pt-[calc(var(--u)*4)]">
       <div
@@ -299,8 +328,14 @@ function Answer({
         {hasNote ? (
           // on wide screens it may lie on the roofs; only the heading needs the open sky
           <div className="col-span-2 justify-self-start min-[600px]:col-span-1 min-[1000px]:h-0">
-            <Plate className="text-tight font-bold min-[1000px]:text-lead">
-              {hasPermit ? words.again(again) : t("noPermitNote")}
+            <Plate
+              className={
+                nothingLeft || !hasPermit || wrongDateNote
+                  ? "text-tight font-bold min-[1000px]:text-lead"
+                  : "text-label min-[1000px]:text-tight"
+              }
+            >
+              {note}
             </Plate>
           </div>
         ) : null}
@@ -314,16 +349,19 @@ function News({
   data,
   next,
   hasPermit,
-  noJobs,
+  isJobMain,
 }: {
   data: HomeData;
   next: Shift | undefined;
   hasPermit: boolean;
-  noJobs: boolean;
+  /** A job is what is missing most. */
+  isJobMain: boolean;
 }) {
   const t = useTranslations("Home");
   const { openShift } = useSheets();
   const { status, calendar, jobs } = data;
+  const hasJobs = jobs.some((j) => !j.archived);
+  const jobKey = buttonClass(isJobMain ? "primary" : "secondary");
   const booked = next ? (
     <NextShift shift={next} job={jobs.find((j) => j.id === next.jobId)} />
   ) : null;
@@ -338,17 +376,18 @@ function News({
         {booked}
       </>
     );
-  if (noJobs)
+  if (jobs.length === 0)
     return (
       <FirstStep title={t("noJobsTitle")} body={t("noJobsBody")}>
-        <TownLink href="/settings#jobs" className={buttonClass("primary")}>
+        <TownLink href="/settings#jobs" className={jobKey}>
           {t("noJobsAction")}
         </TownLink>
       </FirstStep>
     );
   return (
     <>
-      {next || calendar.over.length > 0 ? (
+      {needsUniversity(status) ? <UniversityFirst limit={status.today.binding} /> : null}
+      {next || calendar.over.length > 0 || !hasJobs ? (
         <Ahead
           isClear={calendar.over.length === 0}
           noTime={noTimeRuns(calendar.days)}
@@ -356,7 +395,14 @@ function News({
         />
       ) : null}
       <StandardHours mode={status.mode} window={status.currentWindow} />
-      {booked ?? (
+      {booked}
+      {!hasJobs ? (
+        <FirstStep title={t("archivedTitle")} body={t("archivedBody")}>
+          <TownLink href="/settings#jobs" className={jobKey}>
+            {t("archivedAction")}
+          </TownLink>
+        </FirstStep>
+      ) : booked ? null : (
         <FirstStep title={t("noShiftsTitle")} body={t("noShiftsBody")}>
           <Button onClick={() => openShift()}>{t("noShiftsAction")}</Button>
         </FirstStep>

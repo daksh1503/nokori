@@ -11,6 +11,8 @@ import { useFormat } from "@/lib/format";
 import { useQuery } from "@/lib/query";
 import { shiftsKey } from "@/lib/shifts";
 
+import { tabStop } from "./shelf";
+
 const MOST_MARKS = 2;
 
 /**
@@ -62,7 +64,7 @@ export function DayPlates({
           <PixelIcon name="right" />
         </button>
       </div>
-      <div className="mt-1 grid grid-cols-4 gap-0.5 min-[350px]:grid-cols-7">
+      <div className="mt-1 grid grid-cols-4 gap-0.5 min-[21.875em]:grid-cols-7">
         {days.map((d) => (
           <DayPlate
             key={d}
@@ -70,6 +72,7 @@ export function DayPlates({
             date={d}
             isToday={d === today}
             isPicked={d === value}
+            hasPicked={value !== ""}
             shifts={(shifts.data ?? []).filter((s) => s.date === d && s.id !== without)}
             onPick={() => onChange(d)}
           />
@@ -84,6 +87,7 @@ function DayPlate({
   date,
   isToday,
   isPicked,
+  hasPicked,
   shifts,
   onPick,
 }: {
@@ -91,6 +95,8 @@ function DayPlate({
   date: DateString;
   isToday: boolean;
   isPicked: boolean;
+  /** One of the days is picked. */
+  hasPicked: boolean;
   shifts: Shift[];
   onPick: () => void;
 }) {
@@ -107,6 +113,7 @@ function DayPlate({
         name={name}
         value={date}
         checked={isPicked}
+        tabIndex={tabStop(isPicked, hasPicked)}
         onChange={onPick}
         className="sr-only"
         aria-label={

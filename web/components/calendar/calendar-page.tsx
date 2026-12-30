@@ -28,18 +28,21 @@ import { announce } from "@/lib/announce";
 import { addDays, startOfWeek } from "@/lib/dates";
 import { decidingDays } from "@/lib/facts";
 import { useFormat } from "@/lib/format";
+import { useNow } from "@/lib/use-now";
+import { roadPic } from "@/lib/pixel/day-house";
 import { meadowPic } from "@/lib/pixel/map";
 import { useQuery } from "@/lib/query";
 import type { Freshness } from "@/lib/use-slow-refresh";
 
 import { DayBox } from "./day-box";
 import { askedStretch, firstWeek, holds, liveStretch, removedAfter, type Days } from "./days";
+import { drawBareTown, drawDarkTown } from "./empty-town";
 import { FixBox, useFix, type FixState } from "./fix-box";
-import { KeyButton, LETTERS_IN_BOX, LettersOrKey, MapKey } from "./map-key";
+import { GuideBoard, KeyButton, LETTERS_IN_BOX, LettersOrKey } from "./map-key";
 import { MonthMap, MoreWeeks, type Look } from "./month-map";
 import { OverviewBox } from "./overview-box";
 import { openingBetween, type Opening, usePageMeasures } from "./scrolling";
-import { useDays, useNow, type LoadedDays } from "./use-days";
+import { useDays, type LoadedDays } from "./use-days";
 import { useFocusNext } from "./use-focus-next";
 import { SevenDaysBox, useSevenDays, WeekHouses } from "./week-houses";
 
@@ -76,6 +79,8 @@ function CalendarScreen({
   askedFixTo: DateString | null;
 }) {
   const t = useTranslations("Calendar");
+  // It ticks here, so that midnight brings another today and new questions.
+  const now = useNow();
   const today = useToday();
   const [start, setStart] = useState(askedFix ?? askedDate ?? today);
   // Days the student asked to see besides the first weeks.
@@ -84,7 +89,7 @@ function CalendarScreen({
   const from = wider.from ?? monday;
   const to = wider.to ?? addDays(monday, FIRST_WEEKS * 7 - 1);
   // One week more before the first: a problem or the deciding days may begin there.
-  const days = useDays({ from: addDays(from, -7), to });
+  const days = useDays({ from: addDays(from, -7), to }, today);
   const jobs = useQuery("jobs", (api) => api.listJobs());
   const vacations = useQuery("vacations", (api) => api.listVacations());
   const limits = useQuery("limits", (api) => api.getLimits());
@@ -115,7 +120,7 @@ function CalendarScreen({
   );
   if (!days.loaded || !settings) {
     return (
-      <Waiting header={header}>
+      <Waiting header={header} failed={!!error}>
         {error ? (
           <ErrorState error={error} onRetry={retry} />
         ) : (
@@ -129,6 +134,7 @@ function CalendarScreen({
   return (
     <Town
       header={header}
+      now={now}
       mode={mode}
       onMode={setMode}
       loaded={days.loaded}
@@ -151,25 +157,31 @@ function CalendarScreen({
   );
 }
 
-/** The meadow before the town is there. */
-function Waiting({ header, children }: { header: ReactNode; children: ReactNode }) {
-  const scene = useMeadow();
+/** The streets before their days are there. When they did not come, the lamps are off. */
+function Waiting({
+  header,
+  failed,
+  children,
+}: {
+  header: ReactNode;
+  failed: boolean;
+  children: ReactNode;
+}) {
+  const words = useRef<HTMLDivElement>(null);
+  const scene = useScene((frame, grid) => {
+    if (!failed) return drawBareTown(frame, grid);
+    const box = words.current;
+    drawDarkTown(frame, grid, box ? (box.offsetTop + box.offsetHeight) / grid.unit : 0);
+  }, "map");
   useDoor(!!scene.stage, {});
   return (
     <SceneBox boxRef={scene.boxRef} canvasRef={scene.canvasRef} className="min-h-svh">
       <Head>{header}</Head>
-      <div className="p-2">
+      <div ref={words} className="p-2">
         <div className="mx-auto max-w-[34rem]">{children}</div>
       </div>
     </SceneBox>
   );
-}
-
-function useMeadow() {
-  return useScene(({ g, stage }, { width, height }) => {
-    const meadow = stage.layer(`meadow${width}x${height}`, () => meadowPic(width, height));
-    g.drawImage(meadow, 0, 0);
-  }, "map");
 }
 
 function Head({
@@ -182,7 +194,7 @@ function Head({
   return (
     <div
       ref={boxRef}
-      className="sticky top-0 z-20 border-b-4 border-line bg-background [--u:2px] [&_h1]:min-w-fit max-[369px]:[&_h1]:sr-only"
+      className="sticky top-0 z-20 border-b-4 border-line bg-background [--u:2px] group-data-flow/page:static [&_h1]:min-w-fit max-[369px]:[&_h1]:sr-only"
     >
       {children}
     </div>
@@ -191,6 +203,7 @@ function Head({
 
 type TownProps = {
   header: ReactNode;
+  now: Date;
   mode: Mode;
   onMode: (mode: Mode) => void;
   loaded: LoadedDays;
@@ -213,14 +226,13 @@ type TownProps = {
 const NO_CHOICES: ReadonlySet<string> = new Set();
 
 function Town(props: TownProps) {
-  const { header, mode, onMode, loaded, loading, settings, start, wider, onWider } = props;
+  const { header, now, mode, onMode, loaded, loading, settings, start, wider, onWider } = props;
   const { error, onRetry, freshness } = props;
   const { jobs, vacations, limits } = settings;
   const { calendar, shifts, range } = loaded;
   const { days, over } = calendar;
   const f = useFormat();
   const today = useToday();
-  const now = useNow();
   const permit = useUser().permitStatus !== "none";
   const { lastChange } = useSheets();
   const dayOf = (date: DateString | null) => days.find((d) => d.date === date);
@@ -233,7 +245,7 @@ function Town(props: TownProps) {
   });
   const [look, setLook] = useState<Look | null>(() => {
     const day = fix?.days ?? daysToSee(props.askedDate, dayOf(props.askedDate)?.left);
-    return day ? { days: day, jump: true } : null;
+    return day ? { days: day, jump: true, hasWords: true } : null;
   });
   // The weeks the map begins with are decided once: they must not jump when a problem is solved.
   const askedLeft = props.askedDate === start ? dayOf(start)?.left : null;
@@ -254,8 +266,17 @@ function Town(props: TownProps) {
   const frame = day?.left && permit ? decidingDays(day.left) : null;
 
   const [from, setFrom] = useState<DateString | null>(null);
-  const weekFrom = from ?? selected ?? over.find((s) => s.to >= today)?.worstFrom ?? today;
+  // While the hours are counted again nothing is known to be over: the days stay where they are.
+  const worstFrom = over.find((s) => s.to >= today)?.worstFrom ?? today;
+  const [firstFrom, setFirstFrom] = useState(worstFrom);
+  if (freshness === "known" && worstFrom !== firstFrom) setFirstFrom(worstFrom);
+  const weekFrom = from ?? selected ?? firstFrom;
   const seven = useSevenDays(weekFrom, today);
+  /** One press asks again for everything on the screen that failed. */
+  const retryAll = () => {
+    seven.retry();
+    onRetry();
+  };
 
   const box = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
@@ -270,7 +291,7 @@ function Town(props: TownProps) {
     const wish = daysToSee(date, dayOf(date)?.left);
     if (!wish) return;
     if (wish.from < shown.from) onWider({ from: startOfWeek(wish.from) });
-    setLook({ days: wish });
+    setLook({ days: wish, hasWords: true });
   };
   const startFix = (s: OverStretch) => {
     onMode("month");
@@ -278,7 +299,13 @@ function Town(props: TownProps) {
     setFix({ days: { from: s.from, to: s.to }, removed: [], cameFrom: selected });
     if (s.from < shown.from) onWider({ from: startOfWeek(s.from) });
     if (s.to > shown.to) onWider({ to: addDays(startOfWeek(s.to), 6) });
-    setLook({ days: { from: s.from, to: s.to } });
+    setLook({ days: { from: s.from, to: s.to }, hasWords: true });
+  };
+  /** The next problem on the days that were just fixed; what was removed stays on the list. */
+  const goOnFixing = (s: OverStretch) => {
+    const next = { from: s.from, to: s.to };
+    setFix((x) => x && { ...x, days: next });
+    setLook({ days: next, hasWords: true });
   };
   /** Back to where Fix was opened: the box of a day, or the map as a whole. */
   const leaveFix = (left: FixState) => {
@@ -311,23 +338,25 @@ function Town(props: TownProps) {
     const { shift, kind } = change;
     setFix((x) => x && { ...x, removed: removedAfter(x.removed, change) });
     if (kind !== "removed" && mode === "month")
-      setLook({ days: { from: shift.date, to: shift.date } });
+      // With Fix open its box says what the change did.
+      setLook({ days: { from: shift.date, to: shift.date }, hasWords: fix !== null });
   });
   useSaidRange(f.range(shown.from, shown.to));
 
   const choices = useChoiceIds(fix, answer.choices);
   const visibleJobs = jobs.filter((j) => !j.archived || shifts.some((s) => s.jobId === j.id));
   const isWeek = mode === "week";
-  const isOverview = !isWeek && !fix && !day;
   return (
     <div
       ref={box}
       onKeyDown={onKeyDown}
-      className="relative isolate flex min-h-svh flex-col bg-background"
+      className="group/page relative isolate flex min-h-svh flex-col bg-background"
       style={{ "--head": "64px" } as CSSProperties}
     >
       <Head boxRef={head}>{header}</Head>
-      <div className="min-[1000px]:grid min-[1000px]:grid-cols-[minmax(0,1fr)_26rem]">
+      <div
+        className={isWeek ? "" : "min-[1000px]:grid min-[1000px]:grid-cols-[minmax(0,1fr)_26rem]"}
+      >
         {isWeek ? (
           <WeekHouses
             from={weekFrom}
@@ -365,7 +394,7 @@ function Town(props: TownProps) {
                   busy={loading && missing === "earlier"}
                   failed={!!error && missing === "earlier"}
                   onClick={() => more("earlier")}
-                  onRetry={onRetry}
+                  onRetry={retryAll}
                 />
                 {error && missing === "earlier" ? null : (
                   <TodayKey shown={shown} today={today} start={start} onClick={props.onToday} />
@@ -379,7 +408,7 @@ function Town(props: TownProps) {
                   busy={loading && missing === "later"}
                   failed={!!error && missing === "later"}
                   onClick={() => more("later")}
-                  onRetry={onRetry}
+                  onRetry={retryAll}
                 />
                 {error && missing === "later" ? null : (
                   <TodayKey
@@ -394,34 +423,39 @@ function Town(props: TownProps) {
             }
           />
         )}
-        <Side boxRef={side}>
+        <Side boxRef={side} below={isWeek}>
           <Panel
             // CSS keeps messages at the top while this is here: they must not cover its keys.
             data-toasts-top={fix || (day && !isWeek) ? "" : undefined}
-            className="flex max-h-[56svh] flex-col gap-2 overflow-y-auto overscroll-contain min-[1000px]:max-h-none min-[1000px]:shrink-0 max-[999px]:[@media(max-height:700px)]:max-h-[48svh]"
+            className={`flex max-h-[calc(50svh-var(--head))] flex-col gap-2 overflow-y-auto overscroll-contain group-data-flow/page:max-h-none min-[1000px]:max-h-none min-[1000px]:shrink-0 ${
+              isWeek ? "min-[1000px]:flex-row min-[1000px]:items-center min-[1000px]:gap-6" : ""
+            }`}
           >
             {(error || freshness === "old") &&
             !missing &&
             !(isWeek && seven.freshness === "old") ? (
-              <StaleNote onRetry={onRetry} />
+              <StaleNote onRetry={retryAll} />
             ) : null}
             {isWeek ? (
               <SevenDaysBox
                 from={weekFrom}
-                seven={seven}
+                seven={{ ...seven, retry: retryAll }}
                 today={today}
                 permit={permit}
-                bufferMinutes={limits.safetyBufferMinutes}
+                limits={limits}
+                vacations={vacations}
                 jobs={jobs}
                 onFix={startFix}
               />
             ) : fix ? (
               <FixBox
                 key={fix.days.from}
-                {...{ fix, stretch, answer, freshness, shifts, jobs, days, today, now }}
+                {...{ fix, stretch, over, answer, freshness, shifts, jobs, days, today, now }}
+                hours={loaded.answer}
+                onGoOn={goOnFixing}
                 onClose={() => leaveFix(fix)}
               >
-                <KeyButton jobs={visibleJobs} />
+                <KeyButton jobs={visibleJobs} className="self-start min-[1000px]:hidden" />
               </FixBox>
             ) : day ? (
               <DayBox
@@ -437,21 +471,16 @@ function Town(props: TownProps) {
                 {...{ days, over, freshness, shifts, jobs, permit, today }}
                 onFix={startFix}
               >
-                <div className="flex flex-wrap items-center justify-between gap-x-4 min-[1000px]:hidden">
+                <div className="flex flex-wrap items-center justify-between gap-x-4">
                   <LettersOrKey jobs={visibleJobs} />
-                  {visibleJobs.length > LETTERS_IN_BOX ? null : <KeyButton jobs={visibleJobs} />}
+                  {visibleJobs.length > LETTERS_IN_BOX ? null : (
+                    <KeyButton jobs={visibleJobs} className="min-[1000px]:hidden" />
+                  )}
                 </div>
               </OverviewBox>
             )}
           </Panel>
-          {isWeek ? null : (
-            <Panel
-              className={`hidden min-[1000px]:block ${isOverview || !fix ? "" : "min-[1000px]:hidden"}`}
-            >
-              <KeyTitle />
-              <MapKey jobs={visibleJobs} />
-            </Panel>
-          )}
+          {isWeek ? null : <GuideBoard jobs={visibleJobs} />}
         </Side>
       </div>
     </div>
@@ -536,36 +565,50 @@ function TodayKey({
   );
 }
 
-/** Beside the map on wide screens, on a meadow; at the bottom of the window on phones. */
+/**
+ * On phones the text box is at the bottom of the window. On wide screens it stands
+ * beside the map on a meadow or, with `below`, on the road before the seven houses.
+ */
 function Side({
   children,
   boxRef,
+  below,
 }: {
   children: ReactNode;
   boxRef: RefObject<HTMLDivElement | null>;
+  below: boolean;
 }) {
-  const scene = useMeadow();
+  const scene = useScene(({ g, stage }, { width, height }) => {
+    const ground = below
+      ? stage.layer(`road${width}x${height}`, () => roadPic(width, height))
+      : stage.layer(`meadow${width}x${height}`, () => meadowPic(width, height));
+    g.drawImage(ground, 0, 0);
+  }, "map");
   return (
     <SceneBox
       boxRef={scene.boxRef}
       canvasRef={scene.canvasRef}
-      className="sticky! bottom-0 z-10 overflow-clip! min-[1000px]:relative!"
+      className={`sticky! bottom-0 z-10 overflow-clip! group-data-flow/page:relative! ${
+        below ? "" : "min-[1000px]:relative!"
+      }`}
     >
       {/* On phones messages stand on this edge, clear of the keys above the map. */}
-      <div data-toasts-low="" className="absolute inset-x-0 top-0 min-[1000px]:hidden" />
+      <div
+        data-toasts-low=""
+        className={`absolute inset-x-0 top-0 ${below ? "" : "min-[1000px]:hidden"}`}
+      />
       <div
         ref={boxRef}
-        className="mx-auto flex w-full max-w-[34rem] flex-col gap-2 [--u:2px] min-[1000px]:sticky min-[1000px]:top-(--head) min-[1000px]:max-h-[calc(100svh-var(--head))] min-[1000px]:overflow-y-auto min-[1000px]:p-2 min-[1000px]:[--u:3px]"
+        className={`mx-auto flex w-full flex-col gap-2 [--u:2px] min-[1000px]:[--u:3px] ${
+          below
+            ? "max-w-[34rem] min-[1000px]:max-w-none min-[1000px]:p-2 min-[1000px]:pt-0"
+            : "max-w-[34rem] min-[1000px]:sticky min-[1000px]:top-(--head) min-[1000px]:max-h-[calc(100svh-var(--head))] min-[1000px]:overflow-y-auto min-[1000px]:p-2"
+        }`}
       >
         {children}
       </div>
     </SceneBox>
   );
-}
-
-function KeyTitle() {
-  const t = useTranslations("Calendar");
-  return <h2 className="mb-2 font-bold">{t("keyTitle")}</h2>;
 }
 
 /** A change could not be loaded: what is on the map may be old. */

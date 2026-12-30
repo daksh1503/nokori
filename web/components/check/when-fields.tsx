@@ -38,7 +38,7 @@ export function WhenFields({
         without={without}
         onChange={(date) => onChange({ date })}
       />
-      <div className="grid grid-cols-1 gap-x-3 gap-y-1 min-[350px]:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-3 gap-y-1 min-[21.875em]:grid-cols-2">
         <ClockField
           label={t("start")}
           value={values.start}

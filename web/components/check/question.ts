@@ -120,13 +120,12 @@ export function mainIssues(check: ShiftCheck): ShiftIssue[] {
 export type Counted = Pick<Meter, "rule" | "date" | "usedMinutes" | "capMinutes"> &
   Pick<ShiftIssue, "windowStart" | "windowEnd">;
 
-/** The limit that a "yes" names: the nearest one of the busiest 7 days around the shift. */
-export function nearestLimit({ busiestAfter: w }: ShiftCheck): Counted {
-  const nearest = w.caps
-    .filter((m) => m.rule !== "vacation_daily_cap")
-    .sort((a, b) => a.remainingMinutes - b.remainingMinutes)[0];
-  return { ...(nearest ?? w.binding), windowStart: w.start, windowEnd: w.end };
-}
+/** The limit that a "yes" or a "risky" names: the one with the least left after the shift. */
+export const tightestLimit = ({ tightest }: ShiftCheck): Counted => ({
+  ...tightest.meter,
+  windowStart: tightest.windowStart,
+  windowEnd: tightest.windowEnd,
+});
 
 const QUARTER = 15;
 const SHORTEST_OFFER = 60;

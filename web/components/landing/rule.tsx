@@ -15,6 +15,7 @@ import type { RuleView } from "./rule-scene";
 import { FIRST_WEEK, SAMPLE_DAYS, SAMPLE_JOBS, SECOND_WEEK, WORST_WINDOW } from "./sample";
 import type { SampleWindow } from "./sample";
 import { useJobNames } from "./use-job-names";
+import { useTextScale } from "@/components/calendar/use-text-scale";
 import { dotsDown, useLazyScene } from "./use-lazy-scene";
 
 const load = () => import("./rule-scene");
@@ -126,6 +127,7 @@ function roadFor(grid: Size, kept: Road | null): Road {
 function MapLabels({ road, unit }: { road: Road; unit: number }) {
   const t = useTranslations("Landing");
   const tf = useTranslations("Facts");
+  const textScale = useTextScale();
   const f = useFormat();
   const total = (w: SampleWindow) =>
     t("weekTotal", {
@@ -147,7 +149,9 @@ function MapLabels({ road, unit }: { road: Road; unit: number }) {
           className="absolute w-max -translate-x-1/2 text-label"
           style={{ left: dots(plot.x), top: dots(plot.y - 2) }}
         >
-          {road.width * unit >= WEEKDAY_FROM ? `${f.date(plot.date, "weekdayShort")} ` : null}
+          {road.width * unit >= WEEKDAY_FROM * textScale
+            ? `${f.date(plot.date, "weekdayShort")} `
+            : null}
           {Number(plot.date.slice(8))}
         </Sign>
       ))}

@@ -1,28 +1,25 @@
 "use client";
 
-import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { ApiError } from "@/lib/api";
+import { useErrorWords } from "@/lib/error-words";
 
 type Refusal = { field: string | null; message: string };
 
 /**
  * One save at a time and how it went. The API names the field it refuses in its
- * error code ("invalid_color"), so its reason can stand at that field.
+ * error code ("invalid_color"), so the reason can stand at that field.
  */
 export function useSaving() {
-  const te = useTranslations("Errors");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
 
+  const words = useErrorWords();
   const reasonOf = (err: unknown): Refusal => {
-    if (!(err instanceof ApiError))
-      return { field: null, message: te(err instanceof TypeError ? "network" : "generic") };
-    if (err.status >= 500) return { field: null, message: te("server") };
-    const field = /^invalid_(\w+)$/.exec(err.code)?.[1] ?? err.code;
-    return { field, message: err.message.charAt(0).toUpperCase() + err.message.slice(1) };
+    const code = err instanceof ApiError && err.status < 500 ? err.code : null;
+    return { field: code && (/^invalid_(\w+)$/.exec(code)?.[1] ?? code), message: words(err) };
   };
 
   return {

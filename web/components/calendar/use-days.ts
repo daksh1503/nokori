@@ -1,23 +1,50 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 
-import type { CalendarDay, CalendarRange, Shift } from "@/lib/api";
+import type { CalendarDay, CalendarRange, DateString, Shift } from "@/lib/api";
 import { addDays } from "@/lib/dates";
-import { useQuery } from "@/lib/query";
+import { useCache, useQuery } from "@/lib/query";
 import { shiftsKey } from "@/lib/shifts";
 import { useFreshness, type Freshness } from "@/lib/use-slow-refresh";
 
-import { joinAnswers, questionsFor, type Days } from "./days";
+import { joinAnswers, questionsFor, questionsForShifts, type Days } from "./days";
 
-/** Keeps the last answer while a wider range loads, so the map never goes empty. */
-export function useLast<T>(value: T | undefined): T | undefined {
-  const [last, setLast] = useState(value);
-  if (value !== undefined && value !== last) setLast(value);
-  return value ?? last;
+/** No answer is as new as this: it was already out of date when it was kept. */
+const OUTDATED = -1;
+
+/**
+ * Keeps the last answer while a wider range loads, so the map never goes empty.
+ * `isSettled`: nothing of it failed or is being asked for again. Only such an answer
+ * holds all changes until now. `isOutdated`: hours were changed that it does not hold.
+ */
+function useLast<T>(
+  value: T | undefined,
+  isSettled: boolean,
+): { last: T | undefined; isOutdated: boolean } {
+  const cache = useCache();
+  const count = () => cache.changesOf("calendar");
+  const changes = useSyncExternalStore(cache.subscribe, count, count);
+  const holds = isSettled ? changes : OUTDATED;
+  const [kept, setKept] = useState({ value, changes: holds });
+  if (value !== undefined && (value !== kept.value || (isSettled && kept.changes !== holds)))
+    setKept({ value, changes: holds });
+  if (value !== undefined) return { last: value, isOutdated: false };
+  const isOutdated = kept.changes !== changes || cache.isSaving("calendar");
+  return { last: kept.value, isOutdated };
 }
 
-export type LoadedDays = { range: Days; calendar: CalendarRange; shifts: Shift[] };
+export type LoadedDays = {
+  range: Days;
+  calendar: CalendarRange;
+  shifts: Shift[];
+  /** Another object with every new answer about the hours. */
+  answer: object;
+};
+
+/** A day that is over has no time left, also when the server's midnight comes a moment later. */
+const asOf = (days: CalendarDay[], today: DateString): CalendarDay[] =>
+  days.map((d) => (d.date < today && d.left ? { ...d, left: null } : d));
 
 const withoutHours = (day: CalendarDay): CalendarDay => ({ ...day, minutes: 0, left: null });
 
@@ -27,27 +54,42 @@ export function hoursIf<T extends CalendarRange>(freshness: Freshness, calendar:
   return { ...calendar, days: calendar.days.map(withoutHours), over: [] };
 }
 
-/** The days from..to with their shifts, and the shifts of the night before the first day. */
-export function useDays({ from, to }: Days) {
-  const calendar = useQuery(`calendar:${from}:${to}`, async (api) => {
+/**
+ * The days from..to with their shifts, and the shifts of the night before the first
+ * day. What is left belongs to one `today`: after midnight everything is asked again.
+ */
+export function useDays({ from, to }: Days, today: DateString) {
+  const calendar = useQuery(`calendar:${from}:${to}:${today}`, async (api) => {
     const answers = await Promise.all(
       questionsFor({ from, to }).map((q) => api.calendar(q.from, q.to)),
     );
-    return { range: { from, to }, ...joinAnswers(answers) };
+    const { days, over } = joinAnswers(answers);
+    return { range: { from, to }, today, days: asOf(days, today), over };
   });
   const before = addDays(from, -1);
-  const shifts = useQuery(shiftsKey(before, to), (api) => api.listShifts(before, to));
+  const shifts = useQuery(shiftsKey(before, to), async (api) => {
+    const lists = await Promise.all(
+      questionsForShifts({ from: before, to }).map((q) => api.listShifts(q.from, q.to)),
+    );
+    return lists.flat();
+  });
   // Both or neither: new days without their shifts would look free.
   const [days, list] = [calendar.data, shifts.data];
   const fresh = useMemo(
-    (): LoadedDays | undefined =>
-      days && list && { range: days.range, calendar: days, shifts: list },
+    () => days && list && { ...days, calendar: days, shifts: list, answer: days },
     [days, list],
   );
-  const freshness = useFreshness([calendar, shifts]);
-  const last = useLast(fresh);
+  const known = useFreshness([calendar, shifts]);
+  const { last, isOutdated } = useLast(
+    fresh,
+    ![calendar, shifts].some((q) => q.refreshing || q.error),
+  );
+  // Yesterday's hours are not today's, however fresh they are.
+  const isYesterdays = last !== undefined && last.today !== today;
+  const failed = calendar.error ?? shifts.error;
+  const freshness = !(isYesterdays || isOutdated) ? known : failed ? "old" : "counting";
   const loaded = useMemo(
-    () => last && { ...last, calendar: hoursIf(freshness, last.calendar) },
+    (): LoadedDays | undefined => last && { ...last, calendar: hoursIf(freshness, last.calendar) },
     [last, freshness],
   );
   return {
@@ -55,21 +97,9 @@ export function useDays({ from, to }: Days) {
     freshness,
     /** The answer is older than the question. */
     loading: calendar.loading || shifts.loading,
-    error: calendar.error ?? shifts.error,
+    error: failed,
     retry: () => {
       for (const q of [calendar, shifts]) if (q.error) q.refetch();
     },
   };
-}
-
-const MINUTE_MS = 60_000;
-
-/** The moment, to the minute: a shift that ends closes its shop. */
-export function useNow(): Date {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), MINUTE_MS);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
 }

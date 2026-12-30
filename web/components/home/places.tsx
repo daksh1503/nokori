@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { CSSProperties, ReactNode, Ref } from "react";
+import { useSyncExternalStore, type CSSProperties, type ReactNode, type Ref } from "react";
 
 import { useSheets } from "@/components/sheets";
 import { TownLink } from "@/components/town/town";
@@ -12,8 +12,31 @@ import type { Grid } from "@/lib/pixel/stage";
 import type { Place, PlaceName, Street } from "./home-scene";
 
 const dots = (n: number) => `calc(var(--u) * ${n})`;
-/** Narrower than this (a phone at 200% zoom) the signs do not fit into the picture. */
-const TINY_WIDTH = 300;
+/**
+ * The signs grow with the reader's text, the street does not. With less room than
+ * this for them, in letters of the root size, they would cover each other: a phone
+ * at 200% zoom, or any window with very large text.
+ */
+const SIGNS_NEED_REM = { phone: 18.75, low: 16, wide: 30 };
+/** From the first sign to the end of the last one, in dots. */
+const SIGNS_REACH = { phone: 130, low: 130, wide: 325 };
+/** "low": small dots, where the telephone's sign hangs lower and leaves more room. */
+const kindOf = ({ wide, unit }: Grid) => (wide ? "wide" : unit < 3 ? "low" : "phone");
+
+const rootSize = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+const onResize = (changed: () => void) => {
+  window.addEventListener("resize", changed);
+  return () => window.removeEventListener("resize", changed);
+};
+/** False while the signs would lie on each other in the picture. */
+function useSignsFit(grid: Grid | null): boolean {
+  // read again with every render, and the scene renders when its text grows
+  const rem = useSyncExternalStore(onResize, rootSize, () => 16);
+  if (!grid) return true;
+  const kind = kindOf(grid);
+  const reach = Math.min(grid.width, SIGNS_REACH[kind]);
+  return (reach * grid.unit) / rem >= SIGNS_NEED_REM[kind];
+}
 /** On small dots the telephone's sign hangs this much lower, so that the room above it stays free. */
 const KEY_DROP = 9;
 
@@ -36,8 +59,8 @@ const thingClass =
 
 /**
  * The things in the street that lead somewhere. The drawing is behind them on
- * the canvas; here are their signs, and room to tap on the whole thing. On the
- * narrowest screens the signs stand in a row under the picture.
+ * the canvas; here are their signs, and room to tap on the whole thing. Where
+ * they do not fit, the signs stand in a row under the picture.
  */
 export function Places({
   streetRef,
@@ -45,6 +68,8 @@ export function Places({
   grid,
   isMain,
   onVisit,
+  onBooth,
+  onNearBooth,
 }: {
   /** The room the picture of the street takes. */
   streetRef: Ref<HTMLDivElement>;
@@ -53,13 +78,16 @@ export function Places({
   /** The telephone is the main action of the screen. */
   isMain: boolean;
   onVisit: (name: PlaceName) => void;
+  /** Goes into the telephone box; what is given opens there. */
+  onBooth: (open: () => void) => void;
+  onNearBooth: (isNear: boolean) => void;
 }) {
   const t = useTranslations("Home");
   const sheets = useSheets();
-  const isTiny = grid !== null && grid.width * grid.unit < TINY_WIDTH;
+  const isTiny = !useSignsFit(grid);
   const { settings, check, shifts, calendar } = street.places;
   const isUpstairs = settings.floor !== undefined;
-  const keyDrop = grid !== null && !grid.wide && grid.unit < 3 ? KEY_DROP : 0;
+  const keyDrop = grid !== null && kindOf(grid) === "low" ? KEY_DROP : 0;
 
   /** The place of a thing in the picture; in the row under it a plain button. */
   const thing = (p: Place) =>
@@ -94,10 +122,15 @@ export function Places({
       <button
         type="button"
         {...thing(check)}
-        onClick={() => {
-          onVisit("check");
-          sheets.openCheck();
+        // the student sets off under the finger, so that nobody waits for the walk
+        onPointerDown={(e) => {
+          if (e.button === 0) onNearBooth(true);
         }}
+        onPointerLeave={(e) => {
+          if (e.buttons) onNearBooth(false);
+        }}
+        onPointerCancel={() => onNearBooth(false)}
+        onClick={() => onBooth(() => sheets.openCheck())}
       >
         <span
           data-sign

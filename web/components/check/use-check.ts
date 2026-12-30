@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 import type { ShiftCheck, ShiftCheckInput } from "@/lib/api";
-import { useApi } from "@/lib/query";
+import { useApi, useCache } from "@/lib/query";
 
 import { shorterQuestion, verdictOf } from "./question";
 import { useReturn } from "./use-now";
@@ -40,17 +40,34 @@ function inTime<T>(answer: Promise<T>): Promise<T> {
   return Promise.race([answer, late]).finally(() => clearTimeout(timer));
 }
 
+/** Whether a change of a shift is on its way to the server: until then no answer counts it. */
+function useIsSaving(): boolean {
+  const cache = useCache();
+  return useSyncExternalStore(
+    cache.subscribe,
+    () => cache.isSaving("shifts"),
+    () => false,
+  );
+}
+
 /**
  * Asks "Can I take this shift?" whenever the question changes, when the day
  * (`today`) changes and when the app comes back into view. The old answer is
- * gone at once, and one that comes late is ignored. Pass null while there is
- * nothing to ask.
+ * gone at once, and one that comes late is ignored. While another shift is being
+ * saved it waits, and then asks again: the hours have changed. Pass null while
+ * there is nothing to ask.
  */
 export function useCheck(question: ShiftCheckInput | null, today: string): CheckState {
   const api = useApi();
   const [attempt, setAttempt] = useState(0);
   const [settled, setSettled] = useState<Settled | null>(null);
   const [slowKey, setSlowKey] = useState("");
+  const isSaving = useIsSaving();
+  const [wasSaving, setWasSaving] = useState(isSaving);
+  if (isSaving !== wasSaving) {
+    setWasSaving(isSaving);
+    setSettled(null);
+  }
   const input = question ? JSON.stringify(question) : "";
   const key = `${attempt}:${today}:${input}`;
 
@@ -78,13 +95,15 @@ export function useCheck(question: ShiftCheckInput | null, today: string): Check
         settle({ error, complete: true });
       }
     };
-    const timer = setTimeout(() => void ask(), WAIT_MS);
+    const tooLong = () => settle({ error: new Error("still saving"), complete: true });
+    const timer = isSaving ? setTimeout(tooLong, STOP_MS) : setTimeout(() => void ask(), WAIT_MS);
+    if (isSaving) slow = setTimeout(() => setSlowKey(key), SLOW_MS);
     return () => {
       current = false;
       clearTimeout(timer);
       clearTimeout(slow);
     };
-  }, [input, key, api]);
+  }, [input, key, api, isSaving]);
 
   const askAgain = useCallback(() => setAttempt((n) => n + 1), []);
   useReturn(askAgain);

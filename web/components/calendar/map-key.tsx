@@ -5,17 +5,19 @@ import { useState } from "react";
 
 import { Sprite } from "@/components/town/sprite";
 import { Button } from "@/components/ui/button";
+import { Plate } from "@/components/ui/panel";
 import { Sheet } from "@/components/ui/sheet";
 import type { Job } from "@/lib/api";
 import { kerbSwatch, plotSwatch } from "@/lib/pixel/map";
-import { type Pic, once } from "@/lib/pixel/px";
+import { parkPic } from "@/lib/pixel/park";
+import { NEUTRAL_JOB, type Pic, once } from "@/lib/pixel/px";
 import { shopPic } from "@/lib/pixel/shop";
 import { futonSprites } from "@/lib/pixel/things";
 
 import { JobLetter, LetterChip } from "./job-letter";
 
 const shop = (open: boolean) => () =>
-  shopPic({ color: "#8b8494", letter: "A", open, size: "tiny" });
+  shopPic({ color: NEUTRAL_JOB, letter: "A", open, size: "tiny" });
 const PICTURES = {
   keySign: once(() => plotSwatch("sign")),
   keySnow: once(() => plotSwatch("snow")),
@@ -30,7 +32,7 @@ const PICTURES = {
 const ROWS = Object.keys(PICTURES) as (keyof typeof PICTURES)[];
 
 /** What each thing on the map means, once and in words. */
-export function MapKey({ jobs }: { jobs: Job[] }) {
+function MapKey({ jobs }: { jobs: Job[] }) {
   const t = useTranslations("Calendar");
   const tf = useTranslations("Facts");
   return (
@@ -46,8 +48,8 @@ export function MapKey({ jobs }: { jobs: Job[] }) {
         ))}
         <li className="flex items-center gap-3">
           <span aria-hidden="true" className="flex w-16 shrink-0 justify-center">
-            <span className="flex items-center gap-0.5 border border-line bg-ink px-0.5 text-[12px] leading-[14px] font-bold text-paper">
-              <LetterChip color="#8b8494" letter="A" />
+            <span className="flex items-center gap-0.5 border border-line bg-ink px-0.5 text-label leading-[14px] font-bold text-paper">
+              <LetterChip color={NEUTRAL_JOB} letter="A" />
               {t("until", { end: 3 })}
             </span>
           </span>
@@ -60,7 +62,7 @@ export function MapKey({ jobs }: { jobs: Job[] }) {
   );
 }
 
-/** Opens the key in a sheet, where it does not stand beside the map. */
+/** Opens the key in a sheet: words in the text box, for phones. */
 export function KeyButton({ jobs, className = "" }: { jobs: Job[]; className?: string }) {
   const t = useTranslations("Calendar");
   const [open, setOpen] = useState(false);
@@ -73,10 +75,43 @@ export function KeyButton({ jobs, className = "" }: { jobs: Job[]; className?: s
       >
         {t("keyTitle")}
       </Button>
-      <Sheet open={open} onOpenChange={setOpen} title={t("keyTitle")}>
-        <MapKey jobs={jobs} />
-      </Sheet>
+      <KeySheet jobs={jobs} open={open} onOpenChange={setOpen} />
     </>
+  );
+}
+
+/** The same key as a guide board in the park beside the map, on wide screens. */
+export function GuideBoard({ jobs }: { jobs: Job[] }) {
+  const t = useTranslations("Calendar");
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="hidden justify-center min-[1000px]:flex">
+      <button
+        type="button"
+        className="group flex cursor-pointer flex-col items-center pt-6 [--u:2px]"
+        onClick={() => setOpen(true)}
+      >
+        <Sprite pic={parkPic} className="group-hover:brightness-110" />
+        <Plate className="-mt-4 font-bold underline underline-offset-4">{t("keyTitle")}</Plate>
+      </button>
+      <KeySheet jobs={jobs} open={open} onOpenChange={setOpen} />
+    </div>
+  );
+}
+
+function KeySheet({
+  jobs,
+  ...sheet
+}: {
+  jobs: Job[];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const t = useTranslations("Calendar");
+  return (
+    <Sheet {...sheet} title={t("keyTitle")}>
+      <MapKey jobs={jobs} />
+    </Sheet>
   );
 }
 

@@ -4,39 +4,21 @@ import { useTranslations } from "next-intl";
 import { useId, useState, type FormEvent } from "react";
 
 import { PixelIcon } from "@/components/pixel-icon";
-import { Sprite } from "@/components/town/sprite";
+import { TownText } from "@/components/town/town-text";
 import { FieldWrap, describedBy } from "@/components/ui/field";
 import { Confirm } from "@/components/ui/confirm";
 import { Slip, SlipButton } from "@/components/ui/panel";
 import type { LimitMode, LimitSettings } from "@/lib/api";
 import { useFormat } from "@/lib/format";
-import { useApi, useCache } from "@/lib/query";
+import { useChangeLimits } from "@/lib/use-change-limits";
 
-import { Refused, SaveRow, SavedNote, SettingBox, goToProblem } from "./box-parts";
-import { jarFor } from "./room-scene";
+import { Refused, SaveRow, SavedNote, goToProblem } from "./box-parts";
+import { SettingBox, useTryOn } from "./room-box";
 import { TodayAnswer } from "./today-answer";
 import { usePickedFocus } from "./use-picked-focus";
 import { useSaving } from "./use-saving";
 
 type Props = { limits: LimitSettings; onClose: () => void };
-
-/** Sends all limit settings with one part changed; the hours everywhere follow. */
-function useChangeLimits(limits: LimitSettings) {
-  const api = useApi();
-  const cache = useCache();
-  return async (patch: Partial<Pick<LimitSettings, "mode" | "safetyBufferMinutes">>) => {
-    const saved = await api.updateLimits({
-      mode: limits.mode,
-      classWindowCapMinutes: limits.classWindowCapMinutes,
-      vacationWindowCapMinutes: limits.vacationWindowCapMinutes,
-      vacationDailyCapMinutes: limits.vacationDailyCapMinutes,
-      safetyBufferMinutes: limits.safetyBufferMinutes,
-      ...patch,
-    });
-    cache.update<LimitSettings>("limits", () => saved);
-    cache.invalidate("limits", "status", "calendar");
-  };
-}
 
 /** The amounts of the law: to read, not to change. */
 function LawFacts({ limits }: { limits: LimitSettings }) {
@@ -76,10 +58,12 @@ export function LimitsBox({ limits, onClose }: Props) {
   const t = useTranslations("Settings");
   const tc = useTranslations("Common");
   const f = useFormat();
-  const change = useChangeLimits(limits);
+  const change = useChangeLimits();
   const saving = useSaving();
   const { box, focusPicked } = usePickedFocus<HTMLDivElement>();
   const [asking, setAsking] = useState(false);
+  // The book shows what Standard mode is like while the question stands there.
+  useTryOn(asking ? { mode: "standard" } : null);
   const amounts = {
     class: f.duration(limits.classWindowCapMinutes),
     vacation: f.duration(limits.vacationWindowCapMinutes),
@@ -186,7 +170,7 @@ export function BufferBox({ limits, onClose }: Props) {
   const t = useTranslations("Settings");
   const f = useFormat();
   const id = useId();
-  const change = useChangeLimits(limits);
+  const change = useChangeLimits();
   const saving = useSaving();
   const [text, setText] = useState(String(limits.safetyBufferMinutes));
   const range = {
@@ -204,6 +188,8 @@ export function BufferBox({ limits, onClose }: Props) {
   const fault = tried ? bufferFault(minutes, range) : null;
   const error = fault ? t(fault, ends) : saving.at("limits") ? t("bufferRefused", ends) : undefined;
   const hint = t("bufferHint", ends);
+  // The jar in the room fills and empties with what is typed.
+  useTryOn(unsaved ? { bufferMinutes: minutes } : null);
 
   const type = (next: string) => {
     saving.touch();
@@ -227,12 +213,9 @@ export function BufferBox({ limits, onClose }: Props) {
       onClose={onClose}
     >
       <form onSubmit={save} noValidate className="flex flex-col gap-3">
-        <div className="flex items-end gap-3">
-          <Sprite pic={jarFor(minutes)} lit />
-          <p className="text-lead font-bold" aria-live="polite">
-            {minutes === null ? null : f.duration(minutes)}
-          </p>
-        </div>
+        <p aria-live="polite">
+          {minutes === null ? null : <TownText>{f.duration(minutes)}</TownText>}
+        </p>
         <FieldWrap id={id} label={t("bufferMinutes")} hint={hint} error={error}>
           <div className="flex items-center gap-1">
             <button
@@ -267,7 +250,7 @@ export function BufferBox({ limits, onClose }: Props) {
           </div>
         </FieldWrap>
         <Refused>{saving.elsewhere("limits")}</Refused>
-        <SaveRow saved={saving.saved && !unsaved} busy={saving.busy} />
+        <SaveRow saved={saving.saved && !unsaved} unsaved={unsaved} busy={saving.busy} />
       </form>
       <p>{t("changesHours")}</p>
       <TodayAnswer

@@ -6,12 +6,13 @@ import { useCallback, useId } from "react";
 import { PixelIcon } from "@/components/pixel-icon";
 import { Sprite } from "@/components/town/sprite";
 import { shopPic } from "@/lib/pixel/shop";
+import { letterOf } from "@/lib/facts";
 
 import { JOB_COLORS, isOffered } from "./job-colors";
 
 /** How the job's shop will stand in the town, open and closed. */
 export function ShopPreview({ color, name }: { color: string; name: string }) {
-  const letter = name.trim().charAt(0).toUpperCase();
+  const letter = letterOf(name);
   const open = useCallback(
     () => shopPic({ color, letter, open: true, size: "large" }),
     [color, letter],
@@ -51,6 +52,8 @@ export function ColorField({
     label: t(`color.${c.name}`),
   }));
   if (kept && !isOffered(kept)) options.unshift({ value: kept, label: t("colorKept") });
+  const isPicked = (color: string) => color.toUpperCase() === value.toUpperCase();
+  const nonePicked = !options.some((o) => isPicked(o.value));
   return (
     <fieldset className="min-w-0">
       <legend className="mb-2 text-tight font-bold">{t("jobColor")}</legend>
@@ -61,7 +64,10 @@ export function ColorField({
               type="radio"
               name={name}
               value={o.value}
-              checked={o.value.toUpperCase() === value.toUpperCase()}
+              checked={isPicked(o.value)}
+              // As in the browser: Tab stops at the picked one. Said here, because a sheet
+              // would take the last one for its last stop and Tab would go no further.
+              tabIndex={isPicked(o.value) || nonePicked ? undefined : -1}
               onChange={() => onChange(o.value)}
               className="sr-only"
             />

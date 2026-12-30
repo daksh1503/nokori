@@ -13,9 +13,12 @@ import {
 } from "react";
 
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
+import { expectSheet } from "@/components/ui/in-place";
 import { applyMovement, canMove } from "@/lib/movement";
 import { browserClock, fitCanvas, playIris, Timers, type Point } from "@/lib/pixel/stage";
 import { afterLayers } from "@/lib/use-back-closes";
+
+import { quickCircle } from "./quick-circle";
 
 /*
  * Going from one place in the town to another: the student walks to the thing,
@@ -34,6 +37,12 @@ export type Door = {
 
 type Town = {
   go: (href: string) => void;
+  /**
+   * Into something that opens in front of the street and fills the window: a
+   * quick circle closes on `at`, `open` puts the new thing there under it, and
+   * the circle opens on its words. By keyboard and without movement it is there at once.
+   */
+  goInside: (open: () => void, at: Point | null) => void;
   openDoor: (door: Door) => () => void;
 };
 
@@ -46,6 +55,16 @@ const PATIENCE_MS = 500;
 /** Longest time a picture may stay dark, whatever happens. */
 const NEVER_DARK_MS = 2500;
 const DOT = 3;
+/** A sheet that has not come by then is not waited for. */
+const SHEET_MS = 400;
+
+/** The middle of what is read first in the sheet that has just opened. */
+function wordsOfSheet(): Point | null {
+  const words = document.querySelector("[data-sheet] section");
+  if (!words) return null;
+  const { left, top, width } = words.getBoundingClientRect();
+  return { x: left + width / 2, y: top };
+}
 
 /** A new screen may need this long to load the heading that takes the focus. */
 const HEADING_MS = 10_000;
@@ -108,24 +127,33 @@ export function TownProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const wipe = useCallback(async (to: "open" | "closed", at: Point | null | undefined) => {
-    const canvas = veil.current;
-    if (!canvas || !timers.current) return;
-    const { innerWidth, innerHeight } = window;
-    const width = Math.ceil(innerWidth / DOT);
-    const height = Math.ceil(innerHeight / DOT);
-    const g = fitCanvas(canvas, width, height, DOT);
-    if (!g) return;
-    canvas.hidden = false;
-    const centre = at ?? { x: innerWidth / 2, y: innerHeight / 2 };
-    await playIris(g, {
-      width,
-      height,
-      centre: { x: centre.x / DOT, y: centre.y / DOT },
-      to,
-      timers: timers.current,
-      isSkipped: () => trip.current.skipped,
-    });
+  const wipe = useCallback(
+    async (to: "open" | "closed", at: Point | null | undefined, play = playIris) => {
+      const canvas = veil.current;
+      if (!canvas || !timers.current) return;
+      const { innerWidth, innerHeight } = window;
+      const width = Math.ceil(innerWidth / DOT);
+      const height = Math.ceil(innerHeight / DOT);
+      const g = fitCanvas(canvas, width, height, DOT);
+      if (!g) return;
+      canvas.hidden = false;
+      const centre = at ?? { x: innerWidth / 2, y: innerHeight / 2 };
+      await play(g, {
+        width,
+        height,
+        centre: { x: centre.x / DOT, y: centre.y / DOT },
+        to,
+        timers: timers.current,
+        isSkipped: () => trip.current.skipped,
+      });
+    },
+    [],
+  );
+
+  /** The window is free again, whatever circle was on its way. */
+  const clear = useCallback(() => {
+    trip.current.dark = false;
+    if (veil.current) veil.current.hidden = true;
   }, []);
 
   const lift = useCallback(async () => {
@@ -142,6 +170,7 @@ export function TownProvider({ children }: { children: ReactNode }) {
       const t = trip.current;
       const count = ++t.count;
       if (!canMove() || isByKey.current || pathOf(href) === pathOf(pathname)) {
+        clear();
         afterLayers(() => router.push(href));
         return;
       }
@@ -157,7 +186,33 @@ export function TownProvider({ children }: { children: ReactNode }) {
       afterLayers(() => router.push(href));
       timers.current?.after(NEVER_DARK_MS, () => void lift());
     },
-    [pathname, router, wipe, lift],
+    [pathname, router, wipe, lift, clear],
+  );
+
+  const goInside = useCallback(
+    async (open: () => void, at: Point | null) => {
+      const t = trip.current;
+      const count = ++t.count;
+      const isThere = expectSheet();
+      if (!canMove() || isByKey.current) {
+        clear();
+        open();
+        timers.current?.after(SHEET_MS, isThere);
+        return;
+      }
+      t.skipped = false;
+      await wipe("closed", at, quickCircle);
+      if (count !== t.count) return isThere();
+      open();
+      const late = (timers.current?.now ?? 0) + SHEET_MS;
+      while (!wordsOfSheet() && (timers.current?.now ?? Infinity) < late)
+        if (!(await timers.current?.wait(10))) break;
+      isThere();
+      if (count !== t.count) return;
+      if (!t.skipped) await wipe("open", wordsOfSheet(), quickCircle);
+      if (count === t.count) clear();
+    },
+    [wipe, clear],
   );
 
   // A new screen: its heading takes the focus, so a screen reader reads it first.
@@ -183,7 +238,14 @@ export function TownProvider({ children }: { children: ReactNode }) {
     [lift],
   );
 
-  const value = useMemo<Town>(() => ({ go: (href) => void go(href), openDoor }), [go, openDoor]);
+  const value = useMemo<Town>(
+    () => ({
+      go: (href) => void go(href),
+      goInside: (open, at) => void goInside(open, at),
+      openDoor,
+    }),
+    [go, goInside, openDoor],
+  );
   return (
     <TownContext.Provider value={value}>
       {children}
@@ -197,7 +259,7 @@ export function TownProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export function useTown(): Pick<Town, "go"> {
+export function useTown(): Pick<Town, "go" | "goInside"> {
   const town = useContext(TownContext);
   if (!town) throw new Error("useTown: missing <TownProvider>");
   return town;

@@ -21,7 +21,7 @@ import { dotsDown, useLazyScene } from "./use-lazy-scene";
 
 const load = () => import("./manager-scene");
 /** "now" of the sample: the questions are about the days after it. */
-const NOW = { date: "2027-01-12", time: "23:30" };
+const NOW = { date: "2027-01-26", time: "23:30" };
 
 const moodOf = (n: number): ManagerView["mood"] => {
   const verdict = verdictOf(SAMPLE_ASKS[n]!.check);
@@ -45,7 +45,7 @@ export function Manager() {
   const times = useTimes();
   const [asked, setAsked] = useState(0);
   const boxRef = useRef<HTMLDivElement>(null);
-  // "Try Fri 15 Jan" goes away when it is pressed: the focus goes on to the shift it picked.
+  // "Try Fri 29 Jan" goes away when it is pressed: the focus goes on to the shift it picked.
   const [offered, setOffered] = useState(0);
   useEffect(() => {
     if (offered) boxRef.current?.querySelector<HTMLElement>("input:checked")?.focus();

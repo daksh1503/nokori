@@ -5,11 +5,11 @@ import { useTranslations } from "next-intl";
 import { useUser } from "@/components/app-shell";
 import { ErrorState, Loading } from "@/components/ui/states";
 
-import { SettingBox } from "./box-parts";
+import { SettingBox } from "./room-box";
 import { JobsBox } from "./jobs-box";
 import { BufferBox, LawBox, LimitsBox } from "./limits-boxes";
 import { LeaveBox, LightBox, MovementBox, NameBox, PermitBox } from "./other-boxes";
-import type { Thing } from "./room-scene";
+import type { Thing } from "./things";
 import type { RoomData } from "./setting-list";
 import { TimezoneBox } from "./timezone-picker";
 import { VacationsBox } from "./vacations-box";

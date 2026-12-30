@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext } from "react";
+import { createContext, useContext, useSyncExternalStore } from "react";
 
 import type { User } from "@/lib/api";
 import { todayIn } from "@/lib/dates";
@@ -14,7 +14,21 @@ export function useUser(): User {
   return u;
 }
 
-/** Today's date in the user's time zone. */
+const MINUTE_MS = 60_000;
+
+function everyMinute(look: () => void) {
+  const timer = window.setInterval(look, MINUTE_MS);
+  // A phone that slept through midnight looks at once.
+  document.addEventListener("visibilitychange", look);
+  return () => {
+    window.clearInterval(timer);
+    document.removeEventListener("visibilitychange", look);
+  };
+}
+
+/** Today's date in the user's time zone. At midnight, everything that uses it follows. */
 export function useToday(): string {
-  return todayIn(useUser().timezone);
+  const { timezone } = useUser();
+  const today = () => todayIn(timezone);
+  return useSyncExternalStore(everyMinute, today, today);
 }

@@ -21,6 +21,7 @@ import {
 import { BIG_CELL, MARGIN, type Plot, ROAD_HALF, Road, type Stretch, shopSizeFor } from "./road";
 import { SHOP_SHAPES, type ShopSize, isStore, shopPic } from "./shop";
 import { puffSprites, sleepLetters, treeSprites } from "./sprites";
+import { futonFaces } from "./things";
 
 /** The kerb round the days that decide a day. Its white has its own lamp light, or it is orange at night. */
 col("kerbWhite", "#fff3dc", { lamp: "#fff3dc" });
@@ -186,7 +187,13 @@ function paintGround({ p, road, days, random: R }: Ground, { r, back, low, plots
   }
 }
 
-function groundInk(day: TownDay | undefined, v: number, atEdge: boolean, atFoot: boolean): string {
+/** What the ground says of a day: snow without time, grass with time, bare earth when nothing is said. */
+export function groundInk(
+  day: Pick<TownDay, "past" | "room"> | undefined,
+  v: number,
+  atEdge: boolean,
+  atFoot: boolean,
+): string {
   if (day?.past) return earthInk(v, atEdge);
   return day?.room ? grassInk(v, atEdge) : snowInk(v, atEdge, atFoot);
 }
@@ -342,28 +349,6 @@ function quiltInk(
   if (along < 14) return "cloth0";
   return "fut" + Math.min(4, ditherStep(l, x, y));
 }
-
-/** The futon's face on the road: asleep, and breathing out. */
-const futonFaces = /* @__PURE__ */ once(() =>
-  [
-    `
-.aaaaaaaaaa.
-aaaaaaaaaabb
-aaoaaaaaoabb
-aaaooaooaabb
-appaaaaappbc
-abaaaooaabbc
-.bbbbbbbbcc.`,
-    `
-.aaaaaaaaaa.
-aaaaaaaaaabb
-aaoaaaaaoabb
-aaaooaooaabb
-appaaoaappbc
-abaaoooabbbc
-.bbbbbbbbcc.`,
-  ].map((s) => outline(spr(s, { a: "fut0", b: "fut1", c: "fut2", o: "ink0", p: "pink1" }), "ink0")),
-);
 
 /**
  * The orange and white kerb of the 7 days that decide the tapped day: both edges
@@ -661,6 +646,14 @@ export function walkerStep(
   const pictures = seconds / WALKER_PICTURE_S;
   const step = Math.max(3 * pictures, far * (1 - 0.84 ** pictures));
   return { at: at + Math.sign(way) * Math.min(far, step), walking: true };
+}
+
+/** A futon asleep on a whole stretch, for a road outside the map: the quilt, the face and its breath. */
+export function sleepingFuton(road: Road, range: DateRange, m: MapMoment): Placed[] {
+  const stretch = road.range(range.from, range.to);
+  if (!stretch) return [];
+  const quilt = longFuton(road, stretch, breathIndex(m));
+  return quilt ? [quilt, ...faceThings(road, stretch[0], m)] : [];
 }
 
 // ---- the key of the map ------------------------------------------------------------------------

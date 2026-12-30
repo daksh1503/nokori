@@ -9,12 +9,21 @@ import { useApi, useCache } from "./query";
 /** Cache key for the shifts on local days from..to. */
 export const shiftsKey = (from: string, to: string) => `shifts:${from}:${to}`;
 
+/** Every answer that a change to a shift makes old. */
+const HOURS = ["shifts", "status", "calendar"];
+
 function inKeyRange(key: string, date: string) {
   const [, from, to] = key.split(":");
   return !!from && !!to && date >= from && date <= to;
 }
 
 const byStart = (a: Shift, b: Shift) => (a.date + a.start).localeCompare(b.date + b.start);
+
+const hasSameTimes = (a: Shift, b: ShiftInput) =>
+  a.date === b.date &&
+  a.start === b.start &&
+  a.end === b.end &&
+  a.breakMinutes === (b.breakMinutes ?? 0);
 
 /** What the UI shows for a shift before the server has answered. */
 function draft(input: ShiftInput, id: string, base?: Shift): Shift {
@@ -31,8 +40,8 @@ function draft(input: ShiftInput, id: string, base?: Shift): Shift {
     end: input.end,
     endsNextDay,
     breakMinutes: input.breakMinutes ?? 0,
-    // Shown only until the server's answer (from the rules engine) replaces it.
-    workedMinutes: base?.workedMinutes ?? 0,
+    // The engine counts it. 0 until then: not known.
+    workedMinutes: base && hasSameTimes(base, input) ? base.workedMinutes : 0,
     startAt: at(input.date, input.start),
     endAt: at(endsNextDay ? addDays(input.date, 1) : input.date, input.end),
     source: base?.source ?? "manual",
@@ -52,7 +61,8 @@ export function useShiftMutations() {
   const api = useApi();
   const cache = useCache();
 
-  const refresh = useCallback(() => cache.invalidate("shifts", "status", "calendar"), [cache]);
+  /** Runs one change. From its start until the new answers are here, all hours count as old. */
+  const change = useCallback(<T>(work: () => Promise<T>) => cache.change(HOURS, work), [cache]);
 
   const create = useCallback(
     async (input: ShiftInput) => {
@@ -60,13 +70,9 @@ export function useShiftMutations() {
       cache.update<Shift[]>("shifts", (list, key) =>
         inKeyRange(key, input.date) ? [...list, temp].sort(byStart) : list,
       );
-      try {
-        return await api.createShift(input);
-      } finally {
-        refresh();
-      }
+      return change(() => api.createShift(input));
     },
-    [api, cache, refresh],
+    [api, cache, change],
   );
 
   const update = useCallback(
@@ -76,25 +82,17 @@ export function useShiftMutations() {
         const rest = list.filter((s) => s.id !== prev.id);
         return inKeyRange(key, input.date) ? [...rest, next].sort(byStart) : rest;
       });
-      try {
-        return await api.updateShift(prev.id, input);
-      } finally {
-        refresh();
-      }
+      return change(() => api.updateShift(prev.id, input));
     },
-    [api, cache, refresh],
+    [api, cache, change],
   );
 
   const remove = useCallback(
     async (shift: Shift) => {
       cache.update<Shift[]>("shifts", (list) => list.filter((s) => s.id !== shift.id));
-      try {
-        await api.deleteShift(shift.id);
-      } finally {
-        refresh();
-      }
+      await change(() => api.deleteShift(shift.id));
     },
-    [api, cache, refresh],
+    [api, cache, change],
   );
 
   return { create, update, remove };

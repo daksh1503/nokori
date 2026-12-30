@@ -4,44 +4,22 @@ import { drawableLetter } from "@/lib/pixel/glyphs";
 import type { RoomJob } from "@/lib/pixel/model";
 import { heroSprites } from "@/lib/pixel/people";
 import { Pic, jobRamp, once, outline, stamp } from "@/lib/pixel/px";
-import { heatedTable, pendantLamp, roomLeft, roomPic, tangerines } from "@/lib/pixel/room";
+import {
+  heatedTable,
+  lawBookPic,
+  monthPic,
+  pendantLamp,
+  roomCorridor,
+  roomLeft,
+  roomPic,
+  tangerines,
+} from "@/lib/pixel/room";
 import { clockPic } from "@/lib/pixel/shop";
 import { catSprites, puffSprites } from "@/lib/pixel/sprites";
 import type { Frame, Hero } from "@/lib/pixel/stage";
 
-export const ROOM_WIDTH = 130;
-export const ROOM_HEIGHT = 226;
-
-export type Thing =
-  | "light"
-  | "law"
-  | "permit"
-  | "vacations"
-  | "jobs"
-  | "timezone"
-  | "limits"
-  | "leave"
-  | "buffer"
-  | "movement"
-  | "name";
-
-/** Where each thing stands, in dots from the left edge of the room, and the middle of its sign. */
-export const THINGS: Record<
-  Thing,
-  { x: number; y: number; w: number; h: number; sign: { x: number; y: number } }
-> = {
-  light: { x: 44, y: 22, w: 36, h: 24, sign: { x: 62, y: 38 } },
-  law: { x: 86, y: 15, w: 42, h: 36, sign: { x: 107, y: 42 } },
-  permit: { x: 58, y: 56, w: 28, h: 24, sign: { x: 72, y: 73 } },
-  vacations: { x: 59, y: 81, w: 26, h: 38, sign: { x: 72, y: 109 } },
-  jobs: { x: 90, y: 57, w: 39, h: 38, sign: { x: 110, y: 86 } },
-  timezone: { x: 27, y: 104, w: 25, h: 31, sign: { x: 39, y: 127 } },
-  limits: { x: 1, y: 107, w: 25, h: 40, sign: { x: 2, y: 138 } },
-  leave: { x: 92, y: 98, w: 36, h: 55, sign: { x: 110, y: 138 } },
-  buffer: { x: 31, y: 146, w: 28, h: 36, sign: { x: 45, y: 173 } },
-  movement: { x: 66, y: 200, w: 26, h: 24, sign: { x: 79, y: 215 } },
-  name: { x: 105, y: 183, w: 25, h: 36, sign: { x: 128, y: 208 } },
-};
+import type { RoomFacts } from "./room-facts";
+import { ROOM_WIDTH, type Thing } from "./things";
 
 /** Where the student sits, and where the way out is. */
 export const SEAT = 68;
@@ -77,17 +55,6 @@ const coveredJar = /* @__PURE__ */ once(() => {
   return outline(p, "ink0");
 });
 
-export type RoomFacts = {
-  jobs: readonly RoomJob[];
-  permit: boolean;
-  /** A vacation is written down: its days are yellow on the calendar page. */
-  vacation: boolean;
-  /** Null while it is not known. */
-  bufferMinutes: number | null;
-  /** The wall clock, 0 to 1439. */
-  minuteOfDay: number;
-};
-
 /** The thing somebody touched last, and when. */
 export type Poke = { thing: Thing; at: number } | null;
 
@@ -96,9 +63,34 @@ export type RoomPicture = RoomFacts & {
   height: number;
   /** Left edge of the room's 130 dots on the canvas. */
   left: number;
+  /** 0 to 1439, and since when the hands are on their way there. */
+  clock: WallClock;
   poke: Poke;
   hero: Hero;
 };
+
+/** Where the hands were, where they go, and when they began. */
+export type WallClock = { from: number; to: number; at: number };
+/** So long the hands take to another time zone. */
+export const TURN_MS = 900;
+const HALF_DAY = 720;
+
+/** The minute the hands show while they turn, the short way round. `done` is 0 to 1. */
+export function handsAt({ from, to }: WallClock, done: number): number {
+  const way = ((((to - from) % 1440) + 1440 + HALF_DAY) % 1440) - HALF_DAY;
+  if (done >= 1) return to;
+  // in steps of five minutes: a turn is not a hundred drawings
+  const at = Math.round((from + way * done) / 5) * 5;
+  return ((at % 1440) + 1440) % 1440;
+}
+
+/** The same clock while the time is the same; else it begins to turn from where it stands. */
+export function turnClock(clock: WallClock | null, minute: number, now: number): WallClock {
+  if (!clock) return { from: minute, to: minute, at: now };
+  if (clock.to === minute) return clock;
+  const done = Math.min(1, (now - clock.at) / TURN_MS);
+  return { from: handsAt(clock, done), to: minute, at: now };
+}
 
 const WOBBLE = [0, -2, 1, -1, 1, 0];
 const WOBBLE_STEP_MS = 70;
@@ -107,9 +99,9 @@ export const POKE_MS = WOBBLE.length * WOBBLE_STEP_MS;
 
 export function drawRoom(frame: Frame, room: RoomPicture): void {
   const { g, stage, night, time, still } = frame;
-  const { left, jobs, permit, vacation, hero } = room;
+  const { left, jobs, hero } = room;
   const flat = flatFor(room);
-  const back = stage.layer(`flat${flat.width}x${room.height}|${permit}|${vacation}`, () =>
+  const back = stage.layer(`flat${flat.width}x${room.height}|${room.permit}`, () =>
     flatPic(flat.width, room),
   );
   g.drawImage(back, left - flat.left, 0);
@@ -121,12 +113,21 @@ export function drawRoom(frame: Frame, room: RoomPicture): void {
   const put = (pic: Pic, x: number, y: number) => stamp(g, pic, left + x, y, night, 2);
 
   put(pendantLamp(), 45 + Math.round(Math.sin(time / 1300) * 0.7) + poked("light"), 0);
-  const { minuteOfDay } = room;
+  const minuteOfDay = handsAt(room.clock, stage.progress(room.clock.at, TURN_MS));
   const dark = night >= 0.5;
   const clock = stage.pic(`clock${minuteOfDay}|${dark}`, () => clockPic(minuteOfDay, dark));
   stamp(g, clock, left + 27 + poked("timezone"), 104, 0);
 
-  hangUniforms(g, jobs, left + RAIL_X + poked("jobs"), night * RAIL_NIGHT);
+  put(
+    stage.pic(`book${room.book}`, () => lawBookPic(room.book)),
+    3 + poked("limits"),
+    104,
+  );
+  const page = JSON.stringify(room.page);
+  const sheet = stage.pic(page, () => monthPic(room.page));
+  stamp(g, sheet, left + 60 + poked("vacations"), 80, night * WALL_NIGHT);
+
+  hangUniforms(g, jobs, left + RAIL_X + poked("jobs"), night * WALL_NIGHT);
 
   drawStudent(frame, hero, left);
   put(heatedTable(), 28, 176);
@@ -179,30 +180,16 @@ function flatFor({ width, left }: RoomPicture): { width: number; left: number } 
   return { width: made, left: roomLeft(made) };
 }
 
-function flatPic(width: number, { height, permit, vacation }: RoomPicture): Pic {
+function flatPic(width: number, { height, permit }: RoomPicture): Pic {
   const p = roomPic(width, height, [], permit);
   const x = roomLeft(width);
-  p.put(chest(), x + 1, 129).put(lawBook(), x + 3, 108);
-  p.put(calendarPage(vacation), x + 60, 81);
+  p.put(chest(), x + 1, 129);
   p.put(frontDoor(), x + 91, 97);
   p.put(satchel(), x + 106, 184);
   p.rect(x + 89, 19, 36, 20, "enam3"); // the figures on the plate are real text
-  moreMats(p, x);
+  roomCorridor(p, x);
   p.pool(x + 110, 72, 34, 30, 1.1); // a lamp of its own for the uniforms
   return p;
-}
-
-/** Under the drawn part of the floor the mats go on, on screens that are that tall. */
-function moreMats(p: Pic, x: number): void {
-  const lastEdge = 254;
-  const depth = 46;
-  for (let row = 0; lastEdge + row * depth < p.h; row++) {
-    const y = lastEdge + row * depth;
-    if (row > 0) p.rect(0, y, p.w, 2, "tat3");
-    const seam = x + (row % 2 ? 26 : 98);
-    p.rect(seam, y + 2, 2, depth - 2, "tat3").rect(seam - 178, y + 2, 2, depth - 2, "tat3");
-    p.rect(seam + 178, y + 2, 2, depth - 2, "tat3");
-  }
 }
 
 // ---- the uniforms ------------------------------------------------------------------------------
@@ -211,17 +198,24 @@ function moreMats(p: Pic, x: number): void {
 export const MOST_UNIFORMS = 3;
 const RAIL_X = 92;
 const RAIL_WIDTH = 37;
-/** The rail has a lamp: at night the job colours stay the ones the student chose. */
-const RAIL_NIGHT = 0.3;
+/** The wall has a lamp: at night job colours and vacation days stay easy to tell. */
+const WALL_NIGHT = 0.3;
 const uniforms = new Map<string, Pic>();
+
+/** Which jobs hang there: the first ones, and always the one that is in the hand. */
+export function onTheRail<T extends { held: boolean }>(jobs: readonly T[]): T[] {
+  const first = jobs.slice(0, MOST_UNIFORMS);
+  const held = jobs.find((j) => j.held);
+  return !held || first.includes(held) ? first : [...first.slice(0, -1), held];
+}
 
 function hangUniforms(
   g: CanvasRenderingContext2D,
-  jobs: readonly RoomJob[],
+  jobs: RoomFacts["jobs"],
   x: number,
   night: number,
 ): void {
-  const hung = jobs.slice(0, MOST_UNIFORMS);
+  const hung = onTheRail(jobs);
   const width = hung.length > 2 ? 11 : 15;
   hung.forEach((job, k) => {
     const middle = x + ((k + 0.5) * RAIL_WIDTH) / Math.max(2, hung.length);
@@ -263,31 +257,6 @@ const chest = /* @__PURE__ */ once(() => {
   p.dither(38, 5, 12, 28, "wood3", (u) => u * 0.6);
   return outline(p, "ink0");
 });
-
-/** The thick book of the limits, standing on the chest with a red ribbon in it. */
-const lawBook = /* @__PURE__ */ once(() => {
-  const p = new Pic(20, 21);
-  p.rect(0, 0, 17, 21, "enam2").rect(0, 0, 3, 21, "enam3").rect(3, 0, 14, 1, "enam1");
-  p.rect(17, 1, 3, 19, "cloth1").rect(18, 1, 1, 19, "cloth2").rect(17, 20, 3, 1, "enam3");
-  p.box(5, 3, 10, 14, "must1").rect(7, 6, 6, 1, "must0").rect(7, 8, 6, 1, "must0");
-  p.rect(9, 11, 2, 4, "must0").rect(8, 12, 4, 2, "must0");
-  p.rect(12, 17, 2, 4, "red1").rect(0, 4, 3, 1, "must1").rect(0, 16, 3, 1, "must1");
-  return outline(p, "ink0");
-});
-
-/** A calendar page: a field in flower above, the days of the vacation in yellow below. */
-function calendarPage(vacation: boolean): Pic {
-  const p = new Pic(22, 29);
-  p.rect(0, 0, 22, 29, "cloth0").rect(0, 0, 22, 2, "red1").rect(0, 0, 22, 1, "red0");
-  p.rect(2, 3, 18, 6, "wat0").rect(2, 9, 18, 5, "grn1").rect(14, 4, 3, 3, "must0");
-  p.dither(2, 9, 18, 5, "nano0", (u, v) => 0.25 + v * 0.7);
-  for (let day = 0; day < 24; day++) {
-    const x = 2 + (day % 6) * 3;
-    const y = 16 + ((day / 6) | 0) * 3;
-    p.rect(x, y, 2, 2, vacation && day > 8 && day < 20 ? "nano1" : "met1");
-  }
-  return outline(p, "ink0");
-}
 
 /** A small padlock, for what the law has fixed. */
 export const lockPic = /* @__PURE__ */ once(() => {

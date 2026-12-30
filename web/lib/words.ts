@@ -78,7 +78,7 @@ export function useWords() {
         ? t("again", { date: f.date(left.date, "weekday"), time: timeLeft(left.binding) })
         : t("noAgain");
 
-    /** "No time left to add: 28 Dec–10 Jan" */
+    /** "No time left for new shifts: 28 Dec–10 Jan" */
     const noTime = (runs: NoTime[]) => {
       // Where the days we know end, the run may go on: never name that day as its end.
       const dates = runs.map((r) =>

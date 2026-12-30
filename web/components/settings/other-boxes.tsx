@@ -5,32 +5,25 @@ import { useState, type FormEvent } from "react";
 
 import { SignOutButton, useUser } from "@/components/app-shell";
 import { PixelIcon } from "@/components/pixel-icon";
-import { ThemeSwitch } from "@/components/theme-switch";
+import { useThemeChoice } from "@/lib/use-theme-choice";
 import { Sprite } from "@/components/town/sprite";
 import { TextField } from "@/components/ui/field";
 import { SlipButton } from "@/components/ui/panel";
 import { Segmented } from "@/components/ui/segmented";
-import type { PermitStatus, User } from "@/lib/api";
+import type { PermitStatus } from "@/lib/api";
 import { todayIn } from "@/lib/dates";
 import { useFormat } from "@/lib/format";
 import { useMovement } from "@/lib/movement";
 import { permitPic } from "@/lib/pixel/extra";
 import { once } from "@/lib/pixel/px";
-import { useApi, useCache } from "@/lib/query";
+import { useChangeMe } from "@/lib/use-change-me";
+import type { ThemeChoice } from "@/lib/theme";
 
-import { Refused, SaveRow, SavedNote, SettingBox, goToProblem } from "./box-parts";
+import { Refused, SaveRow, SavedNote, goToProblem } from "./box-parts";
+import { SettingBox } from "./room-box";
 import { useSaving } from "./use-saving";
 
 type Props = { onClose: () => void };
-
-function useChangeMe() {
-  const api = useApi();
-  const cache = useCache();
-  return async (patch: Partial<Pick<User, "displayName" | "timezone" | "permitStatus">>) => {
-    const user = await api.updateMe(patch);
-    cache.update<User>("me", () => user);
-  };
-}
 
 const stampedPermit = once(() => permitPic(true));
 const blankPermit = once(() => permitPic(false));
@@ -40,7 +33,6 @@ export function PermitBox({ onClose }: Props) {
   const tf = useTranslations("Facts");
   const user = useUser();
   const change = useChangeMe();
-  const cache = useCache();
   const saving = useSaving();
   const has = user.permitStatus === "comprehensive";
   const choices: { value: PermitStatus; name: string; body: string }[] = [
@@ -64,10 +56,7 @@ export function PermitBox({ onClose }: Props) {
             aria-pressed={user.permitStatus === c.value}
             onClick={() => {
               if (saving.busy || user.permitStatus === c.value) return;
-              void saving.run(async () => {
-                await change({ permitStatus: c.value });
-                cache.invalidate("status", "calendar");
-              });
+              void saving.run(() => change({ permitStatus: c.value }, ["status", "calendar"]));
             }}
           >
             <span className="block font-bold">{c.name}</span>
@@ -83,12 +72,20 @@ export function PermitBox({ onClose }: Props) {
 
 export function LightBox({ onClose }: Props) {
   const t = useTranslations("Settings");
+  const [theme, setTheme] = useThemeChoice();
   return (
     <SettingBox title={t("lightTitle")} description={t("lightBody")} onClose={onClose}>
-      {/* One under the other on phones: three beside each other do not fit there. */}
-      <div className="max-[479px]:[&_.choice]:w-full">
-        <ThemeSwitch labelled />
-      </div>
+      <Segmented<ThemeChoice>
+        label={t("lightTitle")}
+        hideLabel
+        value={theme}
+        onChange={setTheme}
+        options={[
+          { value: "system", label: t("theme.system"), icon: <PixelIcon name="device" /> },
+          { value: "light", label: t("theme.light"), icon: <PixelIcon name="sun" /> },
+          { value: "dark", label: t("theme.dark"), icon: <PixelIcon name="moon" /> },
+        ]}
+      />
       <p>{t("onThisDevice")}</p>
     </SettingBox>
   );
@@ -145,7 +142,7 @@ export function NameBox({ onClose }: Props) {
           }}
         />
         <Refused>{saving.elsewhere("displayName")}</Refused>
-        <SaveRow saved={saving.saved && !unsaved} busy={saving.busy} />
+        <SaveRow saved={saving.saved && !unsaved} unsaved={unsaved} busy={saving.busy} />
       </form>
       <dl className="flex flex-col gap-3">
         <div>

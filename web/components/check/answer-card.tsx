@@ -108,7 +108,7 @@ export function AnswerCard({
       <div
         className={`flex flex-wrap items-stretch gap-1 ${isTall ? "min-h-[6.25rem] sm:min-h-0" : ""}`}
       >
-        <Offers answer={answer} question={question} onChange={use} />
+        <Offers answer={answer} question={question} isMain={!isSame} onChange={use} />
         {editing ? (
           <Button
             variant="ghost"

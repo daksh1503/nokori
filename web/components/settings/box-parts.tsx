@@ -6,34 +6,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PixelIcon } from "@/components/pixel-icon";
 import { Button } from "@/components/ui/button";
 import { Confirm } from "@/components/ui/confirm";
-import { Sheet } from "@/components/ui/sheet";
-
-/** The text box of one setting. It is there only while it is open. */
-export function SettingBox({
-  title,
-  description,
-  unsaved,
-  onClose,
-  children,
-}: {
-  title: string;
-  description?: ReactNode;
-  unsaved?: boolean;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <Sheet
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={title}
-      description={description}
-      unsaved={unsaved}
-    >
-      <div className="flex flex-col gap-4">{children}</div>
-    </Sheet>
-  );
-}
 
 /** "Saved", for eyes and for screen readers. The region stays, only the word comes and goes. */
 export function SavedNote({ show, children }: { show: boolean; children?: ReactNode }) {
@@ -69,17 +41,22 @@ export function goToProblem(form: HTMLFormElement): void {
 /** The last row of a form: what happened, and the one main action. */
 export function SaveRow({
   saved,
+  unsaved = false,
   busy,
   children,
 }: {
   saved: boolean;
+  /** Something is being tried and shown, but not saved. */
+  unsaved?: boolean;
   busy: boolean;
   children?: ReactNode;
 }) {
+  const t = useTranslations("Settings");
   const tc = useTranslations("Common");
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
       <SavedNote show={saved} />
+      {unsaved && !saved ? <span className="font-bold">{t("notSaved")}</span> : null}
       {children}
       <Button type="submit" busy={busy ? tc("saving") : undefined}>
         {tc("save")}
@@ -101,7 +78,8 @@ export function BackToList({
   const t = useTranslations("Sheet");
   const [asking, setAsking] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  useEffect(() => button.current?.focus({ preventScroll: true }), []);
+  // Scrolls there: the form before it may have been longer.
+  useEffect(() => button.current?.focus(), []);
   if (asking) {
     return (
       <Confirm

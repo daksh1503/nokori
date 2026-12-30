@@ -3,8 +3,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 
 import { ApiError, type User } from "./api";
-import { useApi, useCache, useQuery } from "./query";
-import { clearPreferences } from "./storage";
+import { useCache, useQuery } from "./query";
 
 export type SessionState =
   | { status: "loading"; user?: undefined; retry: () => void }
@@ -50,18 +49,4 @@ export function useEndedSession(): EndedSession | null {
   const cache = useCache();
   const read = () => (cache.snapshot(ENDED)?.data as EndedSession | undefined) ?? null;
   return useSyncExternalStore(cache.subscribe, read, () => null);
-}
-
-/** Signs out: ends the session on the server and forgets everything cached. */
-export function useSignOut() {
-  const api = useApi();
-  const cache = useCache();
-  return useCallback(async () => {
-    try {
-      await api.logout();
-    } finally {
-      clearPreferences();
-      cache.clear();
-    }
-  }, [api, cache]);
 }

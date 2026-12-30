@@ -116,10 +116,13 @@ export const hasOffers = (a: Answer): boolean =>
 export function Offers({
   answer,
   question,
+  isMain = true,
   onChange,
 }: {
   answer: Answer;
   question: Question;
+  /** Something beside it can be the main key: then these step back. */
+  isMain?: boolean;
   onChange: (patch: Partial<Question>) => void;
 }) {
   const t = useTranslations("Check");
@@ -130,6 +133,7 @@ export function Offers({
   if (retry)
     return (
       <Button
+        variant={isMain ? "primary" : "secondary"}
         className="min-w-36 flex-1"
         onClick={() => {
           onChange({}); // nothing new, but this key goes away too
@@ -142,6 +146,7 @@ export function Offers({
     );
   if (!hasOffers(answer)) return null;
   const isPending = !complete;
+  const main = isMain ? "primary" : "secondary";
   return (
     <>
       {isPending ? (
@@ -150,7 +155,11 @@ export function Offers({
         </Button>
       ) : null}
       {shorterEnd ? (
-        <Button className="min-w-36 flex-1" onClick={() => onChange({ end: shorterEnd })}>
+        <Button
+          variant={main}
+          className="min-w-36 flex-1"
+          onClick={() => onChange({ end: shorterEnd })}
+        >
           <span>
             <Together>
               {t("shorter", { times: times({ start: question.start, end: shorterEnd }) })}
@@ -160,7 +169,7 @@ export function Offers({
       ) : null}
       {nextDay ? (
         <Button
-          variant={shorterEnd || isPending ? "secondary" : "primary"}
+          variant={shorterEnd || isPending ? "secondary" : main}
           className="min-w-36 flex-1"
           onClick={() => onChange({ date: nextDay })}
         >
@@ -225,11 +234,11 @@ export function AnswerDetails({ answer, question }: { answer: Answer; question: 
 const CALM_MS = 500;
 
 const spoken = ({ word, lines }: AnswerWords) =>
-  [/\w$/.test(word) ? `${word}.` : word, lines[0]].filter(Boolean).join(" ");
+  [/\w$/.test(word) ? `${word}.` : word, ...lines].filter(Boolean).join(" ");
 
 /**
- * Says the answer to screen readers: one short sentence, and only once the
- * student has stopped changing things.
+ * Says the answer to screen readers, with everything that is written about it,
+ * and only once the student has stopped changing things.
  */
 export function AnswerVoice({ words, isReady }: { words: AnswerWords; isReady: boolean }) {
   const [said, setSaid] = useState("");

@@ -1,11 +1,28 @@
-import type { CalendarDay, DateString, HoursLeft, Job, Meter, OverStretch, Shift } from "./api";
-import { addDays } from "./dates";
+import type {
+  CalendarDay,
+  DateString,
+  HoursLeft,
+  Job,
+  LimitMode,
+  Meter,
+  OverStretch,
+  Shift,
+  VacationPeriod,
+} from "./api";
+import { addDays, daysBetween } from "./dates";
 import type { TownDay } from "./pixel/model";
 
 /*
  * Chooses which of the rules engine's answers a screen shows. Nothing here
  * works out hours: every amount is a field of the API, only looked up.
  */
+
+/** Whether a shift has hours of work on the day after it began; one until 00:00 has none. */
+export const runsIntoNextDay = (s: Pick<Shift, "end" | "endsNextDay">): boolean =>
+  s.endsNextDay && s.end !== "00:00";
+
+/** The letter of a job on its shop, its uniform and its chip. */
+export const letterOf = (name: string): string => name.trim().charAt(0).toUpperCase();
 
 /** What may be said about the time left: `time` only when the buffer stays free. */
 export type LeftKind = "time" | "none" | "over";
@@ -70,6 +87,20 @@ export const fixPlace = (s: OverStretch): string => `/calendar?fix=${s.worstFrom
 export const byDate = (a: OverStretch, b: OverStretch): number =>
   a.worstFrom.localeCompare(b.worstFrom) || a.worstTo.localeCompare(b.worstTo);
 
+/** One of the two limits that Standard mode has for days near a vacation. */
+export const isStandardLimit = (mode: LimitMode, { rule }: Pick<Meter, "rule">): boolean =>
+  mode === "standard" && (rule === "standard_total_cap" || rule === "standard_class_day_cap");
+
+/** Whether these days hold class days and vacation days. */
+export function areMixed(
+  { from, to }: { from: DateString; to: DateString },
+  vacations: VacationPeriod[],
+): boolean {
+  const days = Array.from({ length: daysBetween(from, to) + 1 }, (_, i) => addDays(from, i));
+  const isFree = (d: DateString) => vacations.some((v) => v.startDate <= d && d <= v.endDate);
+  return days.some(isFree) && !days.every(isFree);
+}
+
 export const isWorked = (shift: Shift, now: Date): boolean =>
   new Date(shift.endAt).getTime() <= now.getTime();
 
@@ -104,7 +135,7 @@ export function townDays(
         return {
           id: s.id,
           color: job?.color ?? "",
-          letter: job?.name.trim().charAt(0).toUpperCase() ?? "",
+          letter: letterOf(job?.name ?? ""),
           done: isWorked(s, now),
         };
       }),

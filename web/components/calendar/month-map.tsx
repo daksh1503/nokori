@@ -27,16 +27,27 @@ import { MARGIN, Road, roadPlanFor } from "@/lib/pixel/road";
 
 import { DayPlot, extraHeight, useTimeLabels } from "./day-plot";
 import { holds, type Days } from "./days";
+import { labelSizes } from "./labels";
 import { MapScene, type MapView } from "./map-scene";
 import { RoadWords } from "./road-words";
-import { bringIntoView, usePrevious, type Opening } from "./scrolling";
+import { isInFlow, bringIntoView, usePrevious, type Opening } from "./scrolling";
 import type { LoadedDays } from "./use-days";
+import { useTextScale } from "./use-text-scale";
 
 /** Until the box is measured, and in tests: a phone 390 px wide. */
 const PHONE = { unit: 2, width: 195 };
 
+/** Outline of a label and the gap above it; the room for the keys above and below the map. */
+const LABEL_RIM = 4;
+const KEYS_STRIP = 62;
+
 /** Days to bring into view. A new object is a new wish. */
-export type Look = { days: Days; jump?: boolean };
+export type Look = {
+  days: Days;
+  jump?: boolean;
+  /** The box opens with words about these days. Where it does not stick, those are shown, not the map. */
+  hasWords?: boolean;
+};
 
 export type MonthMapProps = {
   /** First day (a Monday) and last day (a Sunday) on the map. */
@@ -87,17 +98,24 @@ export function MonthMap(props: MonthMapProps) {
   const days = useMemo(() => allDays.filter((d) => holds(shown, d.date)), [allDays, shown]);
   const timeLabels = useTimeLabels();
   const cellWidth = ((width - MARGIN * 2) / 7) * unit;
+  const textScale = useTextScale();
+  const sizes = useMemo(() => labelSizes(cellWidth, textScale), [cellWidth, textScale]);
   const labels = days.map((d) =>
-    timeLabels({ date: d.date, shifts: loaded.shifts, jobs: jobOf, cellWidth }),
+    timeLabels({ date: d.date, shifts: loaded.shifts, jobs: jobOf, sizes }),
   );
   const extra = rowsOf(labels)
-    .map((row) => Math.ceil(Math.max(...row.map(extraHeight)) / unit))
+    .map((row) => Math.ceil(Math.max(...row.map((l) => extraHeight(l, sizes))) / unit))
     .join();
-  const road = useMemo(
-    () =>
-      new Road(roadPlanFor({ unit, width }, shown.from, days.length, extra.split(",").map(Number))),
-    [unit, width, shown.from, days.length, extra],
-  );
+  const road = useMemo(() => {
+    const room = {
+      plate: sizes.plate.height,
+      sign: sizes.sign.height,
+      times: sizes.times.line + LABEL_RIM,
+      strip: KEYS_STRIP * textScale,
+    };
+    const extras = extra.split(",").map(Number);
+    return new Road(roadPlanFor({ unit, width }, shown.from, days.length, extras, room));
+  }, [unit, width, shown.from, days.length, extra, sizes, textScale]);
   const map = useMemo(() => {
     // Snow says "no time left" and grass "time left": without the hours the earth is bare.
     const town = townDays(days, loaded.shifts, jobs, today, now).map((d) =>
@@ -162,6 +180,7 @@ export function MonthMap(props: MonthMapProps) {
                 shifts={loaded.shifts}
                 jobs={jobOf}
                 road={road}
+                sizes={sizes}
                 row={r}
                 column={c}
                 permit={permit}
@@ -175,7 +194,14 @@ export function MonthMap(props: MonthMapProps) {
           </div>
         ))}
       </div>
-      <RoadWords {...props} road={road} unit={unit} over={over} walkerDate={selected ?? today} />
+      <RoadWords
+        {...props}
+        road={road}
+        unit={unit}
+        over={over}
+        textScale={textScale}
+        walkerDate={selected ?? today}
+      />
       <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 px-3 pb-1.5">
         {props.bottom}
       </div>
@@ -220,6 +246,7 @@ function useLooking(
   useEffect(() => {
     const box = boxRef.current?.getBoundingClientRect();
     if (!look || !box) return;
+    if (look.hasWords && isInFlow(boxRef.current!)) return;
     const again = done.current?.look === look;
     if (again && (done.current!.boxHeight >= boxHeight || leftAlone.current)) return;
     const [first, last] = [road.plot(look.days.from), road.plot(look.days.to)];

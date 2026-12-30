@@ -1,6 +1,11 @@
 {
   "Metadata": {
     "title": "Nokori: know how many hours you have left",
+    "titleOf": "{page} | Nokori",
+    "home": "Hours left today",
+    "calendar": "Calendar",
+    "settings": "My room",
+    "onboarding": "First steps",
     "description": "Track your part-time work hours against Japan's rolling 7-day limit, across all your jobs."
   },
   "Common": {
@@ -36,8 +41,35 @@
     "server": "Something went wrong on our side. Please try again in a moment.",
     "retry": "Try again",
     "undoFailed": "The shift is not back. Add it again.",
+    "undoNotSure": "The connection was lost. Look in your calendar to see if the shift is back.",
+    "deleteNotSure": "The connection was lost. Look in your calendar to see if the shift is gone.",
     "deleteFailed": "The shift was not removed. Try again.",
     "generic": "Something went wrong.",
+    "codes": {
+      "google_signin_disabled": "Google sign-in is not ready here yet.",
+      "invalid_address": "This address is too long.",
+      "invalid_branchId": "Choose a branch of this job, or none.",
+      "invalid_breakMinutes": "The break must be shorter than the shift.",
+      "invalid_color": "Choose a colour from the list, or write one like #0F766E.",
+      "invalid_date": "Check the day.",
+      "invalid_dates": "Check the days. The last day cannot be before the first day.",
+      "invalid_displayName": "This name is too long.",
+      "invalid_hourlyWageYen": "Write the wage in whole yen, for example 1200.",
+      "invalid_id_token": "Google sign-in did not work. Please try again.",
+      "invalid_jobId": "Choose a job.",
+      "invalid_label": "This name is too long.",
+      "invalid_limits": "This safety buffer is not possible. Look at the smallest and the largest one below it.",
+      "invalid_name": "Write a name. It can be short.",
+      "invalid_note": "This note is too long.",
+      "invalid_payPeriodCloseDay": "Write a day from 1 to 31.",
+      "invalid_time": "Check the times.",
+      "invalid_timezone": "Choose a time zone from the list.",
+      "invalid_transportYenPerShift": "Write the amount in whole yen, for example 500.",
+      "job_has_shifts": "This job has shifts. Archive it instead, so its hours still count.",
+      "not_found": "This is not here any more. Load the page again.",
+      "overlapping_shift": "You already have a shift at this time.",
+      "rate_limited": "Too many tries. Wait a minute, then try again."
+    },
     "stale": "These hours may be out of date",
     "staleBody": "Nokori could not load them again. Until this works, do not say yes to a new shift."
   },
@@ -73,7 +105,7 @@
     "bufferGone": "Your safety buffer is used up.",
     "again": "Work again from {date}: up to {time}.",
     "noAgain": "No free day in the days ahead that Nokori checked.",
-    "noTimeRange": "No time left to add: {range}",
+    "noTimeRange": "No time left for new shifts: {range}",
     "andLater": "{date} and later",
     "legal": "The law allows {time} more today. Risky: that uses your whole safety buffer, and one late finish puts you over the limit.",
     "legalNone": "The law allows nothing more today.",
@@ -83,12 +115,14 @@
   "Nav": {
     "signOut": "Sign out",
     "signingOut": "Signing out…",
-    "skipToContent": "Skip to content"
+    "skipToContent": "Skip to content",
+    "signOutFailed": "You are still signed in."
   },
   "Demo": {
     "label": "Demo",
     "banner": "Demo: data resets in 24 hours",
-    "leave": "Leave"
+    "bannerUntil": "Demo: ends {date}, {time}",
+    "leave": "End demo"
   },
   "Auth": {
     "tryDemo": "Try the demo",
@@ -169,7 +203,7 @@
     "later": "Later weeks",
     "today": "Today",
     "nowShown": "Now on the map: {range}",
-    "nameToday": "{date}, today",
+    "nameToday": "today",
     "nameShifts": "{count, plural, =0 {no shift} one {# shift} other {# shifts}}",
     "nameLeft": "{time} left",
     "nameOver": "over the limit",
@@ -225,14 +259,16 @@
     "dayLater": "One day later",
     "moveOn": "Move one day at a time: every 7 days in a row must stay under the limit.",
     "loadingDays": "Loading these days",
-    "openShift": "{job}, {date}, {times}",
+    "openShift": "{job}, {times}, {date}",
     "overShort": "{time} over",
     "overRange": "{what}, {range}",
     "untilMidnight": "A day counts until midnight, so a night shift is split over two days.",
     "keyNightEnd": "A label with a letter: the end of that job's shift from the night before.",
     "earlierFailed": "We couldn't load earlier weeks.",
     "laterFailed": "We couldn't load later weeks.",
-    "mayBeOld": "The newest hours could not be loaded. Until this works, do not say yes to a new shift."
+    "mayBeOld": "The newest hours could not be loaded. Until this works, do not say yes to a new shift.",
+    "noTimeUntil": "until {date}",
+    "noTimeUntilLater": "until {date} and later"
   },
   "Shift": {
     "addTitle": "Add a shift",
@@ -241,6 +277,7 @@
     "jobArchived": "{name} (archived)",
     "branch": "Branch",
     "noBranch": "No branch",
+    "branchesFailed": "The branches could not be loaded. You can save now and pick the branch later.",
     "date": "Day",
     "start": "Start",
     "end": "End",
@@ -275,14 +312,13 @@
     "unchecked": "Nokori has not checked this against your limit.",
     "sameTimes": "The day and the times are the same as before, so you can save.",
     "notSaved": "Not saved. Your times are still here.",
-    "refused_not_found": "This job, branch or shift is no longer there.",
-    "refused_rate_limited": "Too many tries in a short time. Wait a minute.",
-    "refused_invalid_request": "One of the fields has something in it that Nokori cannot keep.",
+    "notSure": "We don't know if this was saved.",
+    "notSureBody": "The connection was lost. Look in your calendar before you try again.",
     "hasShift": "{day}, you have a shift: {times}"
   },
   "Check": {
     "title": "Can I take this shift?",
-    "description": "Choose a day and times. Nokori checks every 7 days in a row. Nothing is saved.",
+    "description": "Choose a day and times. Nokori checks every 7 days in a row. Nothing is saved until you add the shift.",
     "checking": "Checking...",
     "yes": "Yes",
     "yesJa": "シフトに入れます",
@@ -317,9 +353,9 @@
     "addThis": "Add this shift",
     "addRisky": "Add it anyway, it uses your buffer",
     "more": "What does the law allow?",
-    "legal": "From {start} that day, the law allows up to {time}. Risky: that uses your whole safety buffer, and one late finish puts you over the limit.",
+    "legal": "From {start} that day, the law allows up to {time}, if no other shift is in the way. Risky: that uses your whole safety buffer, and one late finish puts you over the limit.",
     "legalNone": "The law allows nothing more that day.",
-    "safeMost": "With your safety buffer kept: up to {time}.",
+    "safeMost": "With your safety buffer kept: up to {time}, if no other shift is in the way.",
     "safeNone": "With your safety buffer kept: no time left.",
     "busiest": "The busiest 7 days with this shift: {after}, {afterRange}. Without it: {before}, {beforeRange}.",
     "within": "With this shift, {classDays, select, yes {the class days in {dates}} other {{dates}}} would be {used} of {cap}{limit, select, day { for a vacation day} other {}}.",
@@ -335,7 +371,11 @@
     "breakWord": "What break?",
     "badBreak": "Write the break in whole minutes, like 20.",
     "shorterPending": "Checking a shorter shift…",
-    "overlapShort": "You already have a shift then."
+    "overlapShort": "You already have a shift then.",
+    "whichJob": "Which job?",
+    "changeTimes": "Change the times",
+    "adding": "Adding…",
+    "asked": "{date}, {times}{hasBreak, select, yes {, {time} break} other {}}"
   },
   "Settings": {
     "title": "My room",
@@ -376,7 +416,8 @@
     "todaySavedBuffer": "Today with the saved buffer of {time}",
     "todayTitle": "What this means today",
     "todayChecking": "Checking today’s hours…",
-    "overAt": "{over}, {dates}",
+    "overAt": "{over}, {dates}{more, plural, =0 {} other { and # more}}",
+    "overLater": "{more, plural, one {# more problem} other {# more problems}} on later days",
     "seeCalendar": "See it in the calendar",
     "jobsTitle": "Jobs",
     "jobsBody": "Hours from all jobs count towards one limit.",
@@ -470,6 +511,7 @@
     "standardAsk": "Use Standard mode?",
     "standardBody": "It allows more hours than Safe mode. Confirm with your university first that it counts these weeks the same way.",
     "standardWord": "Risky: {cap} for mixed days counts only if your university confirmed it.",
+    "standardClassWord": "Risky: vacation days in these 7 days are not counted. This holds only if your university confirmed it.",
     "standardYes": "Yes, use Standard",
     "standardNo": "Keep Safe",
     "lawTitle": "The law",
@@ -492,8 +534,8 @@
     "bufferMore": "More buffer",
     "bufferRow": "Kept free in case a shift runs late.",
     "lightTitle": "Day or night",
-    "lightBody": "Light or dark. “Match device” follows your phone or computer.",
-    "lightRow": "Light or dark screens.",
+    "lightBody": "By day the town is light, at night it is dark. It can change together with your phone or computer.",
+    "lightRow": "The town is light by day and dark at night.",
     "movementTitle": "Movement",
     "movementBody": "When it is off, the town stands still and every change shows at once.",
     "movementRow": "The town and the cat move.",
@@ -518,7 +560,18 @@
     "languageMore": "English. More languages are coming.",
     "leaveTitle": "Sign out",
     "leaveBody": "Signs you out on this device.",
-    "leaveDemoBody": "You cannot come back to this demo."
+    "leaveDemoBody": "You cannot come back to this demo.",
+    "notSaved": "Not saved yet",
+    "theme": {
+      "system": "Same as my device",
+      "light": "Always day",
+      "dark": "Always night"
+    },
+    "timezoneAsk": "Use {zone}, {offset}?",
+    "timezoneYes": "Use this zone",
+    "timezoneNo": "Keep {zone}",
+    "timezoneCounts": "This changes how days are counted.",
+    "timezoneKeep": "This changes how days are counted. If you work in Japan, keep Asia/Tokyo."
   },
   "Sheet": {
     "leaveTitle": "Close without saving?",
@@ -533,12 +586,6 @@
     "earlier": "{label}: 30 minutes earlier",
     "later": "{label}: 30 minutes later",
     "timeError": "Write a time like 17:00."
-  },
-  "Theme": {
-    "label": "Theme",
-    "system": "Match device",
-    "light": "Light",
-    "dark": "Dark"
   },
   "Board": {
     "title": "Shifts",
@@ -563,7 +610,10 @@
     "added": "Added: {date}, {start}–{end}",
     "changed": "Changed: {date}, {start}–{end}",
     "removed": "Removed: {date}, {start}–{end}",
-    "emptyUntil": "No shifts up to {date}"
+    "emptyUntil": "No shifts up to {date}",
+    "notSaved": "Not saved: {date}, {start}–{end}.",
+    "notSure": "We don't know if this was saved: {date}, {start}–{end}.",
+    "openAgain": "Open it"
   },
   "Session": {
     "checking": "Checking your session…",
@@ -614,8 +664,8 @@
     "worked": "These shifts are already worked. Take no new shift before {date}.",
     "workedNoDay": "These shifts are already worked. Take no new shift for now.",
     "clear": "Nothing is over the limit in the next 4 weeks.",
-    "busiest": "Busiest 7 days: {range}, {used} of {cap} booked.",
-    "busiestClassDays": "Busiest 7 days: {range}, {used} of {cap} booked on class days.",
+    "busiest": "Busiest 7 days from today on: {range}, {used} of {cap} booked.",
+    "busiestClassDays": "Busiest 7 days from today on: {range}, {used} of {cap} booked on class days.",
     "standardDays": "7 days, {range}:",
     "classDayHours": "Class-day hours: {used} of {cap}.",
     "totalHours": "Total: {used} of {cap}.",
@@ -636,7 +686,13 @@
     "lawNoPermit": "Without a work permit it allows no hours.",
     "close": "Close",
     "modeSafe": "Safe mode: see your limits",
-    "modeStandard": "Standard mode: see your limits"
+    "modeStandard": "Standard mode: see your limits",
+    "lateNote": "This is the room in your limit. Today itself ends at midnight.",
+    "wrongDate": "Check the date",
+    "wrongDateNote": "In Nokori today is {date}. Set the date on this device to see your hours.",
+    "archivedTitle": "All jobs archived",
+    "archivedBody": "Your shifts stay and still count. To add new ones, bring a job back or add another.",
+    "archivedAction": "Go to my jobs"
   },
   "Fix": {
     "one": "Which shift can you give up? You decide.",
@@ -644,10 +700,10 @@
     "someWorked": "Some shifts here are already worked.",
     "nothing": "No coming shift falls on these days.",
     "clears": "Without it: under the limit",
-    "still": "Without it: still {over}, {range}",
+    "still": "Without it: still {over}, {range}{more, plural, =0 {} other { and # more}}",
     "confirm": "Remove this shift?",
     "thenClear": "Then {range} is under the limit.",
-    "thenStill": "Then you are still {over}, {range}. You can choose another shift after this one.",
+    "thenStill": "Then you are still {over}, {range}{more, plural, =0 {} other { and # more}}. You can choose another shift after this one.",
     "yourPart": "Nokori does not tell your manager. That is your part.",
     "remove": "Remove shift",
     "removing": "Removing…",
@@ -655,6 +711,7 @@
     "change": "Change its times instead",
     "notNow": "Not now",
     "done": "{range} is under the limit now",
+    "stillOver": "Still {over}, {range}",
     "tell": "Now tell your manager that you cannot work this shift:",
     "close": "Done",
     "loading": "Looking at your shifts"

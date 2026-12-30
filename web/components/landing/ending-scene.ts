@@ -2,9 +2,9 @@ import { landingRoadPic } from "@/lib/pixel/extra";
 import { css, Pic, stamp } from "@/lib/pixel/px";
 import { catSprites, treeSprites } from "@/lib/pixel/sprites";
 import { Hero } from "@/lib/pixel/stage";
-import { drinksMachine, plantPot, skyPic, streetLamp } from "@/lib/pixel/town";
+import { drawFarTown } from "@/lib/pixel/far";
+import { farTownPic, drinksMachine, plantPot, skyPic, streetLamp } from "@/lib/pixel/town";
 
-import { drawFarTown } from "./far-town";
 import type { SceneModule } from "./use-lazy-scene";
 
 /** The end of the street: a drinks machine, a lamp, a rice ball, the cat. Time off. */
@@ -35,7 +35,7 @@ export const makePainter: SceneModule<EndingView>["makePainter"] = (stage) => {
       0,
       0,
     );
-    drawFarTown(frame, width, ground - 112, 120);
+    drawFarTown(g, stage.layer("far", farTownPic), { width, y: ground - 112, shift: 120 });
     g.drawImage(
       stage.layer(`road${size}`, () => landingRoadPic(width, height, ground)),
       0,

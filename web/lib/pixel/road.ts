@@ -60,7 +60,16 @@ export function shopSizeFor(cell: number): ShopSize {
 }
 
 /** CSS pixels the labels on the map need, whatever the size of a dot. */
-const LABEL = { plate: 18, sign: 40, times: 19, strip: 62, gap: 6 };
+export type LabelRoom = {
+  plate: number;
+  sign: number;
+  times: number;
+  /** For the keys above the first row and below the last one. */
+  strip: number;
+};
+const USUAL_LABELS: LabelRoom = { plate: 18, sign: 40, times: 19, strip: 62 };
+/** Between the kerb and the plates of the next row, in CSS pixels. */
+const ROW_GAP = 6;
 
 /**
  * The road for a screen. Its measures leave room for the labels in reading size:
@@ -71,15 +80,16 @@ export function roadPlanFor(
   first: string,
   days: number,
   extra?: readonly number[],
+  label: LabelRoom = USUAL_LABELS,
 ): RoadPlan {
   const { unit, width } = grid;
   const dots = (cssPixels: number) => Math.ceil(cssPixels / unit);
   const shape = SHOP_SHAPES[shopSizeFor((width - MARGIN * 2) / 7)];
   const roof = Math.max(shape.noodleHeight, shape.storeHeight);
-  const floor = dots(LABEL.plate) + Math.max(roof + 2, dots(LABEL.sign) + 4);
-  const toRoad = floor + dots(LABEL.times) + KERB_EDGE;
-  const rowHeight = toRoad + KERB_EDGE + dots(LABEL.gap);
-  const strip = dots(LABEL.strip);
+  const floor = dots(label.plate) + Math.max(roof + 2, dots(label.sign) + 4);
+  const toRoad = floor + dots(label.times) + KERB_EDGE;
+  const rowHeight = toRoad + KERB_EDGE + dots(ROW_GAP);
+  const strip = dots(label.strip);
   return { width, first, days, top: strip, bottom: strip, floor, toRoad, rowHeight, extra };
 }
 

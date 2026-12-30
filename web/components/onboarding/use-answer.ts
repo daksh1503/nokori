@@ -3,8 +3,9 @@
 import { useRef, useState } from "react";
 
 import { useSaving } from "@/components/settings/use-saving";
-import type { LimitSettings, PermitStatus, User } from "@/lib/api";
-import { useApi, useCache } from "@/lib/query";
+import type { LimitSettings, PermitStatus } from "@/lib/api";
+import { useChangeLimits } from "@/lib/use-change-limits";
+import { useChangeMe } from "@/lib/use-change-me";
 
 export type Answer<T> = {
   /** What was picked here; null: nothing yet. */
@@ -44,28 +45,14 @@ export function useAnswer<T>(send: (value: T) => Promise<void>): Answer<T> {
 }
 
 export function usePermitAnswer(): Answer<PermitStatus> {
-  const api = useApi();
-  const cache = useCache();
-  return useAnswer(async (permitStatus) => {
-    const user = await api.updateMe({ permitStatus });
-    cache.update<User>("me", () => user);
-  });
+  const change = useChangeMe();
+  return useAnswer((permitStatus) => change({ permitStatus }));
 }
 
 /** The buffer is one field of the limits; the others go back as they are. */
 export function useBufferAnswer(limits: LimitSettings | undefined): Answer<number> {
-  const api = useApi();
-  const cache = useCache();
+  const change = useChangeLimits();
   return useAnswer(async (safetyBufferMinutes) => {
-    if (!limits) return;
-    const saved = await api.updateLimits({
-      mode: limits.mode,
-      classWindowCapMinutes: limits.classWindowCapMinutes,
-      vacationWindowCapMinutes: limits.vacationWindowCapMinutes,
-      vacationDailyCapMinutes: limits.vacationDailyCapMinutes,
-      safetyBufferMinutes,
-    });
-    cache.update<LimitSettings>("limits", () => saved);
-    cache.invalidate("status", "calendar");
+    if (limits) await change({ safetyBufferMinutes });
   });
 }

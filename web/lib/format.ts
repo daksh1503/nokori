@@ -4,7 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useMemo } from "react";
 
 import type { DateString, Meter, Rule } from "./api";
-import { formatDate, parseDate } from "./dates";
+import { dateFormatter, formatDate, parseDate } from "./dates";
 import { splitMinutes } from "./duration";
 
 export type DateStyle =
@@ -31,7 +31,7 @@ function dateLocale(locale: string): string {
 
 /** "4–10 Jan", "30 Dec–5 Jan": both ends, never with years. */
 export function formatDateRange(locale: string, from: DateString, to: DateString): string {
-  const f = new Intl.DateTimeFormat(dateLocale(locale), { ...dateOpts.short, timeZone: "UTC" });
+  const f = dateFormatter(dateLocale(locale), { ...dateOpts.short, timeZone: "UTC" });
   const parts = f.formatRangeToParts(parseDate(from), parseDate(to));
   // Intl adds the years when they differ; each goes with the separator of its own half.
   const drop = new Set<number>();

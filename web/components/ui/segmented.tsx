@@ -12,17 +12,15 @@ export function Segmented<T extends string>({
   options,
   onChange,
   hideLabel = false,
-  iconOnly = false,
 }: {
   label: ReactNode;
   value: T;
   options: { value: T; label: ReactNode; icon?: ReactNode; disabled?: boolean }[];
   onChange: (v: T) => void;
   hideLabel?: boolean;
-  /** Show only each option's icon; its label stays for screen readers. */
-  iconOnly?: boolean;
 }) {
   const name = useId();
+  const isPicked = options.some((o) => o.value === value);
   return (
     <fieldset className="min-w-0">
       <legend className={hideLabel ? "sr-only" : "mb-2 text-tight font-bold"}>{label}</legend>
@@ -35,11 +33,14 @@ export function Segmented<T extends string>({
               value={o.value}
               checked={value === o.value}
               disabled={o.disabled}
+              // One stop for Tab. A dialog looks for its last stop and would find an
+              // unpicked one, where the focus then stays.
+              tabIndex={isPicked && value !== o.value ? -1 : undefined}
               onChange={() => onChange(o.value)}
               className="sr-only"
             />
             {o.icon}
-            {iconOnly ? <span className="sr-only">{o.label}</span> : <span>{o.label}</span>}
+            <span>{o.label}</span>
           </label>
         ))}
       </div>

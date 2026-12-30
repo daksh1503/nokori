@@ -10,12 +10,12 @@ import { Sprite } from "@/components/town/sprite";
 import { TownText } from "@/components/town/town-text";
 import { Plate } from "@/components/ui/panel";
 import { inPlace, useSheetEnds } from "@/components/ui/in-place";
-import { useClearToasts } from "@/components/ui/toast";
+import { ToastOutlet, useClearToasts } from "@/components/ui/toast";
 import { cutLetters, LETTER_SHADES } from "@/lib/pixel/things";
 import { focusBack } from "@/lib/focus-back";
 import { closeTopLayer, useBackCloses } from "@/lib/use-back-closes";
 
-import { shopPlace, ShopScene, type ShopMood } from "./check-scene";
+import { shopPlace, ShopScene, type Adding, type ShopMood } from "./check-scene";
 import type { AnswerKind, AnswerWords } from "./use-answer";
 import { useShortScreen } from "./use-short-screen";
 
@@ -74,6 +74,7 @@ export function CheckStage({
           <Dialog.Title className="sr-only">{title}</Dialog.Title>
           <Dialog.Description className="sr-only">{description}</Dialog.Description>
           {children}
+          <ToastOutlet />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
@@ -94,7 +95,10 @@ const moods: Partial<Record<AnswerKind, ShopMood>> = {
   permit: "permit",
 };
 
-/** The scene with the word of the answer, and the text box: `top`, then the choices. */
+/**
+ * The scene with the word of the answer, and the text box: `top`, then the choices.
+ * `instead` takes the place of the choices, without changing the size of the box.
+ */
 export function CheckShop({
   title,
   asked,
@@ -103,6 +107,8 @@ export function CheckShop({
   line,
   top,
   children,
+  instead,
+  adding,
 }: {
   title: string;
   /** The day and the times in question. */
@@ -114,6 +120,9 @@ export function CheckShop({
   /** The answer in full and what to do next; it stays in view when there is room. */
   top: ReactNode;
   children: ReactNode;
+  instead?: ReactNode;
+  /** The shift is being added; the shop shows it. */
+  adding: Adding | null;
 }) {
   const t = useTranslations("Common");
   const isShort = useShortScreen(SHORT);
@@ -135,6 +144,7 @@ export function CheckShop({
     };
   }, [stage]);
   useEffect(() => shop.current?.show(mood), [stage, mood]);
+  useEffect(() => shop.current?.add(adding), [stage, adding]);
 
   return (
     <SceneBox
@@ -176,7 +186,21 @@ export function CheckShop({
           {/* the same boxes in both cases, so that nothing typed is lost when a keyboard opens */}
           <div className={isShort ? `${SCROLLS} flex-col` : "contents"}>
             {top}
-            <div className={`flex flex-col gap-1 ${isShort ? "" : SCROLLS}`}>{children}</div>
+            <div
+              className={
+                isShort ? "" : "grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] *:[grid-area:1/1]"
+              }
+            >
+              <div
+                aria-hidden={instead ? true : undefined}
+                className={`flex flex-col gap-1 ${isShort ? "" : SCROLLS} ${
+                  instead ? (isShort ? "hidden" : "invisible") : ""
+                }`}
+              >
+                {children}
+              </div>
+              {instead}
+            </div>
           </div>
         </section>
       </div>

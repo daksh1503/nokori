@@ -12,13 +12,20 @@ import type { Road } from "@/lib/pixel/road";
 import { useWords } from "@/lib/words";
 
 import type { Days } from "./days";
-import { type LabelKind, placeLabels, type Taken, textWidth, type WantedLabel } from "./labels";
+import {
+  LABEL_FONT,
+  type LabelKind,
+  placeLabels,
+  type Taken,
+  textWidth,
+  type WantedLabel,
+} from "./labels";
 
 const LOOKS: Record<LabelKind, string> = {
-  over: "border-2 border-line bg-paper px-1.5 text-label leading-[15px] font-bold text-status-over",
+  over: "border-2 border-line bg-paper px-1.5 text-label leading-[1.15] font-bold text-status-over",
   vacation:
-    "border-2 border-line bg-picked px-1.5 text-label leading-[15px] font-bold text-picked-ink",
-  limits: "border-2 border-line bg-paper px-1.5 text-label leading-[15px] font-bold text-ink",
+    "border-2 border-line bg-picked px-1.5 text-label leading-[1.15] font-bold text-picked-ink",
+  limits: "border-2 border-line bg-paper px-1.5 text-label leading-[1.15] font-bold text-ink",
   month: "",
 };
 const PADDING = 18;
@@ -49,6 +56,7 @@ export function RoadWords({
   vacations,
   limits,
   walkerDate,
+  textScale,
 }: {
   shown: Days;
   road: Road;
@@ -58,12 +66,14 @@ export function RoadWords({
   limits: LimitSettings;
   /** The day the small student stands on. */
   walkerDate: DateString;
+  /** How much larger the text is than usual. */
+  textScale: number;
 }) {
   const t = useTranslations("Calendar");
   const f = useFormat();
   const words = useWords();
   const labels = useMemo(() => {
-    const reading = (text: string) => textWidth(text, 13) + PADDING;
+    const reading = (text: string) => textWidth(text, LABEL_FONT * textScale) + PADDING * textScale;
     const stretches = over.map((s): WantedLabel => {
       const text = t("onRoad", { what: words.over(s), range: words.overDates(s) });
       const short = t("overShort", { time: f.duration(s.worst.remainingMinutes) });
@@ -80,11 +90,18 @@ export function RoadWords({
     });
     const months = monthsIn(shown).map(({ from, to }): WantedLabel => {
       const text = f.date(from, "month");
-      return { key: from, kind: "month", text, width: (text.length * 5 + 2) * unit, from, to };
+      return {
+        key: from,
+        kind: "month",
+        text,
+        width: (text.length * 5 + 2) * unit * textScale,
+        from,
+        to,
+      };
     });
     const names = vacations.map((v): WantedLabel => {
       const text = v.label || t("vacation");
-      const width = Math.min(200, reading(text));
+      const width = Math.min(200 * textScale, reading(text));
       return { key: v.id, kind: "vacation", text, width, from: v.startDate, to: v.endDate };
     });
     const caps = vacations.map((v): WantedLabel => {
@@ -110,7 +127,7 @@ export function RoadWords({
         right: (x + ARROW) * unit,
       })),
     });
-  }, [road, unit, shown, over, vacations, limits, walkerDate, t, f, words]);
+  }, [road, unit, shown, over, vacations, limits, walkerDate, textScale, t, f, words]);
   return (
     <div aria-hidden="true" className="pointer-events-none">
       {labels.map((l) => (
@@ -126,7 +143,9 @@ export function RoadWords({
           {l.kind === "month" ? (
             <TownText className="whitespace-nowrap rim">{l.text}</TownText>
           ) : (
-            <span className={`${LOOKS[l.kind]} ${l.kind === "vacation" ? "truncate" : ""}`}>
+            <span
+              className={`${LOOKS[l.kind]} ${l.kind === "vacation" ? "truncate" : "whitespace-nowrap"}`}
+            >
               {l.text}
             </span>
           )}

@@ -1,97 +1,159 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
-import { useUser } from "@/components/app-shell";
+import { useToday, useUser } from "@/components/app-shell";
+import { PixelIcon } from "@/components/pixel-icon";
 import { Box } from "@/components/settings/boxes";
 import { Room } from "@/components/settings/room";
+import { RoomProvider, type RoomView } from "@/components/settings/room-box";
+import { roomFacts, type Tried } from "@/components/settings/room-facts";
 import {
   AT_DOOR,
   DOOR_POINT,
   POKE_MS,
   SEAT,
   drawRoom,
+  turnClock,
   type Poke,
-  type Thing,
+  type WallClock,
 } from "@/components/settings/room-scene";
 import { SettingList, type RoomData } from "@/components/settings/setting-list";
-import { clearAnchor, useAnchor } from "@/components/settings/use-anchor";
+import { Spotlight } from "@/components/settings/spotlight";
+import { extentOf, sideOf, type Thing } from "@/components/settings/things";
+import { useAnchor } from "@/components/settings/use-anchor";
+import { freeAbove, useRoomInView } from "@/components/settings/use-room-in-view";
 import { minuteIn } from "@/components/settings/wall-clock";
 import { SceneBox, useScene } from "@/components/town/scene";
 import { ScreenHeader } from "@/components/town/screen-header";
 import { useDoor } from "@/components/town/town";
-import { Panel, Plate } from "@/components/ui/panel";
+import { Button } from "@/components/ui/button";
+import { Plate } from "@/components/ui/panel";
+import { ErrorState } from "@/components/ui/states";
 import { Hero, measureGrid } from "@/lib/pixel/stage";
 import { useQuery } from "@/lib/query";
+import { closeTopLayer, useBackCloses } from "@/lib/use-back-closes";
 
 const LEAVE_MS = 260;
 const ARRIVE_MS = 600;
 
-/** The sheet gives the focus back within this time. */
-const SHEET_GONE_MS = 60;
+/** What is open, and where it was asked for: there the focus goes back. */
+type Open = { thing: Thing; from: "room" | "list" };
 
 /**
- * The student's room (SPEC §12.13). Every setting is a thing in it, and stands in
- * the list beside it with what is set now; both open the same text box.
+ * The student's room (SPEC §12.13). Every setting is a thing in it. Its box opens
+ * beside it, and the thing shows a change while it is made. All settings also stand
+ * in a list with what is set now: under the room on phones, behind a key in a wide room.
  */
 export function SettingsPage() {
   const t = useTranslations("Settings");
   const tc = useTranslations("Common");
   const user = useUser();
+  const today = useToday();
   const data: RoomData = {
     jobs: useQuery("jobs", (a) => a.listJobs()),
     vacations: useQuery("vacations", (a) => a.listVacations()),
     limits: useQuery("limits", (a) => a.getLimits()),
   };
-  const activeJobs = (data.jobs.data ?? []).filter((j) => !j.archived);
-  const [open, setOpen] = useState<Thing | null>(null);
+  const failed = Object.values(data).filter((q) => q.error);
+  const [open, setOpen] = useState<Open | null>(null);
+  const [tried, setTried] = useState<Tried | null>(null);
+  /** Of the box that is open. */
+  const [boxHeight, setBoxHeight] = useState<number | null>(null);
+  const [isListOpen, setListOpen] = useState(false);
+  const facts = roomFacts(
+    {
+      jobs: data.jobs.data,
+      vacations: data.vacations.data,
+      limits: data.limits.data,
+      hasPermit: user.permitStatus === "comprehensive",
+      today,
+    },
+    tried,
+  );
+  const timezone = tried?.timezone ?? user.timezone;
+
+  const page = useRef<HTMLDivElement>(null);
   const roomRef = useRef<HTMLElement>(null);
+  const list = useRef<HTMLElement>(null);
+  const listKey = useRef<HTMLButtonElement>(null);
   const hero = useRef<Hero | null>(null);
   const poke = useRef<Poke>(null);
+  const clock = useRef<WallClock | null>(null);
+  /** The same as `open`, for what happens after the box is gone. */
+  const isOpen = useRef(false);
 
   const scene = useScene((frame, grid) => {
     hero.current ??= seated(new Hero(frame.stage, SEAT));
+    clock.current = turnClock(clock.current, minuteIn(timezone, new Date()), frame.now);
     drawRoom(frame, {
+      ...facts,
       width: grid.width,
       height: grid.height,
       left: leftOf(roomRef.current, grid.unit),
+      clock: clock.current,
       poke: poke.current,
       hero: hero.current,
-      jobs: activeJobs.map((j) => ({
-        color: j.color,
-        letter: j.name.trim().charAt(0).toUpperCase(),
-      })),
-      permit: user.permitStatus === "comprehensive",
-      vacation: !!data.vacations.data?.length,
-      bufferMinutes: data.limits.data?.safetyBufferMinutes ?? null,
-      minuteOfDay: minuteIn(user.timezone, new Date()),
     });
   });
   const { stage, grid } = scene;
+  const unit = grid?.unit ?? null;
 
   const touch = (thing: Thing) => {
     if (!stage) return;
     poke.current = { thing, at: stage.now };
     stage.stir(POKE_MS);
   };
-  const show = (thing: Thing) => {
-    if (thing === open) return;
-    touch(thing);
-    // Opened by a link, or in Safari, where a click does not focus: come back to the thing.
-    focusIfLost(roomRef.current, thing);
-    setOpen(thing);
+  const show = (thing: Thing, from: Open["from"] = "room") => {
+    if (thing === open?.thing) return;
+    isOpen.current = true;
+    setOpen({ thing, from });
   };
   const close = () => {
-    if (open) {
-      touch(open);
-      // The box that was loading gave way to the full one, which does not know where it came from.
-      window.setTimeout(() => focusIfLost(roomRef.current, open), SHEET_GONE_MS);
-    }
-    clearAnchor();
+    isOpen.current = false;
     setOpen(null);
+    setBoxHeight(null);
   };
-  useAnchor(show);
+  useAnchor((thing) => show(thing));
+  useRoomInView({ room: roomRef, open: open?.thing ?? null, unit, boxHeight });
+
+  // The thing stirs when it is opened, and whenever it shows something else.
+  const picture = JSON.stringify([facts, timezone]);
+  const stir = useEffectEvent((thing: Thing) => touch(thing));
+  useEffect(() => {
+    if (open) stir(open.thing);
+  }, [open, picture]);
+
+  const view: RoomView = {
+    unit,
+    side: open?.from === "list" && isListOpen ? "right" : open ? sideOf(open.thing) : "right",
+    level: open && grid ? levelOf(open.thing, grid.height) : 0.5,
+    free: open ? freeAbove(open.thing) : "20dvh",
+    thingAt: (x, y) => {
+      const other = thingAt(roomRef.current, x, y);
+      return other === open?.thing ? null : other;
+    },
+    goTo: (thing) => show(thing),
+    onHeight: setBoxHeight,
+    onGone: () => {
+      if (isOpen.current || !open) return;
+      const from = open.from === "list" ? list.current : roomRef.current;
+      from
+        ?.querySelector<HTMLElement>(`[data-thing="${open.thing}"]`)
+        ?.focus({ preventScroll: true });
+    },
+    tryOn: setTried,
+  };
+
+  const closeList = () => {
+    setListOpen(false);
+    listKey.current?.focus();
+  };
+  useBackCloses(isListOpen, closeList);
+  useEffect(() => {
+    if (isListOpen) list.current?.focus({ preventScroll: true });
+  }, [isListOpen]);
 
   const doorPoint = () => {
     const room = roomRef.current?.getBoundingClientRect();
@@ -115,41 +177,83 @@ export function SettingsPage() {
     },
   });
 
-  // The list is beside the scene, not in it, and measures its place in the same dots.
-  // Known before the first picture, so that nothing jumps when the scene is measured.
-  const page = useRef<HTMLDivElement>(null);
+  // The list and the light on a thing are beside the scene, not in it, and measure their
+  // places in the same dots. Known before the first picture, so that nothing jumps.
   useLayoutEffect(() => {
-    const unit = grid?.unit ?? firstUnit(page.current);
-    if (unit) page.current?.style.setProperty("--u", `${unit}px`);
-  }, [grid]);
+    const size = unit ?? firstUnit(page.current);
+    if (size) page.current?.style.setProperty("--u", `${size}px`);
+  }, [unit]);
   return (
     <div
       ref={page}
-      className="bg-paper min-[720px]:grid min-[720px]:grid-cols-[minmax(max(calc(var(--u)*132),19rem),1fr)_minmax(0,34rem)] min-[720px]:items-start"
+      className="relative flex flex-1 flex-col bg-paper"
+      onKeyDown={(e) => {
+        const isHere = e.currentTarget.contains(e.target as Node);
+        if (e.key === "Escape" && isListOpen && isHere) closeTopLayer();
+      }}
     >
-      {/* On wide screens the room stays in view while the list goes by. */}
       <SceneBox
         boxRef={scene.boxRef}
         canvasRef={scene.canvasRef}
-        className="min-[720px]:sticky min-[720px]:top-0 min-[720px]:col-span-full min-[720px]:row-start-1 min-[720px]:grid min-[720px]:h-svh min-[720px]:min-h-[calc(var(--u)*228)] min-[720px]:grid-cols-subgrid"
+        className="shrink-0 min-[1000px]:flex-1"
       >
         <div className="absolute inset-x-0 top-0 z-20">
-          <ScreenHeader title={t("title")} />
+          <ScreenHeader title={t("title")} isPainted>
+            <Button
+              ref={listKey}
+              variant="secondary"
+              className="max-[999px]:hidden"
+              aria-expanded={isListOpen}
+              aria-controls="all-settings"
+              onClick={() => (isListOpen ? closeList() : setListOpen(true))}
+            >
+              <PixelIcon name={isListOpen ? "close" : "down"} />
+              {t("listLabel")}
+            </Button>
+          </ScreenHeader>
         </div>
         <Room
           roomRef={roomRef}
           limits={data.limits.data}
-          jobCount={activeJobs.length}
+          jobCount={facts.jobs.length}
+          month={facts.month}
           onOpen={show}
         />
+        <div className="absolute bottom-2 left-2 flex max-w-[24rem] flex-col gap-2 max-[999px]:hidden">
+          {/* On phones the list right below says it. */}
+          {failed.length ? (
+            <ErrorState
+              error={failed[0]!.error}
+              onRetry={() => failed.forEach((q) => q.refetch())}
+            />
+          ) : null}
+          <Plate className="text-tight">{tc("disclaimer")}</Plate>
+        </div>
       </SceneBox>
-      <div className="relative flex flex-col gap-2 pb-[max(1rem,env(safe-area-inset-bottom))] min-[720px]:col-start-2 min-[720px]:row-start-1 min-[720px]:py-2 min-[720px]:pr-2">
-        <Panel aria-label={t("listLabel")} className="flex flex-col gap-3">
-          <SettingList data={data} onOpen={show} />
-        </Panel>
-        <Plate className="mx-1 text-tight min-[720px]:mx-0">{tc("disclaimer")}</Plate>
-      </div>
-      {open ? <Box thing={open} limits={data.limits} onClose={close} /> : null}
+      <section
+        ref={list}
+        id="all-settings"
+        tabIndex={-1}
+        aria-label={t("listLabel")}
+        className={`panel mx-auto max-w-[34rem] min-[1000px]:absolute min-[1000px]:top-18 min-[1000px]:right-2 min-[1000px]:left-[calc(50%+var(--u)*67)] min-[1000px]:z-20 min-[1000px]:mr-0 min-[1000px]:ml-auto min-[1000px]:max-h-[calc(100%-5rem)] min-[1000px]:flex-col ${
+          isListOpen ? "min-[1000px]:flex" : "min-[1000px]:hidden"
+        } ${open ? "min-[1000px]:invisible" : ""}`}
+      >
+        <div className="flex flex-col gap-3 min-[1000px]:-mx-2 min-[1000px]:min-h-0 min-[1000px]:overflow-y-auto min-[1000px]:overscroll-contain min-[1000px]:px-2 min-[1000px]:py-2">
+          <SettingList data={data} onOpen={(thing) => show(thing, "list")} />
+        </div>
+      </section>
+      <Plate className="mx-auto max-w-[34rem] text-tight min-[1000px]:hidden">
+        {tc("disclaimer")}
+      </Plate>
+      {open ? (
+        <>
+          <Spotlight thing={open.thing} unsaved={tried !== null && !tried.isSaved} />
+          <RoomProvider value={view}>
+            <Box thing={open.thing} limits={data.limits} onClose={close} />
+          </RoomProvider>
+        </>
+      ) : null}
     </div>
   );
 }
@@ -160,9 +264,22 @@ function firstUnit(page: HTMLElement | null): number | null {
   return measureGrid(page.clientWidth, window.innerHeight, "scene", window.devicePixelRatio).unit;
 }
 
-function focusIfLost(room: HTMLElement | null, thing: Thing): void {
-  if (document.activeElement !== document.body) return;
-  room?.querySelector<HTMLElement>(`[data-thing="${thing}"]`)?.focus({ preventScroll: true });
+/** How far down in a room of this height the middle of the thing is, 0 to 1. */
+function levelOf(thing: Thing, height: number): number {
+  const { top, bottom } = extentOf(thing);
+  return Math.min(1, (top + bottom) / 2 / height);
+}
+
+/** The thing, or its sign, at a point of the window. The signs lie above all things. */
+function thingAt(room: HTMLElement | null, x: number, y: number): Thing | null {
+  const isAt = (el: Element) => {
+    const r = el.getBoundingClientRect();
+    return r.left <= x && x < r.right && r.top <= y && y < r.bottom;
+  };
+  const sign = [...(room?.querySelectorAll<HTMLElement>("[data-sign]") ?? [])].find(isAt);
+  if (sign) return sign.dataset.sign as Thing;
+  const things = [...(room?.querySelectorAll<HTMLElement>("[data-thing]") ?? [])].filter(isAt);
+  return (things.at(-1)?.dataset.thing as Thing | undefined) ?? null;
 }
 
 function seated(hero: Hero): Hero {

@@ -79,9 +79,13 @@ export function useShiftForm({ given, editing, isReturned, now }: Given) {
   return {
     values,
     change,
+    /** The branches of this job are not known yet. */
+    isLoadingBranches: branches.loading,
     jobs: active as Job[],
     allJobs: jobs.data,
     branches: visible,
+    /** Asks for the branches again; there only when they could not be loaded. */
+    retryBranches: branches.error && !branches.data ? branches.refetch : undefined,
     last,
     isChanged: Object.keys(changed).length > 0,
     isLoading: jobs.loading || recent.loading,
@@ -89,6 +93,8 @@ export function useShiftForm({ given, editing, isReturned, now }: Given) {
     retry: jobs.refetch,
   };
 }
+
+export type ShiftForm = ReturnType<typeof useShiftForm>;
 
 function usualBranch(branches: Branch[], last?: Shift): string {
   const known = branches.find((b) => b.id === last?.branchId);

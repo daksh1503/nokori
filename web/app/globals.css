@@ -91,10 +91,8 @@
   --ring-line: #2a2036;
 
   /* one set of timings: pressing, small changes, things that move, scenes */
-  --t-press: 80ms;
   --t-quick: 160ms;
   --t-move: 260ms;
-  --t-scene: 600ms;
 }
 
 @media (min-width: 1000px) {
@@ -206,7 +204,9 @@
   font: 400 calc(var(--u) * 32) / calc(var(--u) * 33) var(--font-town);
 }
 @utility town-sm {
-  font: 400 calc(var(--u) * 10) / calc(var(--u) * 11) var(--font-town-sm);
+  /* Larger browser text makes each dot whole pixels larger, so letters stay sharp. */
+  font: 400 calc(var(--u) * 10 + max(0px, round(down, 1.25rem - 20px, 10px))) / 1.1
+    var(--font-town-sm);
 }
 /* The reading face at the size of a town face, for words the pixel letters
    cannot write (TownText picks it for the whole text). */
@@ -217,7 +217,7 @@
   font: 700 calc(var(--u) * 22) / calc(var(--u) * 26) var(--font-sans);
 }
 @utility town-sm-read {
-  font: 700 max(15px, calc(var(--u) * 6)) / 1.2 var(--font-sans);
+  font: 700 max(0.9375rem, calc(var(--u) * 6)) / 1.2 var(--font-sans);
 }
 /* A rim of one dot, for town lettering that stands on the sky or on a drawing.
    Reading text stands on a Plate instead. */
@@ -600,6 +600,40 @@
 }
 @utility animate-hop {
   animation: hop 900ms steps(2) infinite;
+}
+
+/* The device picks the colours: painted frames would keep ours behind its text. */
+@media (forced-colors: active) {
+  .panel,
+  .slip,
+  .slip-key,
+  .plate,
+  .sign,
+  .field,
+  .choice,
+  .btn:not(.btn-ghost) {
+    border: 2px solid CanvasText;
+    border-image: none;
+    background: Canvas;
+  }
+  .btn:not(.btn-ghost),
+  .choice,
+  .slip-key {
+    border-color: ButtonBorder;
+    background: ButtonFace;
+    color: ButtonText;
+  }
+  .choice:has(:checked),
+  .btn[aria-pressed="true"],
+  .slip-key[aria-pressed="true"] {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .day-plate[data-today] {
+    outline: 3px solid Highlight;
+  }
 }
 
 /* "Movement: off" in the app, and the device's own setting, show the finished picture. */

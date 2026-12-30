@@ -35,9 +35,22 @@ export function startOfWeek(d: DateString): DateString {
   return addDays(d, -((weekday(d) + 6) % 7));
 }
 
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+/** Making a formatter is slow, and a calendar writes hundreds of dates: each is made once. */
+export function dateFormatter(
+  locale: string,
+  options: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat {
+  const key = `${locale} ${JSON.stringify(options)}`;
+  let made = formatters.get(key);
+  if (!made) formatters.set(key, (made = new Intl.DateTimeFormat(locale, options)));
+  return made;
+}
+
 /** Today's date in an IANA time zone. */
 export function todayIn(timeZone: string, now: Date = new Date()): DateString {
-  const parts = new Intl.DateTimeFormat("en-CA", {
+  const parts = dateFormatter("en-CA", {
     timeZone,
     year: "numeric",
     month: "2-digit",
@@ -52,7 +65,7 @@ export function formatDate(
   d: DateString,
   opts: Intl.DateTimeFormatOptions,
 ): string {
-  return new Intl.DateTimeFormat(locale, { ...opts, timeZone: "UTC" }).format(parseDate(d));
+  return dateFormatter(locale, { ...opts, timeZone: "UTC" }).format(parseDate(d));
 }
 
 /** Minutes between two "HH:MM" times; an end at or before the start is the next day. */

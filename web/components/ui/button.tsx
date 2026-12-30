@@ -2,7 +2,7 @@
 
 import { forwardRef, useEffect, type ButtonHTMLAttributes } from "react";
 
-import { announce } from "@/lib/announce";
+import { announce, unsay } from "@/lib/announce";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger";
 type Size = "md" | "lg" | "icon";
@@ -46,7 +46,9 @@ export const Button = forwardRef<HTMLButtonElement, Props>(function Button(
   ref,
 ) {
   useEffect(() => {
-    if (busy) announce(busy);
+    if (!busy) return;
+    announce(busy);
+    return () => unsay(busy);
   }, [busy]);
   return (
     <button

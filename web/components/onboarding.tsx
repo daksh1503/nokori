@@ -27,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { Panel, Plate } from "@/components/ui/panel";
 import type { Job, PermitStatus, VacationPeriod } from "@/lib/api";
 import { useQuery } from "@/lib/query";
+import { letterOf } from "@/lib/facts";
 
 const TITLES = ["permitTitle", "jobsTitle", "vacationsTitle", "bufferTitle"] as const;
 
@@ -226,7 +227,7 @@ function useThings({
     permit: permit && permit !== "none",
     jobs: jobs
       .filter((j) => !j.archived)
-      .map((j) => ({ color: j.color, letter: j.name.trim().charAt(0).toUpperCase() })),
+      .map((j) => ({ color: j.color, letter: letterOf(j.name) })),
     vacations: vacations.length,
     bufferMinutes: jarIsOut ? buffer : null,
   };

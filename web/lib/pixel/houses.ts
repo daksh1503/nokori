@@ -1,9 +1,8 @@
 /**
- * Houses. First the quiet ones behind the plots of the town map and the landing
- * street: never bright, never a sign. Then the seven tall houses of the "7 days"
- * view, whose floors are the hours of the day.
+ * The quiet houses behind the plots of the town map and the landing street: never
+ * bright, never a sign. The seven tall ones of "7 days" are in day-house.ts.
  */
-import { Pic, ditherStep, jobRamp, seeded } from "./px";
+import { Pic, seeded } from "./px";
 import { corrugated, planks, roofTiles } from "./town";
 
 type Random = () => number;
@@ -132,111 +131,4 @@ export function backStreetPic(W: number): Pic {
   }
   p.lamp.fill(0.5);
   return p.shade(0, 0, W, 66, 1);
-}
-
-// ---- the seven tall houses -----------------------------------------------------------
-
-/** The roof of a house, and the pavement and roof together, in dots. */
-export const HOUSE_ROOF = 8;
-
-/**
- * The sky behind the houses runs like the floors: night, dawn, noon, evening,
- * night. top: where the roofs begin. high: the height of all 24 hours.
- */
-export function dayWallPic(W: number, H: number, top: number, high: number): Pic {
-  const p = new Pic(W, H);
-  for (let y = 0; y < H; y++) {
-    const hour = Math.max(0, Math.min(11.999, ((y - top - HOUSE_ROOF) / high) * 12));
-    for (let x = 0; x < W; x++) p.dot(x, y, "hr" + ditherStep(hour, x, y));
-  }
-  const random = seeded(12);
-  for (let k = 0; k < 26; k++) {
-    const early = random() < 0.6;
-    const y = early ? random() * (top + high * 0.18) : top + high * (0.9 + random() * 0.1);
-    p.dot((random() * W) | 0, y, "lamp0");
-  }
-  const y1 = top + high + HOUSE_ROOF;
-  p.rect(0, y1, W, H - y1, "con1")
-    .rect(0, y1, W, 1, "con3")
-    .rect(0, y1 + 17, W, 1, "con0")
-    .rect(0, y1 + 18, W, 2, "con3")
-    .rect(0, y1 + 20, W, H, "asp1")
-    .dither(0, y1 + 20, W, H - y1 - 20, "asp2", 0.3);
-  p.lamp.fill(0.9);
-  return p;
-}
-
-const HOUSE_WALLS = [
-  ["pla1", "pla2"],
-  ["cor1", "cor2"],
-  ["wood1", "wood2"],
-  ["con1", "con2"],
-] as const;
-
-/** One tall house, w × (high + 9). kind changes its wall; today has a golden ridge. */
-export function houseWallPic(w: number, high: number, kind: number, today: boolean): Pic {
-  const p = new Pic(w, high + HOUSE_ROOF + 1);
-  const [wall, dark] = HOUSE_WALLS[((kind % 4) + 4) % 4];
-  houseRoof(p, w);
-  p.rect(1, 8, w - 2, high, "ink0").rect(2, 8, w - 4, high, wall);
-  p.dither(2, 8, w - 4, high, dark, (u) => 0.18 + (u > 0.75 ? 0.4 : 0));
-  for (let floor = 0; floor < 8; floor++) houseFloor(p, floor, high, dark);
-  const mid = w >> 1;
-  const d = high + 8;
-  p.rect(mid - 4, d - 11, 8, 11, "wood5")
-    .rect(mid - 3, d - 10, 6, 10, "rust1")
-    .dot(mid + 1, d - 5, "met0");
-  if (today) p.rect(0, 0, w, 2, "must1").rect(0, 0, w, 1, "must0");
-  p.lamp.fill(0.55);
-  return p;
-}
-
-function houseRoof(p: Pic, w: number): void {
-  for (let y = 0; y < 8; y++) {
-    for (let x = 0; x < w; x++) {
-      const c = x % 5;
-      const tile = y === 6 || y % 4 === 3 || c === 4 ? 3 : c === 1 ? 0 : 1;
-      p.dot(x, y, y === 7 ? "ink0" : "tile" + tile);
-    }
-  }
-}
-
-/** A floor is three hours high. The lowest one has the door instead of a window. */
-function houseFloor(p: Pic, floor: number, high: number, dark: string): void {
-  const w = p.w;
-  const y = 8 + Math.round((floor / 8) * high);
-  const h = Math.round((high / 24) * 3);
-  if (floor) p.rect(1, y, w - 2, 1, floor % 2 ? dark : "wood5");
-  if (h <= 10 || floor === 7) return;
-  const top = y + ((h - 6) >> 1);
-  // one window on a narrow house, three on a wide one
-  for (const x of w > 40 ? [w >> 2, w >> 1, w - (w >> 2)].map((mid) => mid - 4) : [(w >> 1) - 4]) {
-    p.rect(x, top, 8, 6, "wood4")
-      .rect(x + 1, top + 1, 6, 4, "wof1")
-      .rect(x + 1, top + 1, 6, 1, "wof2");
-    p.rect(x + 4, top + 1, 1, 4, "wood4");
-  }
-}
-
-/** The lit room of one shift in the job's colour; someone stands in it if there is room below its label. */
-export function litRoomPic(w: number, hgt: number, color: string, someone = hgt > 15): Pic {
-  const p = new Pic(w, hgt);
-  const J = jobRamp(color);
-  p.rect(0, 0, w, hgt, "ink0")
-    .rect(1, 1, w - 2, hgt - 2, J + 1)
-    .rect(1, 1, w - 2, 1, J + 0)
-    .rect(1, 1, 1, hgt - 2, J + 0)
-    .rect(w - 2, 2, 1, hgt - 3, J + 2);
-  p.rect(3, 5, w - 6, hgt - 8, "lamp1");
-  p.dither(3, 5, w - 6, hgt - 8, "lamp0", (u, v) => 1 - v);
-  for (let x = 3; x < w - 3; x += 3) p.rect(x, 4, 2, 2, J + 1);
-  if (someone) {
-    const x = (w >> 1) - 3,
-      y = hgt - 3;
-    p.rect(x + 1, y - 9, 5, 5, "hair1")
-      .rect(x + 2, y - 7, 3, 3, "skin0")
-      .rect(x, y - 4, 7, 4, J + 2);
-    p.rect(3, y, w - 6, 1, "wood3");
-  }
-  return p;
 }

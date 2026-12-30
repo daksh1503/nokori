@@ -4,6 +4,7 @@ import type { RoomJob } from "./model";
 import { Pic, jobInk, jobRamp, once, outline, seeded, spr } from "./px";
 import { SPRITE_KEY, catSprites } from "./sprites";
 import { foldedFuton } from "./things";
+import { plantPot } from "./town";
 
 /** Height of the edge between wall and floor. */
 export const ROOM_FLOOR = 150;
@@ -402,6 +403,121 @@ export const pendantLamp = /* @__PURE__ */ once(() => {
   }
   p.rect(1, 34, 32, 2, "wood3").rect(9, 36, 16, 2, "lamp0");
   return p;
+});
+
+/** The first dot of the corridor in front of the mats, and how deep it is at most. */
+export const CORRIDOR_TOP = 254;
+
+/**
+ * What a tall window sees in front of the mats: the sill of the paper doors and
+ * the polished boards of the corridor, with the student's slippers and what has
+ * found no other place.
+ */
+export function roomCorridor(p: Pic, x0: number): void {
+  const y0 = CORRIDOR_TOP;
+  if (p.h <= y0) return;
+  const W = p.w;
+  p.rect(0, y0 - 1, W, 1, "tat3")
+    .rect(0, y0, W, 4, "wood1")
+    .rect(0, y0, W, 1, "wood0");
+  p.rect(0, y0 + 2, W, 1, "wood3").rect(0, y0 + 4, W, 1, "wood5");
+  const random = seeded(23);
+  for (let y = y0 + 5, row = 0; y < p.h; y += 11, row++) {
+    p.rect(0, y, W, 11, "wood2")
+      .rect(0, y, W, 1, "wood1")
+      .rect(0, y + 10, W, 1, "wood4");
+    p.dither(0, y + 1, W, 9, "wood3", 0.12);
+    for (let x = -((random() * 90) | 0); x < W; x += 90 + ((random() * 30) | 0)) {
+      p.rect(x, y, 1, 11, "wood4").rect(x + 12, y + 4, 22, 1, "wood3");
+      p.rect(x + 40, y + 7, 14, 1, "wood3");
+    }
+  }
+  p.shade(0, y0 + 5, W, 4, 0.25);
+  if (p.h < y0 + 18) return;
+  slippers(p, x0 + 58, y0 + 9);
+  if (W <= 300) return;
+  movingBox(p, x0 + 152, y0 + 14, 5);
+  plantPot(p, x0 - 26, y0 + 20, 12);
+  plantPot(p, x0 - 44, y0 + 22, 8);
+}
+
+/** A pair, seen from above, with the toes to the street. */
+function slippers(p: Pic, x: number, y: number): void {
+  for (const k of [0, 9]) {
+    p.rect(x + k, y, 7, 12, "ink0").rect(x + k + 1, y + 1, 5, 10, "cor1");
+    p.rect(x + k + 1, y + 1, 5, 5, "cor2").rect(x + k + 1, y + 5, 5, 1, "cor3");
+    p.rect(x + k + 1, y + 1, 5, 1, "cor0");
+  }
+}
+
+// ---- things that change with the settings -------------------------------------------------------
+
+/** One month of a calendar, Monday first. */
+export type MonthPage = {
+  /** Empty places before the first day, 0 to 6. */
+  lead: number;
+  /** One entry for each day of the month: whether it is marked in yellow. */
+  marked: readonly boolean[];
+};
+
+/** The sheet with its line round it. The name of the month is real text and stands in the free strip. */
+export const MONTH_WIDTH = 24;
+export const MONTH_HEIGHT = 31;
+
+/** One sheet of the wall calendar: a red binding, room for the name of the month, the days. */
+export function monthPic({ lead, marked }: MonthPage): Pic {
+  const p = new Pic(MONTH_WIDTH - 2, MONTH_HEIGHT - 2);
+  p.rect(0, 0, p.w, p.h, "cloth0").rect(0, 0, p.w, 2, "red1").rect(0, 0, p.w, 1, "red0");
+  marked.forEach((isMarked, day) => {
+    const place = lead + day;
+    const x = 1 + (place % 7) * 3;
+    const y = 11 + ((place / 7) | 0) * 3;
+    p.rect(x, y, 2, 2, isMarked ? "nano1" : "met1");
+    if (isMarked) p.rect(x, y + 1, 2, 1, "must1");
+  });
+  return outline(p, "ink0");
+}
+
+/** "risky": an orange warning slip looks out of it. "blank": the mode is not known. */
+export type RoomBook = "plain" | "risky" | "blank";
+
+/** The thick book of the limits, with a red ribbon in it. */
+export function lawBookPic(look: RoomBook): Pic {
+  const p = new Pic(20, 25);
+  const y = 4;
+  if (look === "risky")
+    p.rect(8, 0, 7, 6, "rust0").rect(11, 1, 1, 2, "cloth0").dot(11, 4, "cloth0");
+  p.rect(0, y, 17, 21, "enam2").rect(0, y, 3, 21, "enam3").rect(3, y, 14, 1, "enam1");
+  p.rect(17, y + 1, 3, 19, "cloth1")
+    .rect(18, y + 1, 1, 19, "cloth2")
+    .rect(17, y + 20, 3, 1, "enam3");
+  if (look !== "blank")
+    p.box(5, y + 3, 10, 14, "must1")
+      .rect(7, y + 6, 6, 1, "must0")
+      .rect(7, y + 8, 6, 1, "must0")
+      .rect(9, y + 11, 2, 4, "must0")
+      .rect(8, y + 12, 4, 2, "must0")
+      .rect(12, y + 17, 2, 4, "red1");
+  p.rect(0, y + 4, 3, 1, "must1").rect(0, y + 16, 3, 1, "must1");
+  return outline(p, "ink0");
+}
+
+/** The rail the uniforms hang on, as long as anybody needs it. */
+export const RAIL_LENGTH = 240;
+export const railPic = /* @__PURE__ */ once(() => {
+  const p = new Pic(RAIL_LENGTH, 5);
+  p.rect(0, 0, p.w, 5, "wood2").rect(0, 0, p.w, 1, "wood0").rect(0, 4, p.w, 1, "wood4");
+  for (let x = 6; x < p.w; x += 37) p.rect(x, 2, 11, 1, "wood3").rect(x + 17, 3, 7, 1, "wood3");
+  return p;
+});
+
+/** A hanger with nothing on it, for a job that is still to come. */
+export const hangerPic = /* @__PURE__ */ once(() => {
+  const p = new Pic(22, 12);
+  p.rect(10, 0, 3, 1, "met2").rect(12, 1, 1, 2, "met2").rect(10, 3, 2, 2, "met2");
+  p.line(10, 5, 1, 10, "wood1").line(11, 5, 20, 10, "wood2").rect(1, 10, 20, 2, "wood2");
+  p.rect(1, 10, 20, 1, "wood1");
+  return outline(p, "ink0");
 });
 
 // ---- moving day --------------------------------------------------------------------------------

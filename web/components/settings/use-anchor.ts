@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent } from "react";
 
-import type { Thing } from "./room-scene";
+import type { Thing } from "./things";
 
 /** Other screens link to these: /settings#jobs opens the jobs. */
 const ANCHORS: readonly Thing[] = ["permit", "jobs", "vacations", "limits"];
@@ -10,18 +10,15 @@ const ANCHORS: readonly Thing[] = ["permit", "jobs", "vacations", "limits"];
 const thingInHash = (): Thing | null =>
   ANCHORS.find((thing) => window.location.hash === `#${thing}`) ?? null;
 
-/** Takes the name of the box out of the address once it is closed, so the same link works again. */
-export function clearAnchor(): void {
-  if (thingInHash()) {
-    window.history.replaceState(window.history.state, "", window.location.pathname);
-  }
-}
-
 /** Opens the box a link asked for, now or while the room is on the screen. */
 export function useAnchor(open: (thing: Thing) => void): void {
   const look = useEffectEvent(() => {
     const thing = thingInHash();
-    if (thing) open(thing);
+    if (!thing) return;
+    // Out of the address before the box makes its own entry in the history: closing the
+    // box goes one step back, and there the name would open it again.
+    window.history.replaceState(window.history.state, "", window.location.pathname);
+    open(thing);
   });
   useEffect(() => {
     // Not while React is still busy with the change of address.

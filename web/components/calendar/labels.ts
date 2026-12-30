@@ -9,17 +9,75 @@ export function shortTime(time: TimeString, isEnd = false): string {
   return time.replace(/^0(?=\d:)/, "").replace(":00", "");
 }
 
+/** CSS pixels of `text-label`, the size of every label on a drawing, at the usual text size. */
+export const LABEL_FONT = 13;
+
 const WIDTHS: Record<string, number> = { ":": 0.29, "–": 0.6, " ": 0.26, "1": 0.45 };
 
 /** About how wide a text is, in CSS pixels. A little too much rather than too little. */
 export const textWidth = (text: string, fontSize: number): number =>
   Math.ceil([...text].reduce((sum, c) => sum + (WIDTHS[c] ?? 0.59) * fontSize, 0));
 
+/** Plots at least this wide (CSS pixels) show the job's name and full times. */
+const ROOM_FOR_NAMES = 92;
+/** Outline and padding of a label, left and right together. */
+const LABEL_EDGE = 6;
+/** The frame of a wooden sign is thicker by this. */
+const SIGN_EDGE = 3;
+/** The houses of "7 days" on the smallest phones: narrower than the plots of the map there. */
+const TIGHT = 42;
+/** The longest day plate, and the longest line of times that cannot be broken. */
+const LONGEST_PLATE = "Wed 30";
+const LONGEST_TIME = { short: "15:30", long: "09:00–15:30" };
+
+/**
+ * The labels of one plot in CSS pixels. `scale` is how much larger the student has
+ * set the text: all labels grow with it, a plate then takes two lines, and the
+ * times and signs stop growing where they fill the plot (the day's box has them in full size).
+ */
+export type LabelSizes = {
+  names: boolean;
+  /** Width a line of text can have. */
+  room: number;
+  plate: { font: number; lines: 1 | 2; height: number };
+  sign: { font: number; height: number };
+  times: { font: number; line: number };
+};
+
+export function labelSizes(cellWidth: number, scale = 1): LabelSizes {
+  const names = cellWidth >= ROOM_FOR_NAMES * scale;
+  const room = cellWidth - LABEL_EDGE;
+  const font = LABEL_FONT * scale;
+  const longest = textWidth(names ? LONGEST_TIME.long : LONGEST_TIME.short, 100) / 100;
+  const times = Math.max(LABEL_FONT, Math.min(font, Math.floor(room / longest)));
+  const lines =
+    (scale > 1.15 || cellWidth < TIGHT) && textWidth(LONGEST_PLATE, font) > room ? 2 : 1;
+  const sign = Math.max(
+    LABEL_FONT,
+    Math.min(font, Math.floor(((room - SIGN_EDGE) * 100) / textWidth("24h+", 100))),
+  );
+  return {
+    names,
+    room,
+    plate: { font, lines, height: Math.ceil(lines * font * LEADING) + 4 },
+    // "3h", "30m" and "left" stand under each other on a narrow sign
+    sign: { font: sign, height: Math.ceil((names ? 2 : 3) * sign * LEADING) + 9 },
+    times: { font: times, line: Math.ceil(times * LEADING) + 1 },
+  };
+}
+/** Line height of every label, as in the class `leading-[1.08]`. */
+const LEADING = 1.08;
+
 /** "17–22" on one line, or "17:30–" and "22:30" on two when the plot is narrow. */
-export function timeLines(start: TimeString, end: TimeString, room: number): string[] {
+export function timeLines(
+  start: TimeString,
+  end: TimeString,
+  room: number,
+  font = LABEL_FONT,
+): string[] {
   const [a, b] = [shortTime(start), shortTime(end, true)];
   const whole = `${a}–${b}`;
-  return textWidth(whole, 12) <= room ? [whole] : [`${a}–`, b];
+  return textWidth(whole, font) <= room ? [whole] : [`${a}–`, b];
 }
 
 export type LabelKind = "over" | "month" | "vacation" | "limits";

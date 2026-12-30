@@ -10,15 +10,16 @@ import type {
 } from "@/lib/api";
 
 /*
- * The two weeks the landing page explains the rule with. Every figure was
+ * The weeks the landing page explains the rule with. Every figure was
  * recorded from the real rules engine, none is worked out here:
  *
  *   1. POST /api/demo/session, then remove its shifts and vacations.
- *   2. POST /api/shifts for each day of SAMPLE_DAYS up to Tue 12 Jan.
- *   3. GET /api/status?date=2027-01-15 gives SAMPLE_TODAY, and
+ *   2. POST /api/shifts for each day of SAMPLE_DAYS; `outlook` of
+ *      GET /api/status (on 28 Dec 2026) gives SAMPLE_WINDOWS.
+ *   3. In another session POST the shifts up to Tue 12 Jan, each two weeks
+ *      later, so that the page never tells two stories about the same days.
+ *   4. GET /api/status?date=2027-01-29 gives SAMPLE_TODAY, and
  *      POST /api/check-shift for each question gives SAMPLE_ASKS.
- *   4. POST the last three shifts; `outlook` of GET /api/status (on 28 Dec 2026)
- *      gives SAMPLE_WINDOWS.
  *
  * tests/unit/landing-sample.test.ts holds the recorded answers next to these.
  */
@@ -86,11 +87,11 @@ export const WORST_WINDOW = SAMPLE_WINDOWS[3]!;
 
 export const SAMPLE_BUFFER_MINUTES = 90;
 
-/** What Home would say on Fri 15 January. */
+/** What Home would say on Fri 29 January. */
 export const SAMPLE_TODAY: HoursLeft = {
-  date: "2027-01-15",
-  windowStart: "2027-01-09",
-  windowEnd: "2027-01-15",
+  date: "2027-01-29",
+  windowStart: "2027-01-23",
+  windowEnd: "2027-01-29",
   binding: of28h(1320, 360, 270, "ok"),
 };
 
@@ -109,6 +110,12 @@ const windowOf = ([start, end]: Days, binding: Meter): Window => ({
   days: [],
 });
 
+const tightestOf = ([windowStart, windowEnd]: Days, meter: Meter): ShiftCheck["tightest"] => ({
+  windowStart,
+  windowEnd,
+  meter,
+});
+
 const issueOf = (
   [windowStart, windowEnd]: Days,
   m: Pick<ShiftIssue, "usedMinutes" | "remainingMinutes" | "status">,
@@ -125,9 +132,9 @@ const issueOf = (
   preExisting: false,
 });
 
-const JAN_7_13: Days = ["2027-01-07", "2027-01-13"];
-const JAN_8_14: Days = ["2027-01-08", "2027-01-14"];
-const JAN_9_15: Days = ["2027-01-09", "2027-01-15"];
+const JAN_21_27: Days = ["2027-01-21", "2027-01-27"];
+const JAN_22_28: Days = ["2027-01-22", "2027-01-28"];
+const JAN_23_29: Days = ["2027-01-23", "2027-01-29"];
 const BY_3H = { usedMinutes: 1860, remainingMinutes: -180, status: "over" } as const;
 
 /** One question to "Can I take this shift?" and what the engine answered. */
@@ -135,22 +142,23 @@ export type SampleAsk = { question: Question; check: ShiftCheck };
 
 export const SAMPLE_ASKS: readonly SampleAsk[] = [
   {
-    question: { date: "2027-01-13", start: "19:00", end: "22:00", breakMinutes: 0 },
+    question: { date: "2027-01-27", start: "19:00", end: "22:00", breakMinutes: 0 },
     check: {
       safe: false,
       proposedMinutes: 180,
       maxSafeMinutes: 0,
       legalMaxMinutes: 0,
       safetyBufferMinutes: SAMPLE_BUFFER_MINUTES,
-      issues: [issueOf(JAN_7_13, BY_3H, 180, 270), issueOf(JAN_8_14, BY_3H, 180, 270)],
-      busiestBefore: windowOf(JAN_7_13, of28h(1680, 0, -90, "caution")),
-      busiestAfter: windowOf(JAN_7_13, of28h(1860, -180, -270, "over")),
+      issues: [issueOf(JAN_21_27, BY_3H, 180, 270), issueOf(JAN_22_28, BY_3H, 180, 270)],
+      busiestBefore: windowOf(JAN_21_27, of28h(1680, 0, -90, "caution")),
+      busiestAfter: windowOf(JAN_21_27, of28h(1860, -180, -270, "over")),
+      tightest: tightestOf(JAN_21_27, of28h(1860, -180, -270, "over")),
       overlaps: [],
-      nextSafeDate: "2027-01-15",
+      nextSafeDate: "2027-01-29",
     },
   },
   {
-    question: { date: "2027-01-15", start: "19:00", end: "22:00", breakMinutes: 0 },
+    question: { date: "2027-01-29", start: "19:00", end: "22:00", breakMinutes: 0 },
     check: {
       safe: true,
       proposedMinutes: 180,
@@ -158,14 +166,15 @@ export const SAMPLE_ASKS: readonly SampleAsk[] = [
       legalMaxMinutes: 720,
       safetyBufferMinutes: SAMPLE_BUFFER_MINUTES,
       issues: [],
-      busiestBefore: windowOf(JAN_9_15, of28h(1320, 360, 270, "ok")),
-      busiestAfter: windowOf(JAN_9_15, of28h(1500, 180, 90, "ok")),
+      busiestBefore: windowOf(JAN_23_29, of28h(1320, 360, 270, "ok")),
+      busiestAfter: windowOf(JAN_23_29, of28h(1500, 180, 90, "ok")),
+      tightest: tightestOf(JAN_23_29, of28h(1500, 180, 90, "ok")),
       overlaps: [],
       nextSafeDate: null,
     },
   },
   {
-    question: { date: "2027-01-15", start: "17:00", end: "22:00", breakMinutes: 0 },
+    question: { date: "2027-01-29", start: "17:00", end: "22:00", breakMinutes: 0 },
     check: {
       safe: true,
       proposedMinutes: 300,
@@ -173,12 +182,13 @@ export const SAMPLE_ASKS: readonly SampleAsk[] = [
       legalMaxMinutes: 360,
       safetyBufferMinutes: SAMPLE_BUFFER_MINUTES,
       issues: [
-        issueOf(JAN_9_15, { usedMinutes: 1620, remainingMinutes: 60, status: "caution" }, 0, 30),
+        issueOf(JAN_23_29, { usedMinutes: 1620, remainingMinutes: 60, status: "caution" }, 0, 30),
       ],
-      busiestBefore: windowOf(JAN_9_15, of28h(1320, 360, 270, "ok")),
-      busiestAfter: windowOf(JAN_9_15, of28h(1620, 60, -30, "caution")),
+      busiestBefore: windowOf(JAN_23_29, of28h(1320, 360, 270, "ok")),
+      busiestAfter: windowOf(JAN_23_29, of28h(1620, 60, -30, "caution")),
+      tightest: tightestOf(JAN_23_29, of28h(1620, 60, -30, "caution")),
       overlaps: [],
-      nextSafeDate: "2027-01-16",
+      nextSafeDate: "2027-01-30",
     },
   },
 ];

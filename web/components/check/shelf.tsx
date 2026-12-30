@@ -6,6 +6,13 @@ import { PixelIcon } from "@/components/pixel-icon";
 export const shelfChoice =
   "group relative flex min-w-0 cursor-pointer has-focus-visible:z-10 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-(--ring) has-focus-visible:shadow-[0_0_0_2px_var(--ring-line),0_0_0_7px_var(--ring-line)]";
 
+/**
+ * Tab stops once in a group of choices: at the picked one. The dialog looks for its
+ * last stop itself, and would take a choice for it that Tab never reaches.
+ */
+export const tabStop = (isPicked: boolean, hasPicked = true): -1 | undefined =>
+  hasPicked && !isPicked ? -1 : undefined;
+
 /** The board the things stand on, from side to side. */
 export function Shelf({ className = "" }: { className?: string }) {
   return (

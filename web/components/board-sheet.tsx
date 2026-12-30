@@ -2,19 +2,18 @@
 
 import { useTranslations } from "next-intl";
 
+import { BoardRoof } from "@/components/frame/board-roof";
 import { ComingShifts } from "@/components/frame/coming-shifts";
 import { Cork } from "@/components/frame/cork";
 import { useUser } from "@/components/frame/user";
+import { useShortScreen } from "@/components/check/use-short-screen";
 import { PixelIcon } from "@/components/pixel-icon";
-import { SceneBox, useScene } from "@/components/town/scene";
 import { TownLink } from "@/components/town/town";
 import { Button } from "@/components/ui/button";
 import { Plate, Sign } from "@/components/ui/panel";
 import { Sheet } from "@/components/ui/sheet";
 import type { DateString, Shift } from "@/lib/api";
 import { useQuery } from "@/lib/query";
-
-import { drawBoardRoof } from "./board-scene";
 
 /** The notice board: the coming shifts as slips, and "Add a shift". */
 export function BoardSheet({
@@ -39,20 +38,27 @@ export function BoardSheet({
   onOpenShift: (shift: Shift) => void;
 }) {
   const t = useTranslations("Board");
+  const isLow = useShortScreen(480);
+  const keys = <Keys onAdd={onAdd} onCheck={onCheck} />;
   return (
     <Sheet
       open={open}
       onOpenChange={(next) => !next && onClose()}
-      scene={<Roof />}
+      scene={<BoardRoof className="[@media(max-height:560px)]:hidden" />}
       wall={<Cork />}
       title={
-        <Sign>
-          {t("title")} <span lang="ja">{t("titleJa")}</span>
+        <Sign className="flex-wrap gap-y-0!">
+          {t("title")}{" "}
+          <span lang="ja" className="whitespace-nowrap">
+            {t("titleJa")}
+          </span>
         </Sign>
       }
-      bar={<Keys onAdd={onAdd} onCheck={onCheck} />}
+      bar={isLow ? undefined : keys}
     >
       <div className="flex min-h-full flex-col gap-3 pt-1 pb-2">
+        {/* in a low window the shifts need the room: the keys scroll away with them */}
+        {isLow ? keys : null}
         <PermitNote />
         <ComingShifts today={today} isAgain={isAgain} added={added} onOpen={onOpenShift} />
       </div>
@@ -87,17 +93,6 @@ function Keys({ onAdd, onCheck }: { onAdd: () => void; onCheck: () => void }) {
         {t("check")}
       </Button>
     </div>
-  );
-}
-
-function Roof() {
-  const scene = useScene(drawBoardRoof);
-  return (
-    <SceneBox
-      boxRef={scene.boxRef}
-      canvasRef={scene.canvasRef}
-      className="h-[calc(var(--u)*34)] shrink-0 [@media(max-height:560px)]:hidden"
-    />
   );
 }
 

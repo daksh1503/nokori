@@ -23,6 +23,14 @@ import {
   windowPane,
 } from "./town";
 
+/** What is true in the street just now; what is left out is not so, or not known. */
+export type StreetState = StreetColors & {
+  /** There is time left today: the noodle shop is open. */
+  isOpen?: boolean;
+  /** Days ahead are over a limit: pink on the town map. */
+  isOver?: boolean;
+};
+
 /** The colour of the convenience store when the student has no such job. */
 export const DEFAULT_KONBINI = "#0F766E";
 
@@ -88,7 +96,45 @@ function greenTelephone(p: Pic, x: number, s: number): void {
     .rect(x + 18, s + 6, 5, 1, "pay0");
 }
 
-/** The notice board: pinned slips in the colours of the student's jobs. */
+/** Dots beside the open telephone box for its door. */
+export const BOOTH_DOOR = 6;
+
+/**
+ * The front of the telephone box with its door folding away to the left. step 1:
+ * half way, 2: open. Its left edge is BOOTH_DOOR dots left of the box.
+ */
+export function openBooth(h: number, step: 1 | 2): Pic {
+  const w = 30;
+  const x = BOOTH_DOOR;
+  const p = new Pic(x + w, h + 3);
+  p.rect(x, 7, w, h - 7, "cool0").dither(x, 7, w, h - 7, "cool1", (_, v) => v * 0.5);
+  greenTelephone(p, x, h - 17);
+  p.rect(x + 2, 8, w - 4, 1, "lamp0");
+  p.rect(x, h - 4, w, 4, "met2").rect(x, h - 4, w, 1, "met1");
+  p.rect(x + w - 1, 7, 1, h - 7, "met4").rect(x + w - 2, 7, 1, h - 7, "met2");
+  // the two halves of the folding door, their free edge nearer to us
+  const leaf = step === 1 ? 13 : 5;
+  const left = step === 1 ? x - 1 : x - 4;
+  for (let a = 0; a < leaf * 2; a++) {
+    const low = Math.round((a < leaf ? leaf - a : a - leaf) / (step === 1 ? 6 : 2));
+    const edge = a % leaf === 0 || a === leaf * 2 - 1;
+    const column = left + (step === 1 ? a : a >> 1);
+    if (step === 2 && a % 2) continue;
+    p.rect(column, 8, 1, h - 9 + low, edge ? "met4" : a % leaf === 1 ? "met0" : "cool2");
+    if (!edge) p.rect(column, h - 5 + low, 1, 3, "met3");
+  }
+  return p;
+}
+
+/** Places for four slips on the board: x, y, width, height. Pinned by hand, so none is straight. */
+const SLIPS = [
+  [5, 9, 7, 8],
+  [14, 10, 7, 8],
+  [23, 8, 8, 9],
+  [12, 19, 9, 5],
+] as const;
+
+/** The notice board: one slip for each colour, the first four; bare cork without any. */
 export function noticeBoard(p: Pic, x: number, b: number, colors: readonly string[], h = 34): void {
   const w = 36;
   const y = b - h;
@@ -103,17 +149,11 @@ export function noticeBoard(p: Pic, x: number, b: number, colors: readonly strin
     .rect(x + 3, y + 8, w - 6, 16, "wood1");
   p.dither(x + 3, y + 8, w - 6, 16, "ceder2", 0.35);
 
-  const ramps = colors.length ? colors.map(jobRamp) : ["pink", "nav"];
-  for (const [k, [a, c, W, H]] of [
-    [5, 9, 7, 9],
-    [14, 10, 7, 7],
-    [23, 9, 8, 10],
-    [13, 18, 9, 5],
-  ].entries()) {
+  for (const [k, [a, c, W, H]] of SLIPS.slice(0, colors.length).entries()) {
     p.rect(x + a + 1, y + c + 1, W, H, "wood3")
       .rect(x + a, y + c, W, H, "cloth0")
       .rect(x + a, y + c + H - 1, W, 1, "cloth1");
-    p.rect(x + a, y + c, W, 2, ramps[k % ramps.length] + 1);
+    p.rect(x + a, y + c, W, 2, jobRamp(colors[k]) + 1);
     for (let r = 3; r < H - 1; r += 2)
       p.rect(x + a + 1, y + c + r, W - 2 - (r % 4 ? 0 : 2), 1, "met2");
     p.dot(x + a + (W >> 1), y + c - 1, "red1");
@@ -126,8 +166,8 @@ export function noticeBoard(p: Pic, x: number, b: number, colors: readonly strin
   p.pool(x + 18, y + 16, 28, 20, 1.7);
 }
 
-/** The town map on its two legs: a road that winds, seven days of it in colour. */
-export function mapStand(p: Pic, x: number, b: number, h = 34): void {
+/** The town map on its two legs: a road that winds. isOver: seven days of it are pink. */
+export function mapStand(p: Pic, x: number, b: number, isOver = false, h = 34): void {
   const w = 36;
   const y = b - h;
   for (const c of [4, w - 7])
@@ -146,15 +186,15 @@ export function mapStand(p: Pic, x: number, b: number, h = 34): void {
     .rect(x + 6, y + 13, 24, 3, "cloth1")
     .rect(x + 6, y + 19, 27, 3, "cloth1");
   p.rect(x + 28, y + 7, 3, 9, "cloth1").rect(x + 5, y + 13, 3, 9, "cloth1");
-  p.rect(x + 12, y + 13, 16, 3, "fut1").rect(x + 12, y + 15, 16, 1, "fut2");
+  if (isOver) p.rect(x + 12, y + 13, 16, 3, "fut1").rect(x + 12, y + 15, 16, 1, "fut2");
   for (const [a, c, n] of [
-    [7, 4, "pink1"],
+    [7, 4, "wat1"],
     [16, 4, "nav0"],
-    [23, 4, "pink1"],
+    [23, 4, "wat1"],
     [11, 10, "must1"],
     [22, 10, "nav0"],
     [12, 17, "must1"],
-    [24, 17, "pink1"],
+    [24, 17, "wat1"],
   ] as const)
     p.rect(x + a, y + c, 4, 3, n).rect(x + a, y + c, 4, 1, "cloth0");
   p.rect(x + 8, y + 18, 1, 3, "red1").rect(x + 7, y + 17, 3, 2, "red0");
@@ -188,6 +228,7 @@ export const SQUARE_FLOOR = 78;
 export const SQUARE_THINGS = 104;
 export const SQUARE_WALK = 111;
 export const SQUARE_HEIGHT = 122;
+export const SQUARE_BOOTH = { x: 5, height: 48 };
 const SB = SQUARE_FLOOR;
 const TB = SQUARE_THINGS;
 const LH = SQUARE_HEIGHT;
@@ -196,10 +237,10 @@ const LH = SQUARE_HEIGHT;
 export const squareLeft = (width: number): number => ((width - 130) / 2) | 0;
 
 /**
- * The little square, 122 dots high. openSign: the board "営業中" over the
- * curtain; leave it out where words would cover it.
+ * The little square, 122 dots high. hasSign: the board over the curtain that says
+ * open or closed for now; leave it out where words would cover it.
  */
-export function squarePic(width: number, colors: StreetColors, openSign = true): Pic {
+export function squarePic(width: number, state: StreetState, hasSign = true): Pic {
   const p = new Pic(width, LH);
   const cx = squareLeft(width);
   const sx = cx + 46;
@@ -208,16 +249,16 @@ export function squarePic(width: number, colors: StreetColors, openSign = true):
   squareUnderFlats(p, cx);
   squareShopUpstairs(p, sx);
   squareShopFront(p, sx);
-  if (openSign) squareOpenSign(p, sx + 24, 14);
+  if (hasSign) squareSign(p, sx + 24, 14, state.isOpen);
   if (cx > 14) {
     streetLamp(p, sx + 106, SB + 18);
     drinksMachine(p, sx + 100, SB + 14);
   }
   p.pool(sx + 44, 62, 60, 30, 1.45).pool(sx + 44, SB + 10, 66, 26, 1.5);
   p.pool(sx + 42, 25, 34, 16, 0.6).pool(cx + 65, LH - 6, 90, 20, 0.7);
-  telephoneBox(p, cx + 5, TB, 48);
-  noticeBoard(p, cx + 47, TB, colors.slips);
-  mapStand(p, cx + 91, TB);
+  telephoneBox(p, cx + SQUARE_BOOTH.x, TB, SQUARE_BOOTH.height);
+  noticeBoard(p, cx + 47, TB, state.slips);
+  mapStand(p, cx + 91, TB, state.isOver);
   p.shade(cx + 35, TB - 1, 5, 4, 0.3)
     .shade(cx + 83, TB - 1, 5, 4, 0.3)
     .shade(cx + 127, TB - 1, 4, 4, 0.3);
@@ -332,9 +373,15 @@ function squareShopFront(p: Pic, sx: number): void {
   p.shade(sx, 47, sw, 5, 0.3);
 }
 
-/** "Open for business", all three characters. */
-function squareOpenSign(p: Pic, x: number, y: number): void {
-  p.rect(x, y, 54, 20, "met4").rect(x + 1, y + 1, 52, 18, "sgn0");
+/** "Open for business" with its lamp on, or "closed for now" with the lamp out. */
+function squareSign(p: Pic, x: number, y: number, isOpen = false): void {
+  p.rect(x, y, 54, 20, "met4");
+  if (!isOpen) {
+    p.rect(x + 1, y + 1, 52, 18, "cloth2").rect(x + 1, y + 1, 52, 1, "cloth1");
+    p.sign("準備中", x + 3, y + 2, "ink0");
+    return;
+  }
+  p.rect(x + 1, y + 1, 52, 18, "sgn0");
   p.dither(x + 1, y + 1, 52, 18, "sgn1", (u) => Math.abs(u - 0.5) * 1.1 - 0.25);
   p.sign("営業中", x + 3, y + 2, "redl");
   p.pool(x + 27, y + 10, 36, 20, 0.8);
@@ -376,21 +423,22 @@ function benchPlank(p: Pic, y: number, h: number, R: () => number): void {
 
 /** The left edges of the things in the wide street. */
 export const BLOCK_PLACES = { door: 64, booth: 134, board: 188, map: 345 } as const;
+export const BLOCK_BOOTH_HEIGHT = 58;
 
 /** The whole street, 540 × 260; repeats sideways. */
-export function blockPic(colors: StreetColors): Pic {
+export function blockPic(state: StreetState): Pic {
   const p = new Pic(BLOCK_WIDTH, BLOCK_HEIGHT);
   const b = BLOCK_GROUND;
   pavementAndRoad(p, b, BLOCK_WIDTH);
   apartment(p, 6, b);
   powerPole(p, 120, b);
   plantPot(p, 112, b);
-  noodleShop(p, 238, b);
+  noodleShop(p, 238, b, state.isOpen);
   streetLamp(p, 398, b + 2);
-  convenienceStore(p, 414, b, colors.konbini ?? DEFAULT_KONBINI);
-  telephoneBox(p, BLOCK_PLACES.booth, b + 3, 58);
-  noticeBoard(p, BLOCK_PLACES.board, b + 3, colors.slips, 42);
-  mapStand(p, BLOCK_PLACES.map, b + 3, 42);
+  convenienceStore(p, 414, b, state.konbini ?? DEFAULT_KONBINI);
+  telephoneBox(p, BLOCK_PLACES.booth, b + 3, BLOCK_BOOTH_HEIGHT);
+  noticeBoard(p, BLOCK_PLACES.board, b + 3, state.slips, 42);
+  mapStand(p, BLOCK_PLACES.map, b + 3, state.isOver, 42);
   // the sun's shadows fall to the right of tall things
   const shadows = [
     [106, 14, 5],
@@ -401,7 +449,10 @@ export function blockPic(colors: StreetColors): Pic {
   ];
   for (const [x, w, h] of shadows) p.shade(x, b, w, h, 0.2);
   p.shade(0, b, BLOCK_WIDTH, 2, 0.4);
-  p.wire(0, 24, 124, 10, 7, "ink1").wire(0, 31, 124, 19, 8, "ink1");
-  p.wire(124, 10, 540, 14, 20, "ink1").wire(124, 19, 540, 22, 22, "ink1");
+  // from this pole to the one of the next block, so that the wires meet at the edge
+  for (const pole of [124, 124 - BLOCK_WIDTH]) {
+    p.wire(pole, 10, pole + BLOCK_WIDTH, 10, 22, "ink1");
+    p.wire(pole, 19, pole + BLOCK_WIDTH, 19, 24, "ink1");
+  }
   return p;
 }

@@ -2,15 +2,15 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import { useTranslations } from "next-intl";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
 import { PixelIcon } from "@/components/pixel-icon";
 import { focusBack } from "@/lib/focus-back";
 import { closeTopLayer, useBackCloses } from "@/lib/use-back-closes";
 
-import { Confirm } from "./confirm";
 import { inPlace, useSheetEnds } from "./in-place";
-import { useClearToasts } from "./toast";
+import { ToastOutlet, useClearToasts } from "./toast";
+import { useLeaveQuestion } from "./use-leave-question";
 
 /**
  * The text box as a dialog: it rises from the bottom on phones and stands in
@@ -27,6 +27,7 @@ export function Sheet({
   children,
   footer,
   scene,
+  sceneFrom = "phone",
   wall,
   bar,
   unsaved = false,
@@ -38,6 +39,8 @@ export function Sheet({
   children: ReactNode;
   footer?: ReactNode;
   scene?: ReactNode;
+  /** "wide": only screens from 1000px have the drawing and its width; below, it is a plain sheet. */
+  sceneFrom?: "phone" | "wide";
   /** What the text box is made of instead of paper: a drawing behind all of it. */
   wall?: ReactNode;
   /** Stays in view between the title and what scrolls. */
@@ -46,33 +49,15 @@ export function Sheet({
   unsaved?: boolean;
 }) {
   const t = useTranslations("Common");
-  const ts = useTranslations("Sheet");
   const cameFrom = useRef<HTMLElement | null>(null);
-  const wasOn = useRef<Element | null>(null);
-  const [asking, setAsking] = useState(false);
-  /** Back to the field or key that had the focus before the question. */
-  const keepWriting = () => {
-    setAsking(false);
-    if (wasOn.current instanceof HTMLElement && wasOn.current.isConnected) wasOn.current.focus();
-  };
+  const { leave, question, forget } = useLeaveQuestion(unsaved, () => onOpenChange(false));
   const clearToasts = useClearToasts();
-  const change = (next: boolean) => {
-    if (!next && unsaved && !asking) {
-      wasOn.current = document.activeElement;
-      setAsking(true);
-      return;
-    }
-    // "Close" pressed again while it asks: back to writing.
-    if (!next && asking) {
-      keepWriting();
-      return;
-    }
-    onOpenChange(next);
-  };
-  useBackCloses(open, () => change(false));
+  /** On phones it is a place of its own, over the whole screen. */
+  const isPlace = !!scene && sceneFrom === "phone";
+  useBackCloses(open, leave);
   useSheetEnds(open);
   return (
-    <Dialog.Root open={open} onOpenChange={change}>
+    <Dialog.Root open={open} onOpenChange={(next) => (next ? onOpenChange(true) : leave())}>
       <Dialog.Portal>
         <Dialog.Overlay ref={inPlace} className="dimmed fixed inset-0 z-40 animate-appear" />
         <div className="pointer-events-none fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
@@ -80,9 +65,13 @@ export function Sheet({
             ref={inPlace}
             data-sheet=""
             className={`pointer-events-auto flex w-full animate-rise flex-col outline-none ${
-              scene
+              isPlace
                 ? "h-dvh bg-background sm:h-auto sm:max-h-full sm:max-w-[60rem]"
-                : "panel max-h-[calc(96dvh-var(--toasts,0px))] sm:max-h-full sm:max-w-[34rem]"
+                : `max-h-[calc(96dvh-var(--toasts,0px))] sm:max-h-full ${
+                    scene
+                      ? "min-[1000px]:max-w-[60rem] sm:max-[999px]:max-w-[34rem]"
+                      : "panel sm:max-w-[34rem]"
+                  }`
             }`}
             onOpenAutoFocus={() => {
               cameFrom.current = document.activeElement as HTMLElement | null;
@@ -90,7 +79,7 @@ export function Sheet({
             }}
             onCloseAutoFocus={(e) => {
               e.preventDefault();
-              setAsking(false);
+              forget();
               focusBack(cameFrom.current);
             }}
             onEscapeKeyDown={(e) => {
@@ -104,7 +93,11 @@ export function Sheet({
             }}
             {...(description ? {} : { "aria-describedby": undefined })}
           >
-            {scene}
+            {scene && !isPlace ? (
+              <div className="hidden shrink-0 min-[1000px]:block">{scene}</div>
+            ) : (
+              scene
+            )}
             <div
               className={`relative isolate flex min-h-0 flex-1 flex-col gap-2 ${scene ? "panel" : ""}`}
             >
@@ -135,25 +128,15 @@ export function Sheet({
               <div className="-mx-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2">
                 {children}
               </div>
-              {asking ? (
-                <div className={wall ? "plate w-full" : "w-full"}>
-                  <Confirm
-                    title={ts("leaveTitle")}
-                    yes={ts("leave")}
-                    no={ts("stay")}
-                    danger={false}
-                    onNo={keepWriting}
-                    onYes={() => onOpenChange(false)}
-                  >
-                    <p>{ts("leaveBody")}</p>
-                  </Confirm>
-                </div>
+              {question ? (
+                <div className={wall ? "plate w-full" : "w-full"}>{question}</div>
               ) : footer ? (
                 <div className="flex flex-wrap items-center justify-end gap-2 pb-[env(safe-area-inset-bottom)]">
                   {footer}
                 </div>
               ) : null}
             </div>
+            <ToastOutlet />
           </Dialog.Content>
         </div>
       </Dialog.Portal>

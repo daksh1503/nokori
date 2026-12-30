@@ -5,9 +5,8 @@ import { css, type Pic, stamp } from "@/lib/pixel/px";
 import { catSprites } from "@/lib/pixel/sprites";
 import type { Frame, Grid } from "@/lib/pixel/stage";
 import { blockPic, SQUARE_HEIGHT, SQUARE_WALK, squareLeft, squarePic } from "@/lib/pixel/street";
+import { drawFarTown } from "@/lib/pixel/far";
 import { BLOCK_GROUND, BLOCK_WIDTH, farTownPic, moonPic, skyPic } from "@/lib/pixel/town";
-
-import { drawFarTown } from "./far-town";
 
 /*
  * The street on the evening the power is out: every lamp and window is dark,
@@ -60,7 +59,11 @@ export function drawDarkStreet(
   const lefts = wide ? repeated(BLOCK_LEFT, BLOCK_WIDTH, W) : [0];
   if (wide) {
     const far = twice(stage.pic("far", farTownPic));
-    drawFarTown(g, far.dark, W, top + BLOCK_GROUND - far.dark.height);
+    drawFarTown(g, far.dark, {
+      width: W,
+      y: top + BLOCK_GROUND - far.dark.height,
+      shift: 60,
+    });
   }
   g.fillStyle = css("ink0");
   g.fillRect(0, top + (wide ? BLOCK_GROUND : SQUARE_HEIGHT), W, H);

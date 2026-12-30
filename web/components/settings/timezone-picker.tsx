@@ -4,11 +4,14 @@ import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 
 import { TextField } from "@/components/ui/field";
+import { Confirm } from "@/components/ui/confirm";
 import { SlipButton } from "@/components/ui/panel";
 import type { User } from "@/lib/api";
-import { useApi, useCache } from "@/lib/query";
+import { useChangeMe } from "@/lib/use-change-me";
 
-import { Refused, SavedNote, SettingBox } from "./box-parts";
+import { Refused, SavedNote } from "./box-parts";
+import { SettingBox, useTryOn } from "./room-box";
+import { TodayAnswer } from "./today-answer";
 import { usePickedFocus } from "./use-picked-focus";
 import { useSaving } from "./use-saving";
 import {
@@ -22,18 +25,24 @@ import {
 
 export { allTimeZones, matchZone, zoneOffset } from "./zone-search";
 
+/** Where the rules come from, and where nearly every student works. */
+const RULES_ZONE = "Asia/Tokyo";
+
 /** More rows than this help nobody; the search finds the rest. */
 const MOST_SHOWN = 30;
 
 /** The searchable time-zone list (SPEC §12.13). The one in use stands first. */
 export function TimezoneBox({ user, onClose }: { user: User; onClose: () => void }) {
   const t = useTranslations("Settings");
+  const tc = useTranslations("Common");
   const locale = useLocale();
-  const api = useApi();
-  const cache = useCache();
+  const change = useChangeMe();
   const saving = useSaving();
   const { box, focusPicked } = usePickedFocus<HTMLUListElement>();
   const [query, setQuery] = useState("");
+  /** Picked, but only shown on the clock: first the student hears what it changes. */
+  const [asking, setAsking] = useState<string | null>(null);
+  useTryOn(asking ? { timezone: asking } : null);
   const zones = useMemo(
     () =>
       allTimeZones().map((zone) => ({
@@ -52,14 +61,17 @@ export function TimezoneBox({ user, onClose }: { user: User; onClose: () => void
   const shown = matches.slice(0, MOST_SHOWN);
 
   const pick = (zone: string) => {
-    if (saving.busy || isInUse(zone)) return;
-    const done = saving.run(async () => {
-      const me = await api.updateMe({ timezone: zone });
-      cache.update<User>("me", () => me);
-      // Every date and time is shown in the new zone: load them all again.
-      cache.invalidate("shifts", "status", "calendar");
-    });
-    void done.then((isSaved) => isSaved && focusPicked());
+    saving.touch();
+    if (!saving.busy) setAsking(isInUse(zone) ? null : zone);
+  };
+  const stopAsking = () => {
+    setAsking(null);
+    focusPicked();
+  };
+  const save = async (zone: string) => {
+    // Every date and time is shown in the new zone: load them all again.
+    await saving.run(() => change({ timezone: zone }, ["shifts", "status", "calendar"]));
+    stopAsking();
   };
 
   return (
@@ -75,8 +87,22 @@ export function TimezoneBox({ user, onClose }: { user: User; onClose: () => void
           setQuery(e.target.value);
         }}
       />
+      {asking ? (
+        <Confirm
+          title={t("timezoneAsk", { zone: zoneName(asking), offset: zoneOffset(asking, locale) })}
+          yes={t("timezoneYes")}
+          no={t("timezoneNo", { zone: zoneName(user.timezone) })}
+          danger={false}
+          busy={saving.busy ? tc("saving") : undefined}
+          onYes={() => void save(asking)}
+          onNo={stopAsking}
+        >
+          <p>{t(isSameZone(asking, RULES_ZONE) ? "timezoneCounts" : "timezoneKeep")}</p>
+        </Confirm>
+      ) : null}
       <SavedNote show={saving.saved} />
       <Refused>{saving.elsewhere()}</Refused>
+      {saving.saved ? <TodayAnswer /> : null}
       {shown.length === 0 ? (
         <p role="status">{t("timezoneNoMatch", { query })}</p>
       ) : (

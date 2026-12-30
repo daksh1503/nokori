@@ -7,14 +7,15 @@ import { useToday, useUser } from "@/components/app-shell";
 import { JobName } from "@/components/job-name";
 import { Sprite } from "@/components/town/sprite";
 import { TownText } from "@/components/town/town-text";
-import { useThemeChoice } from "@/components/theme-switch";
+import { useThemeChoice } from "@/lib/use-theme-choice";
 import { Slip, SlipButton } from "@/components/ui/panel";
 import type { Job, LimitSettings, VacationPeriod } from "@/lib/api";
 import { useFormat } from "@/lib/format";
 import { useMovement } from "@/lib/movement";
 import type { QueryResult } from "@/lib/query";
 
-import { lockPic, type Thing } from "./room-scene";
+import { lockPic } from "./room-scene";
+import type { Thing } from "./things";
 import { zoneName, zoneOffset } from "./zone-search";
 
 export type RoomData = {
@@ -72,7 +73,12 @@ function Row({
 }) {
   return (
     <li>
-      <SlipButton aria-haspopup="dialog" className="pb-4!" onClick={() => onOpen(thing)}>
+      <SlipButton
+        data-thing={thing}
+        aria-haspopup="dialog"
+        className="pb-4!"
+        onClick={() => onOpen(thing)}
+      >
         <span className="flex flex-wrap items-baseline justify-between gap-x-3">
           <span className="font-bold">{label}</span>{" "}
           {value ? <span className="min-w-0 font-bold wrap-anywhere">{value}</span> : null}
@@ -243,14 +249,13 @@ function LawRow({ value, children }: { value?: string; children: ReactNode }) {
 
 function AppRows({ onOpen }: RowProps) {
   const t = useTranslations("Settings");
-  const tt = useTranslations("Theme");
   const f = useFormat();
   const user = useUser();
   const [theme] = useThemeChoice();
   const { moving, reduced } = useMovement();
   return (
     <>
-      <Row thing="light" label={t("lightTitle")} value={tt(theme)} onOpen={onOpen}>
+      <Row thing="light" label={t("lightTitle")} value={t(`theme.${theme}`)} onOpen={onOpen}>
         {t("lightRow")}
       </Row>
       <Row

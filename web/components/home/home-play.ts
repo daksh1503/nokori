@@ -5,13 +5,18 @@
  */
 import { riceSprites } from "@/lib/pixel/bento";
 import type { BentoFill } from "@/lib/pixel/model";
-import { Hero, type HeroAct, IRIS_MS, type Point, type Stage } from "@/lib/pixel/stage";
+import { Hero, type HeroAct, IRIS_MS, type Point, type Stage, type Walk } from "@/lib/pixel/stage";
 
 import { bentoSpot, type HomeMoment, type HomePlan, type PlaceName } from "./home-scene";
 import { EMPTY_BOX, type Energy, halvesBetween, stepTowards } from "./lunch-box";
 import { type Happening, StreetLife } from "./street-life";
 
-export type HomeFacts = { fill: BentoFill; energy: Energy };
+export type HomeFacts = {
+  fill: BentoFill;
+  energy: Energy;
+  /** Days ahead are over a limit. */
+  isOver?: boolean;
+};
 export type HomeChange = "added" | "changed" | "removed";
 
 const RESTING: Record<Energy, HeroAct> = {
@@ -30,6 +35,12 @@ const COVER_MS = 220;
 const CHANGE_MS = 850;
 const LONGEST_STEP_MS = 80;
 const MOST_STEPS = 24;
+/** A sheet that is on its way out is gone by then. */
+const SHEET_CLOSES_MS = 300;
+/** So long the last rice ball is still in the air. */
+const LAST_FLIGHT_MS = 500;
+/** To the telephone box: its circle closes at once. */
+const TO_BOOTH = { dotsASecond: 330, maxMs: 160 };
 /** To a thing that leads somewhere: a near one is reached at once, a far one in time. */
 const TO_THING = { dotsASecond: 330, maxMs: 300 };
 const HOP_UP_MS = 130;
@@ -55,14 +66,20 @@ export class HomePlay implements HomeMoment {
   livelyBall = 0;
   readonly life: StreetLife;
 
+  futon: HomeMoment["futon"] = null;
+  doorSince: number | null = null;
+
   private plan: HomePlan | null = null;
   private facts: HomeFacts | null = null;
   /** The lid lies on rice that may be out of date. */
   private covered = false;
   private change: HomeChange | null = null;
   private changeCount = 0;
+  /** Changes that are being played, or wait to be seen. */
+  private playing = 0;
   private actCount = 0;
   private busy = false;
+  private waiting: (() => void)[] = [];
   private smokesAt = 0;
   private breathedAt = 0;
 
@@ -79,6 +96,15 @@ export class HomePlay implements HomeMoment {
   get isSnowing(): boolean {
     const energy = this.facts?.energy;
     return energy === "spent" || energy === "asleep";
+  }
+
+  get isOpen(): boolean {
+    const energy = this.facts?.energy;
+    return !this.covered && (energy === "brisk" || energy === "tired");
+  }
+
+  get isOver(): boolean {
+    return !this.covered && this.facts?.isOver === true;
   }
 
   /** There is not a grain of rice in the open box. */
@@ -100,12 +126,18 @@ export class HomePlay implements HomeMoment {
     }
   }
 
-  /** New answers of the API: the first ones open the box, later ones change it. */
+  /**
+   * New answers of the API: the first ones open the box, later ones change it. The
+   * same answers again bring only the `change`, when that is told after the hours.
+   */
   show(facts: HomeFacts, change: HomeChange | null): void {
     const known = this.facts !== null;
     const wasCovered = this.covered;
+    const hadFuton = this.facts?.isOver === true;
     this.covered = false;
+    const isNews = facts !== this.facts;
     this.facts = facts;
+    if (isNews) void this.moveFuton(hadFuton);
     if (this.stage.still || !known) {
       const opens = this.isFirst && !this.stage.still;
       this.fill = facts.fill;
@@ -118,15 +150,44 @@ export class HomePlay implements HomeMoment {
       return;
     }
     this.change = change ?? this.change;
-    if (wasCovered) void this.uncover();
-    else void this.moveRice();
-    void this.react();
+    this.playing++;
+    void Promise.all([wasCovered ? this.uncover() : this.moveRice(), this.react()]).then(() => {
+      this.playing--;
+      if (this.playing === 0) this.tellMoved();
+    });
+  }
+
+  /**
+   * Resolves when the next change has been seen: the rice has moved, the student has
+   * eaten. At once when a sheet stays open over the street: then nothing is seen.
+   */
+  async whenMoved(): Promise<void> {
+    const { stage } = this;
+    if (stage.still) return;
+    const moved = new Promise<void>((resolve) => this.waiting.push(resolve));
+    const closed = stage.timers.wait(SHEET_CLOSES_MS).then(() => false);
+    if (!(await Promise.race([stage.whenSeen(), closed]))) return;
+    await moved;
+    await stage.timers.wait(LAST_FLIGHT_MS);
+  }
+
+  private tellMoved(): void {
+    for (const tell of this.waiting.splice(0)) tell();
+  }
+
+  /** The futon sleeps while days are over a limit; after the last of them it goes, once. */
+  private async moveFuton(hadFuton: boolean): Promise<void> {
+    if (this.isOver) this.futon = { leavingSince: null };
+    else if (!hadFuton || this.stage.still) this.futon = null;
+    else if ((await this.stage.whenSeen()) && !this.isOver && !this.covered)
+      this.futon = { leavingSince: this.stage.now };
   }
 
   /** New hours are being counted: the lid hides the old ones until they are here. */
   cover(): void {
     if (!this.facts || this.covered) return;
     this.covered = true;
+    this.futon = null;
     this.changeCount++;
     if (this.stage.still) this.lid = 1;
     else void this.putLidOn();
@@ -137,6 +198,8 @@ export class HomePlay implements HomeMoment {
     this.isFirst = false;
     this.covered = false;
     this.facts = null;
+    this.futon = null;
+    this.tellMoved();
     this.changeCount++;
     this.fill = EMPTY_BOX;
     this.lid = 1;
@@ -149,6 +212,9 @@ export class HomePlay implements HomeMoment {
     this.actCount++;
     this.hero.stop();
     this.busy = false;
+    this.doorSince = null;
+    this.futon = this.isOver ? { leavingSince: null } : null;
+    this.tellMoved();
     if (this.facts) {
       this.fill = this.facts.fill;
       this.lid = this.covered ? 1 : 0;
@@ -196,7 +262,7 @@ export class HomePlay implements HomeMoment {
     });
     if (!this.facts || this.covered) return;
     this.lid = 0;
-    void this.moveRice();
+    await this.moveRice();
   }
 
   private async lightLamps(): Promise<void> {
@@ -305,15 +371,39 @@ export class HomePlay implements HomeMoment {
 
   // ---- going somewhere ------------------------------------------------------------------
 
+  /** A finger is on the telephone box: the student is on the way before it lifts. */
+  async approachBooth(): Promise<void> {
+    if (this.stage.still || !(await this.walkTo("check", TO_BOOTH))) return;
+    this.doorSince = this.stage.now;
+    const count = this.actCount;
+    // the finger may slide away without a word
+    if ((await this.stage.timers.wait(1500)) && count === this.actCount) await this.goHome();
+  }
+
+  /** The finger slid away: back again. */
+  leaveBooth(): void {
+    if (!this.stage.still) void this.goHome();
+  }
+
+  /** The check is open in front of the street. When it is gone, the student comes out. */
+  async stayInBooth(): Promise<void> {
+    if (this.stage.still) return;
+    this.busy = true;
+    const count = ++this.actCount;
+    const waited = (await this.stage.timers.wait(1500)) && (await this.stage.whenSeen());
+    if (waited && count === this.actCount) await this.goHome();
+  }
+
   /** Walks to a thing in the street; true on arrival. */
-  async walkTo(name: PlaceName): Promise<boolean> {
+  async walkTo(name: PlaceName, pace: Walk = TO_THING): Promise<boolean> {
     if (!this.plan) return false;
     const { places, walk } = this.plan.street;
     const place = places[name];
     this.actCount++;
     this.busy = true;
+    this.doorSince = null;
     let there: boolean;
-    if (place.floor === undefined) there = await this.hero.walk(place.heroX, TO_THING);
+    if (place.floor === undefined) there = await this.hero.walk(place.heroX, pace);
     else {
       const landed = await this.hero.hop(place.heroX + 4, -20, HOP_UP_MS, 10);
       there = landed && (await this.hero.hop(place.heroX, place.floor - walk + 1, HOP_UP_MS, 9));
@@ -348,9 +438,18 @@ export class HomePlay implements HomeMoment {
   }
 
   private async goHome(): Promise<void> {
+    this.doorSince = null;
     if (!this.plan || !(await this.hero.walk(this.plan.street.rest, FROM_THING))) return;
     this.busy = false;
     this.settle();
+  }
+
+  /** The middle of the telephone box, in dots of the screen. */
+  get boothSpot(): Point | null {
+    if (!this.plan) return null;
+    const { street, top } = this.plan;
+    const { x, foot, height } = street.booth;
+    return { x: x - street.camera + 15, y: top + foot - height / 2 };
   }
 
   /** Where the student's middle is, in dots of the screen. */
@@ -361,6 +460,7 @@ export class HomePlay implements HomeMoment {
   }
 
   private standAtRest(): void {
+    this.doorSince = null;
     if (!this.plan) return;
     this.hero.x = this.plan.street.rest;
     this.hero.y = 0;

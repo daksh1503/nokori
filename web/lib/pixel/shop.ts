@@ -318,3 +318,88 @@ function paintNoodleDoor(p: Pic, size: ShopSize, door: number, big: boolean): vo
   for (let c = big ? 9 : 6; c < w - 2; c += big ? 7 : 4) p.rect(c, door, 1, h - door - 1, "wood4");
   if (size !== "tiny") p.rect(3, h - 3, w - 4, 2, "wood3").rect(3, h - 3, w - 4, 1, "wood1");
 }
+
+// ---- the break -----------------------------------------------------------------------
+
+const CUP_WIDTH = 7;
+
+/** A tea cup without a handle. Upside down it is empty. */
+function teaCup(p: Pic, x: number, y: number, isFull: boolean): void {
+  const foot = isFull ? y + 8 : y;
+  const body = isFull ? y : y + 1;
+  p.rect(x + 1, foot, CUP_WIDTH - 2, 1, "enam3")
+    .rect(x, body, CUP_WIDTH, 8, "enam1")
+    .rect(x, body, 1, 8, "enam0")
+    .rect(x + CUP_WIDTH - 2, body, 2, 8, "enam2")
+    .rect(x, body + (isFull ? 4 : 3), CUP_WIDTH - 1, 1, "cloth0");
+  if (isFull) p.rect(x, y, CUP_WIDTH, 1, "cloth0").rect(x + 1, y + 1, CUP_WIDTH - 2, 1, "must2");
+}
+
+/** A round rice cracker with its band of seaweed, leaning on the cup. */
+function cracker(p: Pic, x: number, y: number): void {
+  const rows = [
+    [2, 5],
+    [1, 7],
+    [0, 9],
+    [0, 9],
+    [0, 9],
+    [0, 9],
+    [0, 9],
+    [1, 7],
+    [2, 5],
+  ] as const;
+  rows.forEach(([left, w], i) => p.rect(x + left, y + i, w, 1, i < 5 ? "ceder1" : "ceder2"));
+  p.dot(x + 1, y + 2, "ceder0")
+    .dot(x + 7, y + 3, "ceder0")
+    .dot(x + 1, y + 6, "ceder3");
+  p.rect(x + 3, y, 3, 9, "rice3").rect(x + 3, y + 1, 1, 7, "leaf2");
+}
+
+/** A lunch box in its cloth, knotted on top, with the chopsticks through the knot. */
+function lunchBox(p: Pic, x: number, y: number): void {
+  p.line(x, y + 4, x + 10, y, "wood1");
+  p.rect(x, y + 5, 11, 7, "pink1")
+    .rect(x, y + 5, 11, 1, "pink0")
+    .rect(x, y + 10, 11, 2, "pink2");
+  p.dot(x + 2, y + 7, "cloth0")
+    .dot(x + 5, y + 8, "cloth0")
+    .dot(x + 8, y + 7, "cloth0")
+    .dot(x + 9, y + 9, "cloth0")
+    .dot(x + 3, y + 10, "cloth0");
+  // the two ends of the cloth, and the knot between them
+  p.rect(x + 1, y + 1, 3, 2, "pink0")
+    .rect(x + 7, y + 1, 3, 2, "pink0")
+    .rect(x + 3, y + 3, 5, 2, "pink1")
+    .rect(x + 4, y + 3, 3, 2, "pink2");
+}
+
+const FLOOR = 13;
+
+/** What stands on the shelf: the cup, and right of it `thing`. Five of these share a phone. */
+function onShelf(w: number, isFull: boolean, thing?: (p: Pic) => void): Pic {
+  const p = new Pic(w, FLOOR + 1);
+  teaCup(p, 1, FLOOR - 9, isFull);
+  if (thing) p.put(outline(newWith(w, thing), "ink0"), 0, 0);
+  const o = outline(p, "ink0");
+  if (isFull)
+    for (const [x, top] of [
+      [2, 0],
+      [5, 1],
+    ] as const)
+      for (let y = 0; y < 3; y++) o.dot(x + (y % 2), top + y - 1, "cloth1");
+  return o;
+}
+
+function newWith(w: number, thing: (p: Pic) => void): Pic {
+  const p = new Pic(w, FLOOR + 1);
+  thing(p);
+  return p;
+}
+
+/** The break: the longer it is, the more there is on the shelf. Tea, a rice cracker, a lunch box. */
+export const breakPics = {
+  none: /* @__PURE__ */ once(() => onShelf(CUP_WIDTH + 2, false)),
+  tea: /* @__PURE__ */ once(() => onShelf(CUP_WIDTH + 2, true)),
+  cracker: /* @__PURE__ */ once(() => onShelf(18, true, (p) => cracker(p, 8, FLOOR - 9))),
+  lunch: /* @__PURE__ */ once(() => onShelf(20, true, (p) => lunchBox(p, 8, FLOOR - 12))),
+};

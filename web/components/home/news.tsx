@@ -139,6 +139,20 @@ export function StandardHours({ mode, window: w }: { mode: LimitMode; window: Wi
   );
 }
 
+/** What Standard mode allows on mixed days holds only if the university counts the same way. */
+export function UniversityFirst({ limit }: { limit: Pick<Meter, "rule" | "capMinutes"> }) {
+  // the very sentence of My room: one fact is never said in two ways
+  const t = useTranslations("Settings");
+  const f = useFormat();
+  return (
+    <StatusWord status="caution">
+      {limit.rule === "standard_class_day_cap"
+        ? t("standardClassWord")
+        : t("standardWord", { cap: f.duration(limit.capMinutes) })}
+    </StatusWord>
+  );
+}
+
 /** The next booked shift. It is never time to spare. */
 export function NextShift({ shift, job }: { shift: Shift; job: Job | undefined }) {
   const t = useTranslations("Home");

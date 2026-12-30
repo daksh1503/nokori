@@ -11,7 +11,8 @@ import { curtainFrames, farTownPic, skyPic } from "@/lib/pixel/town";
  * ball flies over. Risky: the shutter slips, and the keeper holds it half way. No:
  * the Big Futon drops in front of the door. While a question is on its way, the
  * shutter hangs half way and a question mark stands over the student; the futon
- * goes off at once: no old answer is left in the picture.
+ * goes off at once: no old answer is left in the picture. When the shift is added,
+ * the student steps up to the counter and gets a rice ball over it.
  * Drawing only; what is asked and answered comes from outside.
  */
 
@@ -50,6 +51,15 @@ export const KERB = STALL_GROUND + 26;
 /** Where the shop's own picture ends and the rest of the street begins. */
 const ROAD_TOP = 116;
 const LANE = 26;
+
+/** Adding a shift: the student comes to the counter; once it is saved, a rice ball is handed over. */
+export type Adding = "saving" | "saved";
+const STEP_UP_MS = 300;
+const HAND_MS = 340;
+/** The rice ball is in the student's hands, and seen there for a moment. */
+export const HANDED_OVER_MS = 1050;
+/** How far from the shop's left corner the student stands at the counter. */
+const AT_COUNTER = -10;
 
 type Futon = { pose: "fall" | "land" | "stand" | "leave"; since: number };
 
@@ -95,6 +105,9 @@ export class ShopScene {
   private futon: Futon | null = null;
   private keeper: "stand" | "bow" | "throw" | "hold" = "stand";
   private riceSince: number | null = null;
+  /** Since when the rice ball goes over the counter; it stays with the student afterwards. */
+  private handedSince: number | null = null;
+  private adding: Adding | null = null;
   private cheerSince = 0;
   private steamAt = 0;
   private place: ShopPlace | null = null;
@@ -113,15 +126,55 @@ export class ShopScene {
     void this.perform(mood, async (ms) => (await this.stage.timers.wait(ms)) && play === this.play);
   }
 
+  /** Plays the adding of the shift; null when it was not saved after all. */
+  add(adding: Adding | null): void {
+    if (adding === this.adding) return;
+    this.adding = adding;
+    this.handedSince = null;
+    if (this.stage.still) return;
+    // nothing that an answer has set going runs into it
+    const play = ++this.play;
+    this.riceSince = null;
+    if (this.keeper !== "hold") this.keeper = "stand";
+    this.stage.stir(adding === "saved" ? HANDED_OVER_MS : STEP_UP_MS);
+    void this.performAdding(
+      adding,
+      async (ms) => (await this.stage.timers.wait(ms)) && play === this.play,
+    );
+  }
+
+  private async performAdding(
+    adding: Adding | null,
+    wait: (ms: number) => Promise<boolean>,
+  ): Promise<void> {
+    const { hero, place, stage } = this;
+    const counter = place ? place.shop - place.student + AT_COUNTER : 0;
+    // A quick server has answered before the student is there: first the way, then the rice ball.
+    const goal = adding ? counter : 0;
+    if (hero.x !== goal && !(await hero.walk(goal, { maxMs: STEP_UP_MS }))) return;
+    hero.flip = false;
+    hero.act = "front";
+    if (adding !== "saved" || !(await wait(0))) return;
+    if (this.keeper !== "hold") this.keeper = "bow";
+    this.handedSince = stage.now;
+    if (!(await wait(HAND_MS))) return;
+    // Nobody cheers over a shift that uses the buffer.
+    if (this.keeper === "hold") return;
+    this.handedSince = null;
+    hero.act = "eat";
+  }
+
   /** The finished picture of an answer, without any movement. */
   private settle(mood: ShopMood): void {
     this.mood = mood;
     this.play++;
     this.riceSince = null;
+    this.hero.x = 0;
     this.shutter = { from: OPEN[mood], to: OPEN[mood], at: -Infinity, ms: SHUTTER_MS };
     this.futon = mood === "no" ? { pose: "stand", since: -Infinity } : null;
     this.keeper = mood === "asking" ? "stand" : mood === "risky" ? "hold" : "bow";
     this.hero.act = mood === "yes" ? "happy" : mood === "risky" ? "tired" : REST[mood];
+    if (this.adding === "saved") this.hero.act = "eat";
   }
 
   private async perform(mood: ShopMood, wait: (ms: number) => Promise<boolean>): Promise<void> {
@@ -323,11 +376,12 @@ export class ShopScene {
     const isLow = hero.act === "sit" || hero.act === "tumble";
     const pose = hero.sprite(time);
     const ground = STALL_GROUND + (isLow ? 27 : 22);
-    const x = student - (hero.act === "tumble" ? 3 : 0);
+    const x = Math.round(student + hero.x) - (hero.act === "tumble" ? 3 : 0);
     const isUp = hero.act === "cheer" && !still;
     const hop = isUp ? Math.round(Math.abs(Math.sin((stage.now - this.cheerSince) / 110)) * 8) : 0;
     shadow(g, x + 2, ground - 1, 15, night);
-    stamp(g, pose, x, ground - pose.h - hop, night, 2);
+    stamp(g, pose, x, ground - pose.h - hop, night, 2, hero.flip);
+    if (this.handedSince !== null) this.drawHanded(g, { from: shop + 34, to: x + 4 }, night);
     if (this.riceSince !== null) {
       const a = stage.progress(this.riceSince, THROW_MS);
       const from = shop + 46;
@@ -338,6 +392,19 @@ export class ShopScene {
       const bob = still ? 0 : Math.round(Math.sin(time / 400));
       stamp(g, questionMark(), x + 4, ground - 46 + bob, night, 2);
     }
+  }
+
+  /** The rice ball slides over the counter, and drops into the student's hands. */
+  private drawHanded(
+    g: CanvasRenderingContext2D,
+    { from, to }: { from: number; to: number },
+    night: number,
+  ): void {
+    const a = this.stage.progress(this.handedSince!, HAND_MS);
+    const ball = riceSprites().balls[0]!;
+    const top = STALL_GROUND - 12 - ball.h;
+    const drop = Math.max(0, (a - 0.6) / 0.4);
+    stamp(g, ball, from + (to - from) * a, top + drop * 12, night, 2);
   }
 
   private drawFuton({ g, night, time, still }: Frame, { shop, width }: ShopPlace) {
