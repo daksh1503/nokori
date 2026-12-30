@@ -5,6 +5,14 @@ Nokori is an installable web app (PWA): one codebase that runs as a website, a d
 
 > ⚠️ Nokori is a helper, not legal advice. Always confirm the rules and your vacation dates with your university's international office.
 
+| By day | By night | Can I take a shift? |
+|---|---|---|
+| ![Home on a phone by day: 13h 30m left today, and 13 and a half rice balls in the lunch box](docs/screenshots/home-day.png) | ![Home on a phone at night: no time left today, 1h over the limit on 4–10 January](docs/screenshots/home-night.png) | ![The answer Yes to a shift on Wed 30 December](docs/screenshots/check-yes.png) |
+
+![The calendar on a laptop: weeks as streets of a small town, with a shop for each shift and signs with the time left](docs/screenshots/calendar.png)
+
+The town is drawn in the browser, pixel by pixel. One rice ball is one hour you can still work today, snow means there is no time left, and a week over the limit has a big futon asleep on it. More pictures: [docs/screenshots](docs/screenshots). How it is designed: [docs/DESIGN.md](docs/DESIGN.md).
+
 ---
 
 ## The problem

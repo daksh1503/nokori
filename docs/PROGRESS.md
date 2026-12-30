@@ -11,7 +11,8 @@ Milestone 4: Core UI (done, 2026-12-19, on `feat/core-ui`, branched from `feat/d
 - **Stage 3, the design system, is done (2026-12-29).** SPEC §12 and `docs/DESIGN.md` describe Pixel town. The parts are in `web/components/ui` and `web/components/town`, the drawings in `web/lib/pixel` (plain code, no packages), frames and icons are made by `web/scripts/draw-ui.mjs`, fonts by `web/scripts/fonts` (about 99 KB in all). A fresh critic reviewed it by day and by night; all 15 findings were fixed, among them two bugs: a tap on a message closed the open sheet and lost what was typed, and the keyboard focus was lost when a sheet closed.
 - **The API has four new facts, all from `internal/rules` (SPEC §11):** hours left for each day (`left`), whole stretches over the limit (`over`), what removing each shift would do (`GET /api/calendar/fix`) and the next safe day for the same times (`nextSafeDate`). The interface needs them so that it never works out hours itself.
 - **Stage 4, the screens, is done (2026-12-30).** Landing, onboarding, Home, the notice board, the calendar (month, 7 days, Fix), the shift sheet, the check and Settings are rebuilt as Pixel town. Each part had a fresh critic and a second round. One motion pass went over all screens. The old screens, their style sheet (`legacy.css`) and their drawings are deleted; the tests describe the new screens. Every fact the old tests protected has a home in the new ones.
-- **Next: Stage 5, trying to break it** (cold readers, accessibility, truth, speed, code review), then Stage 6, the final checks and pictures.
+- **Stages 5 (trying to break it) and 6 (final checks) are done (2026-12-30).** Five rounds with AI testers. Every round found at least one serious fault, also the fifth; all of them are fixed. After the last fixes the fifth tester's own steps and random tests were repeated and found no old hours, but no sixth round with a new tester was run.
+- **Next:** the owner looks at it. Not pushed, not merged. Milestone 5 (AI import) waits for the go-ahead.
 
 ## Done
 
@@ -131,7 +132,16 @@ Milestone 5: AI shift import (extractor interface, Gemini implementation, valida
 - **`scripts/serve-static.mjs` can proxy `/api/*`** to a local Go API (`API_PROXY=http://localhost:8080`), matching Vercel's rewrite, to try the static build end to end on one origin.
 - **Fixed from Milestone 3:** the shift response still carried an unused `overlapsWith` field (always null); removed here. PR #6's branch still has it until this branch is merged.
 
-### UI redesign, stage 5 (2026-12-30, still running)
+### UI redesign, stage 6 (2026-12-30)
+
+- **Checks after the last change of code:** ESLint, Prettier, TypeScript, 962 unit tests, 164 browser tests (Chromium, phone and desktop size), `go test ./...` and golangci-lint all pass.
+- **Pictures:** every screen was photographed in its states, light and dark, at 390 and 1440 px, with movement off. The director looked through them, most of them side by side at reduced size: good for finding something broken, not proof of every small word. The figures were compared with the API by the testers of stage 5.
+- **One main key:** a saved shift opened without a change has "Save the change" as its main key; the suggestions step back.
+- **A last AI reader without any notes** read today's answer, the problem days and the next free day correctly from four pictures, and called it "a cosy retro Japanese pixel game", not a planner. It distrusted "29h" because the shifts add up to 30h, so "7 days" now says "Unpaid breaks do not count." It would take the "Movement" and "Day" switches out of the sky on Home; they stay for now.
+- **Known and accepted:** long job names are cut in the houses of "7 days" (the box has them in full); the shift keys there are 36 px wide at 320 px; at 200% text on a 320 px screen some words break inside; on phones a message can cover other words for a few seconds; one pause of about 0.4 s when the calendar opens on a processor slowed 6 times; typing in a new job or vacation form while it is being saved is lost; when both the answer to a time zone change and the question after it are lost, the old zone's name stays until the next refresh.
+- **Not tested:** real phones, Safari and Firefox, a real screen reader, real students, a native Japanese reader for the new sentences.
+
+### UI redesign, stage 5 (done 2026-12-30)
 
 - **Hours are counted in the student's chosen time zone.** The owner decided this again after the testers showed that choosing Los Angeles can turn "2h over the limit" into "2h 30m left". SPEC §5 stays as it is and the engine is unchanged. The time zone box in My room warns before a change: "This changes how days are counted. If you work in Japan, keep Asia/Tokyo."
 - **`POST /api/check-shift` also answers with `tightest`** (from `internal/rules`): the 7 days and the limit that come closest with the new shift. A "Yes" names that limit; before, it could name 40h while a 28h week decided.
@@ -144,6 +154,10 @@ Milestone 5: AI shift import (extractor interface, Gemini implementation, valida
 - **Old hours stay old.** What the calendar keeps while it loads counts as current only if nothing failed or is still being counted again (`useLast` in `use-days.ts`). The reviewer's failing orders of events are tests now.
 - **Fix foretells what the calendar shows afterwards.** It used to look only at the asked days and could name a smaller problem than the one that was left. It now looks four weeks to each side.
 - **A day with two problems names both** in its box.
+- **"Can I take this shift?" drops its answer** as soon as anything that changes the hours is being saved (shift, limit, vacation, time zone), and asks again when it is through. It used to watch shifts only.
+- **A late answer about the student changes only what was asked for,** so a slow name change cannot bring back an old work permit.
+- **Another device:** when the student comes back to the app after 15 seconds or more, everything on the screen is asked for again (`useRefreshOnReturn`). Before, hours changed on the phone stayed old on a laptop until the next change or the next day.
+- **Random testing:** about 1,600 random orders of changes, slow, failed and lost answers on Home, Month, "7 days" and the check end without one old amount on the screen after 1.3 seconds.
 - **Home's signs never go away once they are there:** they swing when the hours arrive instead of dropping in again, because they are keys.
 - **In a low window or with very large text** the keys of the Shifts board scroll away with the list, and the title of My room is only spoken, so that it cannot cover the law sign.
 - **Standard mode** asks for the university's word wherever class and vacation days are mixed: Home, My room, the day box and "7 days". This also holds where only class days are counted.
