@@ -148,7 +148,7 @@ Milestone 5: AI shift import (extractor interface, Gemini implementation, valida
 
 - **This branch had no checks** although every push goes live. Now `ci-api.yml`, `ci-web.yml` and `security.yml` run on every push to it. The first run was green: all 174 browser tests (12 parts), 987 unit tests (2 parts), the Go tests and every other check.
 - **Measured, from push to the last job:** 80 s with empty caches, 71 s with full ones. About 9 s of that is GitHub starting the machines. The slowest job was a browser part (61 s): 19 to 36 s go to installing the browser and its fonts, 8 to 18 s to the tests. More parts would hardly help.
-- **Known:** in one of three runs Ubuntu's download server stalled while a browser part installed its fonts. That job was still waiting after three minutes and was cancelled. It needs a time limit (next change).
+- **Known:** in two of the first four runs one of Ubuntu's servers sent the 22 MB of fonts for one browser part so slowly (170 KB/s) that the job took about three minutes. A time limit for silence does not help, because the data keeps coming. So the fonts are kept in GitHub's cache, and every job ends after 5 minutes at the latest. The package lists (7 MB) still come from Ubuntu.
 - **Skipped only when it cannot matter:** documents alone skip both CI workflows, `web/` alone skips the Go checks. `main` is not listed in the two CI files, because `paths-ignore` counts for every branch under `push`; it has its own copies.
 - **They do not hold a deployment back.** Vercel can wait for them (project settings, Deployment Checks), but a skipped workflow never reports back, so the skipping would first have to move inside the workflows.
 

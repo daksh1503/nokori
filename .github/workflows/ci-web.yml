@@ -82,14 +82,25 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
+      # Ubuntu's download servers sometimes take minutes for these 22 MB. A newer
+      # version than the one kept here is still downloaded.
+      - name: Keep the fonts of the test browser
+        uses: actions/cache@v6
+        with:
+          path: ~/apt-fonts/*.deb
+          key: apt-fonts-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
+          restore-keys: apt-fonts-${{ runner.os }}-
       # The browser takes longest, so it does not wait for the packages: npx gets
       # the same Playwright version, in a folder that npm ci does not touch.
       - name: Install the test browser, and the packages and the build meanwhile
         run: |
-          # The download server of Ubuntu stalls now and then: give up after 10 s and
-          # ask again. And no index of manual pages for a machine nobody reads them on.
-          printf 'Acquire::http::Timeout "10";\nAcquire::https::Timeout "10";\nAcquire::Retries "3";\n' |
+          # apt uses the folder of the step above, and gives up on a server that is silent.
+          mkdir -p ~/apt-fonts/partial
+          printf '%s\n' "Dir::Cache::archives \"$HOME/apt-fonts\";" \
+            'APT::Keep-Downloaded-Packages "true";' \
+            'Acquire::http::Timeout "10";' 'Acquire::Retries "3";' |
             sudo tee /etc/apt/apt.conf.d/99-ci > /dev/null
+          # No index of manual pages for a machine nobody reads them on.
           sudo rm -f /var/lib/man-db/auto-update
           version=$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")
           (cd "$RUNNER_TEMP" && npx --yes "playwright@$version" install --with-deps --only-shell chromium) &
