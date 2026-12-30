@@ -132,7 +132,7 @@ Do **not** introduce other paid services. Everything must run on free tiers.
 nokori/
 ├── README.md
 ├── docker-compose.yml          # local Postgres
-├── .github/workflows/          # ci-api.yml, ci-web.yml, security.yml
+├── .github/workflows/          # checks.yml (main) starts ci-api.yml, ci-web.yml, security.yml
 ├── web/                        # Next.js PWA
 │   ├── app/[locale]/...
 │   ├── components/
@@ -520,7 +520,7 @@ Every page needs loading skeletons the size of what replaces them (nothing moves
 - `api/Dockerfile` for Cloud Run; document `gcloud run deploy` commands, env vars and Cloud Scheduler job setup in `docs/deploy.md`.
 - `web/vercel.json` with the `/api/*` rewrite to the Cloud Run URL.
 - Neon connection via `DATABASE_URL`; migrations run on deploy via a Make target.
-- GitHub Actions: on a PR run lint, tests and build for both apps, in jobs side by side. A PR may skip only what it cannot affect: documents alone skip both apps, and changes under `web/` alone skip the Go checks. Go changes always run the web checks too, because the demo is built from the Go code (§9.4). On main everything runs.
+- GitHub Actions: on a PR run lint, tests and build for both apps, in jobs side by side. A PR may skip only what it cannot affect: documents alone skip both apps, and changes under `web/` alone skip the Go checks. Go changes always run the web checks too, because the demo is built from the Go code (§9.4). On main everything runs. A push to main whose checks fail never goes live: Vercel builds it at once, but gives it the live address only after the job "Ready to go live" has passed, which needs every other job to pass. Until then, and after a failure, the version before stays online. In an emergency the owner can press "Force Promote" in Vercel.
 
 ---
 
