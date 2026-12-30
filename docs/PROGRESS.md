@@ -90,6 +90,14 @@ The product owner asked for a high-tech UI that makes people say "wow" on Home, 
 - **Skipped only when it cannot matter:** documents alone skip both, `web/` alone skips the Go checks. Every push to `main` runs everything.
 - **If checks are ever made required** in GitHub's branch rules: a skipped workflow never reports back, so such a pull request would wait for ever. Change how they skip first.
 
+### Failed checks keep a push offline (2026-12-31, branch `ci/gate-deployments`)
+- **How:** on `main`, `checks.yml` starts the API, web and security checks. Its last job, "Ready to go live", passes only if all three did. Vercel (project `nokori-web`, Deployment Checks) builds a push at once and gives it the live address only after that job. **The Vercel part is set up by hand, shortly before the merge**; until `checks.yml` is on `main`, nothing could go live.
+- **Renaming the job** means changing it in Vercel too, or nothing goes live any more.
+- **When a push does not show up:** open its "Checks" run in GitHub Actions. If a check failed for no good reason, rerun the failed jobs. In an emergency, press "Force Promote" in Vercel.
+- **The weekly security run** has a concurrency group of its own. It runs on `main` too, and would otherwise cancel the checks a push is waiting for.
+- **Browser fonts are cached**, because one of Ubuntu's servers can be very slow and a timeout does not help while data keeps coming. A server that stops answering is given up on after 10 seconds. Every job stops after 5 minutes (the longest so far took 164 seconds).
+- **Checked:** actionlint; the last job's script with all 64 combinations of success, failure, cancelled and skipped: only three times success passes.
+
 ## Next
 
 Milestone 5: AI shift import (extractor interface, Gemini implementation, validation + retry, review UI, FakeExtractor, demo samples).

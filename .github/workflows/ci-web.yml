@@ -5,8 +5,7 @@ name: CI web
 on:
   pull_request:
     paths-ignore: ["docs/**", "*.md"]
-  push:
-    branches: [main]
+  workflow_call: # checks.yml, on every push to main
 
 permissions:
   contents: read
@@ -24,6 +23,7 @@ jobs:
   code:
     name: Web lint, format and types
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -39,6 +39,7 @@ jobs:
   unit:
     name: Web unit tests
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -52,6 +53,7 @@ jobs:
   e2e:
     name: Web browser tests (${{ matrix.part }}/3)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     strategy:
       # One failure does not hide the others.
       fail-fast: false
@@ -65,8 +67,22 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
+      # The browser's fonts come from Ubuntu's servers, and one of them can be
+      # very slow. Kept from run to run, they are only downloaded when they change.
+      - uses: actions/cache@v6
+        with:
+          path: ~/apt-fonts/*.deb
+          key: apt-fonts-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
+          restore-keys: apt-fonts-${{ runner.os }}-
       - name: Build, and install the test browser meanwhile
         run: |
+          mkdir -p ~/apt-fonts/partial
+          sudo tee /etc/apt/apt.conf.d/99-ci > /dev/null <<EOF
+          Dir::Cache::archives "$HOME/apt-fonts";
+          APT::Keep-Downloaded-Packages "true";
+          Acquire::http::Timeout "10";
+          Acquire::Retries "3";
+          EOF
           npx playwright install --with-deps --only-shell chromium &
           browser=$!
           npm run build

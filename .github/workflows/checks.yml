@@ -1,0 +1,47 @@
+name: Checks
+
+# Every push to main runs every check. The last job decides whether the push goes
+# live: Vercel keeps the version before online until "Ready to go live" passes.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Not the group of any file below: the run would cancel itself.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API
+    uses: ./.github/workflows/ci-api.yml
+
+  web:
+    name: Web
+    uses: ./.github/workflows/ci-web.yml
+
+  security:
+    name: Security
+    uses: ./.github/workflows/security.yml
+
+  ready:
+    # Vercel looks for this exact name (project nokori-web, Deployment Checks).
+    # Rename it there too, or nothing goes live any more.
+    name: Ready to go live
+    needs: [api, web, security]
+    # Without always() a failure would skip this job, and skipped can count as passed.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every check passed
+        env:
+          API: ${{ needs.api.result }}
+          WEB: ${{ needs.web.result }}
+          SECURITY: ${{ needs.security.result }}
+        run: |
+          echo "API: $API, web: $WEB, security: $SECURITY"
+          [ "$API" = success ] && [ "$WEB" = success ] && [ "$SECURITY" = success ]

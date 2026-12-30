@@ -5,8 +5,7 @@ name: Security
 # that hasn't changed.
 on:
   pull_request:
-  push:
-    branches: [main]
+  workflow_call: # checks.yml, on every push to main
   schedule:
     - cron: "0 0 * * 1" # Mondays 09:00 JST
   workflow_dispatch:
@@ -15,13 +14,16 @@ permissions:
   contents: read
 
 concurrency:
-  group: security-${{ github.ref }}
+  # With the event: the weekly run is on main too, and must not cancel the checks
+  # a push is waiting for.
+  group: security-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   go-vulns:
     name: Go vulnerabilities (govulncheck)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     defaults:
       run:
         working-directory: api
@@ -36,6 +38,7 @@ jobs:
   npm-audit:
     name: npm audit (production deps)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     defaults:
       run:
         working-directory: web

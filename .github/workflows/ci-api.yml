@@ -5,8 +5,7 @@ name: CI API
 on:
   pull_request:
     paths-ignore: ["docs/**", "*.md", "web/**"]
-  push:
-    branches: [main]
+  workflow_call: # checks.yml, on every push to main
 
 permissions:
   contents: read
@@ -24,6 +23,7 @@ jobs:
   lint:
     name: API lint and build
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -43,6 +43,7 @@ jobs:
   test:
     name: API tests
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7

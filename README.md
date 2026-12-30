@@ -134,7 +134,7 @@ cd web && npm test               # frontend unit tests (Vitest)
 cd web && npm run build && npm run test:e2e   # Playwright E2E on mobile + desktop viewports
 ```
 
-CI (`.github/workflows/ci-api.yml` and `ci-web.yml`) runs lint, tests and builds for both apps on `main` and on every pull request. A pull request skips only what it cannot affect: documents alone skip both, and changes under `web/` alone skip the Go checks.
+CI (`.github/workflows/ci-api.yml` and `ci-web.yml`, started on `main` by `checks.yml`) runs lint, tests and builds for both apps on `main` and on every pull request. A pull request skips only what it cannot affect: documents alone skip both, and changes under `web/` alone skip the Go checks. A push to `main` whose checks fail never goes live: Vercel waits for the job "Ready to go live". In an emergency the owner can press "Force Promote" in Vercel.
 
 ## Extraction accuracy
 
