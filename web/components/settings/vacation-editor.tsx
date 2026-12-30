@@ -14,7 +14,8 @@ import { daysBetween } from "@/lib/dates";
 import { useFormat } from "@/lib/format";
 import { useApi, useCache } from "@/lib/query";
 
-import { useFormOutcome } from "./saving";
+import { NotSavedYet, useFormOutcome } from "./saving";
+import { useTyped } from "./use-typed";
 import { YearStrip } from "./year-strip";
 
 export function VacationSheet({
@@ -54,9 +55,15 @@ export function VacationForm({
   const api = useApi();
   const cache = useCache();
   const toast = useToast();
-  const [label, setLabel] = useState(vacation?.label ?? "");
-  const [start, setStart] = useState(vacation?.startDate ?? "");
-  const [end, setEnd] = useState(vacation?.endDate ?? "");
+  const { typed, change, isStill } = useTyped({
+    label: vacation?.label ?? "",
+    start: vacation?.startDate ?? "",
+    end: vacation?.endDate ?? "",
+  });
+  const { label, start, end } = typed;
+  /** Made by this form while more was typed into it: the next save changes this one. */
+  const [made, setMade] = useState<VacationPeriod>();
+  const [unsaved, setUnsaved] = useState(false);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -65,18 +72,27 @@ export function VacationForm({
   const endBeforeStart = !!start && !!end && end < start;
   const placed = start && end && !endBeforeStart;
 
-  const { done, failed } = useFormOutcome(setError);
+  const { done, failed, isHere } = useFormOutcome(setError);
   const refresh = () => cache.invalidate("vacations", "status", "calendar");
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     if (endBeforeStart) return;
     setBusy(true);
+    setError(undefined);
+    const sent = typed;
+    const target = vacation ?? made;
     try {
       const input = { label: label.trim(), startDate: start, endDate: end };
-      if (vacation) await api.updateVacation(vacation.id, input);
-      else await api.createVacation(input);
+      const saved = target
+        ? await api.updateVacation(target.id, input)
+        : await api.createVacation(input);
       refresh();
+      if (isHere() && !isStill(sent)) {
+        setMade(saved);
+        setUnsaved(true);
+        return;
+      }
       toast({ kind: "success", message: t("vacationSaved") });
       done(onDone);
     } catch (err) {
@@ -120,7 +136,7 @@ export function VacationForm({
         placeholder={t("vacationLabelPlaceholder")}
         value={label}
         maxLength={100}
-        onChange={(e) => setLabel(e.target.value)}
+        onChange={(e) => change({ label: e.target.value })}
       />
       <div className="grid gap-4 min-[400px]:grid-cols-2">
         <TextField
@@ -129,7 +145,7 @@ export function VacationForm({
           label={t("vacationStart")}
           value={start}
           required
-          onChange={(e) => setStart(e.target.value)}
+          onChange={(e) => change({ start: e.target.value })}
         />
         <TextField
           id="vacation-end"
@@ -139,13 +155,15 @@ export function VacationForm({
           min={start || undefined}
           required
           error={endBeforeStart ? t("vacationEndBeforeStart") : undefined}
-          onChange={(e) => setEnd(e.target.value)}
+          onChange={(e) => change({ end: e.target.value })}
         />
       </div>
       {error ? (
         <p role="alert" className="rounded-xl bg-over-soft p-3 text-sm font-medium text-over">
           {error}
         </p>
+      ) : unsaved ? (
+        <NotSavedYet />
       ) : null}
       <div className="flex flex-wrap gap-2">
         {vacation ? (
@@ -165,7 +183,7 @@ export function VacationForm({
           className="flex-1"
           disabled={busy || !start || !end || endBeforeStart}
         >
-          {busy ? tc("saving") : vacation ? t("saveVacation") : t("addVacation")}
+          {busy ? tc("saving") : vacation || made ? t("saveVacation") : t("addVacation")}
         </Button>
       </div>
     </form>

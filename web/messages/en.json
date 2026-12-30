@@ -353,6 +353,8 @@
     "archived": "Archived",
     "showArchived": "Show archived jobs ({count})",
     "jobSaved": "Job saved.",
+    "notSavedYet": "Not saved yet.",
+    "notSavedYetBody": "You typed this while it was being saved. Save again to keep it.",
     "jobArchived": "Job archived.",
     "jobRestored": "Job restored.",
     "jobDeleted": "Job deleted.",
