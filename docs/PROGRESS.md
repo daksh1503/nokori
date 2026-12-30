@@ -16,6 +16,7 @@ Milestone 4: Core UI (done, 2026-12-19, on `feat/core-ui`, branched from `feat/d
 ## Done
 
 ### Milestone 1: Scaffold
+
 - Monorepo: `api/` (Go), `web/` (Next.js), `docker-compose.yml` (Postgres 16), `.github/workflows/ci.yml`, `.gitignore`, `.editorconfig`.
 - **API:** `chi` server with `GET /healthz`, plus env config (`internal/config`) with tests. Middleware: request ID, structured `slog` JSON request logs (no bodies, headers or query strings), panic recovery to the JSON error envelope, request size limit. Graceful shutdown. Makefile (`run`, `test`, `lint`, `build`). Multi-stage distroless Dockerfile. golangci-lint v2 config. `.env.example`.
 - **Web:** Next.js 16.5 App Router static export, TypeScript strict, Tailwind v4 with design tokens (teal accent, caution orange, over red, dark mode, focus ring, reduced motion), next-intl with `/[locale]/` routes and `generateStaticParams`, typed `messages/en.json`. Placeholder landing page with the disclaimer. Typed API client `lib/api.ts` (`health()`, `ApiError`). `vercel.json` with a `/` → `/en/` redirect and `/api/*` and `/cal/*` rewrites (placeholder Cloud Run URL).
@@ -24,10 +25,12 @@ Milestone 4: Core UI (done, 2026-12-19, on `feat/core-ui`, branched from `feat/d
 - **CI:** gofmt, golangci-lint, `go test -race` and build for the API. `npm ci`, lint, Prettier check, typecheck, Vitest, build and Playwright for the web app.
 
 ### Milestone 2: Rules engine
+
 - `api/internal/rules`, pure (standard library only, no I/O, no clock, no globals). `Evaluate` returns per-day minutes tagged class/vacation, every 7-day window touching the range (class and total minutes, each cap with ratio and remaining, binding limit, status, `IsCrossover`), named violations, hours left today and the tightest day in the next 14 days, and the busiest window. `CanTakeShift` returns safe, issues (rule, amount, whether already over), `MaxSafeMinutes`, `LegalMaxMinutes` and the "what if" busiest window. `ValidateTemplate` checks a weekly pattern in a class week and a vacation week.
 - **Tests:** 139 cases; 36 window table cases run in both modes covering every §6 case (rolling example gives legal max 120, max safe 30). Fuzz test `FuzzAddShiftNeverDecreases` (about 470k inputs, no failures). Run it with `cd api && go test -run=^$ -fuzz=FuzzAddShiftNeverDecreases -fuzztime=30s ./internal/rules/`.
 
 ### Milestone 3: Data + auth
+
 - **Database:** migration `000001_core` (users, sessions, limit_settings, jobs, branches, shifts, vacation_periods) applied with golang-migrate from files embedded in the binary (`make migrate`, `make migrate-down`). sqlc queries in `internal/store/queries`, every one scoped by `user_id` (`make sqlc` regenerates via the official Docker image).
 - **Auth:** `POST /api/auth/google` verifies the Google ID token (google.golang.org/api/idtoken: signature, audience, issuer, verified email) and starts a 30-day session: random 256-bit token, stored as a SHA-256 hash, sent as an httpOnly + SameSite=Lax cookie (Secure in production). `Authorization: Bearer` is accepted too. `POST /api/auth/logout`, `GET/PATCH /api/me`.
 - **Demo:** `POST /api/demo/session` creates a demo user with 2 jobs (3 branches), 14 shifts over 3 weeks (a window at caution today and one projected over next week, checked with the rules engine in `demo_test.go`), and one vacation period. Demo user and session last 24h; expired demo users are deleted when a new demo starts.
@@ -38,6 +41,7 @@ Milestone 4: Core UI (done, 2026-12-19, on `feat/core-ui`, branched from `feat/d
 - **Tests:** database tests on real Postgres 16 through testcontainers-go (skipped locally without Docker, fail in CI). Authorization tests: 13 cross-user requests all return 404 and leave the other user's data untouched. Schema-constraint tests, migration up/down/up, session expiry at exactly the TTL, demo expiry, rate limits, CORS, client IP parsing. Vitest: 35 tests.
 
 ### Milestone 4: Core UI
+
 - **API (thin wrappers around `internal/rules`):** `GET /api/status` (hours left today and the tightest day in the next 14 days, the window behind the gauge, busiest week and alerts over the next 4 weeks, next 7 days), `GET /api/calendar` (per-day totals and the worst status of any window containing each day, at most 62 days), `POST /api/check-shift` (verdict, issues, max safe and legal max, what-if busiest week, overlapping shifts; `excludeShiftId` checks an edit). Table tests at exactly the max safe length, exactly the legal limit and one minute over.
 - **Pages:** landing (headline, 28-hour rule, phone mockup, Try the demo, Google sign-in, disclaimer, install hint); onboarding (permit → classes note → jobs → vacations, every step skippable); dashboard (gauge with buffer marker and Standard-mode bars, busiest week, tightest upcoming day, alerts, next 7 days, quick actions, no-permit warning, no-jobs empty state); calendar (month and week, job colours, day totals, vacation shading, over/caution outlines, legend, day panel); settings (profile, permit, language, searchable IANA time zone, jobs and branches with archive, limits with Safe/Standard explanation and buffer ≥ 30 min, vacation periods with edit).
 - **Sheets from anywhere:** add/edit shift (live check, overlap warning that blocks Save, server refusal shown after an optimistic save, two-tap delete with Undo) and "Can I take this shift?" (verdict, max safe length, risky legal max, what-if, "Use the max safe length", "Add this shift"). Shortcuts N and C on desktop.
@@ -58,7 +62,7 @@ Milestone 5: AI shift import (extractor interface, Gemini implementation, valida
 - **Go module path `github.com/daksh1503/nokori/api`** (matches the user's GitHub account).
 - **`go.mod` says `go 1.27`** (was 1.24; changed 2026-12-18). govulncheck in CI found five standard-library vulnerabilities in Go 1.24.13, fixed only in 1.26.11+, including a `MaxBytesReader` server crash (GO-2026-6859) and multipart memory issues. 1.24 and 1.25 no longer get security fixes. No patch number, so `setup-go` and the `golang:1.27` Docker tag always pick up the latest patch release. Still meets the "1.23+" convention.
 - **Next.js 16.5 with `cacheComponents` and `partialPrefetching` off**: the Next docs say neither is supported with `output: "export"`.
-- **`trailingSlash: true`**: the export emits `en/index.html`, which works on any static host. Vercel does *not* set `trailingSlash` (it would 308 `POST /api/x` to `/api/x/` before the rewrite, and the Go router 404s on the slash); Next already emits trailing-slash links, and `/en/` serves `en/index.html` either way.
+- **`trailingSlash: true`**: the export emits `en/index.html`, which works on any static host. Vercel does _not_ set `trailingSlash` (it would 308 `POST /api/x` to `/api/x/` before the rewrite, and the Go router 404s on the slash); Next already emits trailing-slash links, and `/en/` serves `en/index.html` either way.
 - **Root `/` redirect**: static export has no middleware. Vercel redirects `/` → `/en/`, and `app/page.tsx` does a client-side redirect as a fallback for other hosts.
 - **No web font download**: uses a system font stack with Hiragino/Noto Sans JP fallbacks. Builds work offline and Japanese text renders well.
 - **ESLint `react/jsx-no-literals`** on `app/` and `components/` enforces the "no hard-coded UI strings" rule automatically.
@@ -127,6 +131,27 @@ Milestone 5: AI shift import (extractor interface, Gemini implementation, valida
 - **`scripts/serve-static.mjs` can proxy `/api/*`** to a local Go API (`API_PROXY=http://localhost:8080`), matching Vercel's rewrite, to try the static build end to end on one origin.
 - **Fixed from Milestone 3:** the shift response still carried an unused `overlapsWith` field (always null); removed here. PR #6's branch still has it until this branch is merged.
 
+### UI redesign, stage 5 (2026-12-30, still running)
+
+- **Hours are counted in the student's chosen time zone.** The owner decided this again after the testers showed that choosing Los Angeles can turn "2h over the limit" into "2h 30m left". SPEC §5 stays as it is and the engine is unchanged. The time zone box in My room warns before a change: "This changes how days are counted. If you work in Japan, keep Asia/Tokyo."
+- **`POST /api/check-shift` also answers with `tightest`** (from `internal/rules`): the 7 days and the limit that come closest with the new shift. A "Yes" names that limit; before, it could name 40h while a 28h week decided.
+- **No old hours while something is being saved.** `cache.whileSaving` marks shifts, status and calendar; screens show "Counting again" when it takes long.
+- **A failed save, sign-out or list of branches is always said,** with a way to try again. The words come from our own list by error code (`lib/error-words.ts`), never from the server.
+- **Limit changes are saved one after the other,** each built from what the server has at that moment. The API takes all limits at once, so an older copy could turn Safe back into Standard. After a failed change, limits and hours are asked for again: the server may have saved it (`QueryCache.change`, `inTurn`).
+- **A lost answer is not "Not saved".** Without an answer nobody knows, so the app says "We don't know if this was saved" and leads to the calendar.
+- **"Is under the limit now" is only said when nothing else on those days is over.** Else Fix names the next problem and goes on; the shifts removed so far stay on the list for the manager.
+- **Midnight:** every screen changes to the new day by itself (`useToday`).
+- **Old hours stay old.** What the calendar keeps while it loads counts as current only if nothing failed or is still being counted again (`useLast` in `use-days.ts`). The reviewer's failing orders of events are tests now.
+- **Fix foretells what the calendar shows afterwards.** It used to look only at the asked days and could name a smaller problem than the one that was left. It now looks four weeks to each side.
+- **A day with two problems names both** in its box.
+- **Home's signs never go away once they are there:** they swing when the hours arrive instead of dropping in again, because they are keys.
+- **In a low window or with very large text** the keys of the Shifts board scroll away with the list, and the title of My room is only spoken, so that it cannot cover the law sign.
+- **Standard mode** asks for the university's word wherever class and vacation days are mixed: Home, My room, the day box and "7 days". This also holds where only class days are counted.
+- **Smoothness** (processor slowed 6 times, 390x844, no graphics card): at rest, scrolling and the answer of the check have no frame over 50 ms; one pause of about 0.4 s when the calendar map is painted for the first time. Memory stays level over 16 rounds through the screens, and a hidden tab draws nothing.
+- **Large text:** heights and columns that depend on the text are media queries in `em`. Letters painted on a picture (the law sign, the title of My room) keep the size of the picture; the list below says the same in text.
+- **A device with a wrong date** gets "Check the date" on Home instead of hours of another day.
+- **Speed** (Lighthouse 13, phone settings, compressed as a host does, middle of three): landing 100, Home 89, Calendar 88, My room 100; accessibility 97 to 100. The local test server does not compress, so measured directly Home scores 75: that is the server, not the app.
+
 ### UI redesign, stage 4 (2026-12-30)
 
 - **A picture never says what the words have taken back.** After a change the hours are "known", "counting" or "old" (`lib/use-slow-refresh.ts`). While they are not known, the lunch box has its lid on, the map is bare earth without signs, a futon waits, and no old amount is shown. Snow only ever means "no time left"; past and unknown days are bare earth.
@@ -159,6 +184,7 @@ Milestone 5: AI shift import (extractor interface, Gemini implementation, valida
 - **Open design question for the chosen world:** every reader found the overlapping "near / at / over the limit" date ranges confusing.
 
 ### UI redesign, stages 0 to 2 (2026-12-28)
+
 - Six directions were designed separately, then judged by three reviewers (a tired student, a senior designer, a truth and accessibility reviewer) and by readers who saw one picture without any explanation. Pairs won out of 15: The Box 13, The Opening 11, Headroom 8, The Return 7, Squeeze 4, The Space 2. The Return went through instead of Headroom, because Headroom was The Opening turned on its side and drew every amount above 12h at the same height.
 - Whichever direction is chosen, these findings hold for the real app:
   - The legal maximum leaves the headline. Next to "No time left today" every reader took it for a contradiction. It sits behind "What does the law allow today?", still labelled risky.

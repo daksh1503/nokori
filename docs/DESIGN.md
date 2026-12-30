@@ -21,6 +21,13 @@ A small 16-bit street in a Japanese town, in the winter of 1993. The student sta
 | Bare earth | A past day, or hours that are not known right now |
 | The lid on the lunch box | The hours are being counted again |
 | The Big Futon, asleep on the road | These days are over the limit |
+| The Big Futon before the town map (Home) | The same, asleep; when the last such week is put right it rolls up and hops off, once |
+| Big sign 営業中 with its lamp on (Home) | Time is left today, and that is known |
+| The same sign 準備中, grey, lamp out | No time left, over the limit, no permit, counting, or not loaded |
+| Slips on the notice board (Home) | One for each coming shift in the colour of its job, four at most; bare cork: none, or not known |
+| Break: cup upside down, tea, tea and rice cracker, tea and lunch box | None, 30m, 45m, 1h; the name tags say it too |
+| Pink on the small town map (Home) | Days in the coming weeks are over a limit |
+| A board on two cords at the top | The demo, and when it ends |
 | Orange and white kerb | The 7 days that decide the day you tapped |
 | Day and night | Light and dark theme |
 
@@ -106,7 +113,7 @@ Frames are drawn dot by dot by `web/scripts/draw-ui.mjs`, which writes them into
 | `TimeField` | A 24-hour time between − and + keys | Its value is "" until the time is complete. One under the other on phones |
 | `Confirm` | A question and two keys | The last step before removing. Takes the place of the buttons that asked |
 | `Segmented` | Keys side by side, the picked one yellow and pressed | Native radio buttons |
-| `Sheet` | The text box, rising from the bottom; with `scene`, a drawing above it and the full screen on phones | Radix dialog. `unsaved` asks before closing. The focus goes back to where it came from |
+| `Sheet` | The text box, rising from the bottom; with `scene`, a drawing above it and the full screen on phones | Radix dialog. `unsaved` asks before closing (`useLeaveQuestion`, shared with the boxes of My room). `sceneFrom="wide"`: the drawing only from 1000 px. From 640 px the slips of the notice board hang under the sign of their day. The focus goes back to where it came from |
 | `useToast()` | A small text box with the sparrow | Polite live region; Undo stays 8 seconds. On phones at the foot of the picture (the element marked `data-toasts-low`), else at the top; on wide screens at the bottom; at the top while a sheet is open |
 | `Counting`, `useFreshness()` | "Counting again" with the sparrow | While hours are reloading slowly, or after a failed reload, no old amount and no picture of one is shown |
 | `StatusWord` | Icon and word in the status colour | "Under the limit", "No time left", "1h over the limit" |
@@ -160,6 +167,7 @@ export function ExampleScreen() {
 - **Phones first.** A screen is: sky with the answer, the scene, the text box. The answer and any trouble are visible without scrolling at 390 × 844.
 - **Wide screens** (from 1000 px) get a wider street, not a stretched phone and not a column in a void. Text boxes stay under 34 rem.
 - The page scrolls when text is large or the screen is small. Never lock a height that holds text. Works at 320 px and at 200% zoom without sideways scrolling.
+- **My room** fills the window from 1000 px; the complete list of settings is behind "All settings" (on phones it stands under the room). A tapped thing opens its box beside it, on phones at the foot of the window: never over the thing, which stays lit and shows the change with "Not saved yet".
 - No tab bar and no sidebar. From Home you go to a thing in the street; every other screen has "Back" to the street at the top left, and the actions that belong to it. A new screen gets its own thing in the street (free places: the shop window right of the map, the letter box by the door).
 
 ## 8. Motion
@@ -173,10 +181,13 @@ export function ExampleScreen() {
 | "Yes" | The shutter rolls up, a rice ball is thrown over | 1.2 s |
 | "Risky" | The shutter slips, the keeper catches it and holds it half open | 0.6 s |
 | "No" | The shutter closes, the Big Futon drops in front of it; the picture does not shake | 0.7 s |
+| Adding from the check | The student steps up while the shift is being saved, then a rice ball comes over the counter: only after the server has said yes | 1.05 s, then the check closes and the message comes |
 | A new question | "Checking…" takes the place of the word at once, the shutter goes to half | 0.3 s |
 | Hours are counted again | The lid goes on the lunch box and comes off with the new answer; on the map the signs go and the earth is bare | 0.2 s |
 | No time left today | Snow falls on Home. It never snows for another reason | at rest |
 | Changing screens | The student walks to the thing; the picture closes to a circle (160 ms) and opens (210 ms) | 0.6 s at most to the closed picture. A tap skips it; with the keyboard there is no walk and no circle |
+| Into the telephone box | The student sets off under the finger, the door folds open, a quick circle (70 ms closed, 60 ms open) | 0.2 s; with the keyboard at once |
+| A message after a change | On phones it waits until the rice has moved, so that it does not lie over the movement. Errors never wait | 2.5 s at most |
 | Day and night | The sky turns in eight steps, lamps come on one by one | 1.2 s |
 
 - Movement is in steps (`steps(n)` or whole dots), like the machines of the time. Exits are quicker than entrances. Pressing answers within 100 ms.
@@ -205,6 +216,11 @@ export function ExampleScreen() {
 - A plot from top to bottom: day plate, shop or sign, times. On phones times are short ("17–22", "9–15:30"); the accessible name has the full words.
 - Labels on the road never cover a time, a plate or another label. A row with two shifts on one day is taller.
 - The futon and its label ("1h over the limit 4–10 Jan") stay while another day is selected. The frame for the selected day's 7 days is drawn on top of the kerb, on every row it touches.
+- **"7 days"** is seven different houses, one for each weekday (`lib/pixel/day-house.ts`, `day-roof.ts`, `day-room.ts`), with the hours of the day from roof to door. At the hours of a shift the student stands at the counter in the job's colour; a finished shift has its shutter down; in the small hours without a shift the student sleeps upstairs.
+- Under the houses: snow = no time left, grass or flowers = time left, bare earth = a past day, or hours not known. The Big Futon lies on the road only while these 7 days are known to be over the limit.
+- On wide screens the answer of "7 days" is a bar on the road, and the key of the month map is a guide board in a park (`lib/pixel/park.ts`) that opens the same sheet as on phones.
+- A calendar that did not load shows the bare town at night with a lantern (`components/calendar/empty-town.ts`), never a town that looks free of shifts.
+- The head and the text box stick only while half of the window stays for the map (`hasRoomToStick`); otherwise they scroll with the page. Words on the map grow with the browser's text size.
 
 ## 11. Adding a screen: checklist
 
