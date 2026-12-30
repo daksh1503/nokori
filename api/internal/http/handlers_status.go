@@ -157,6 +157,13 @@ func toHoursLeftDTO(h rules.HoursLeft) hoursLeftDTO {
 	return hoursLeftDTO{Date: h.Date.String(), WindowStart: h.WindowStart.String(), WindowEnd: h.WindowEnd.String(), Binding: toMeterDTO(h.Binding)}
 }
 
+// tightestDTO is the limit with the least left after a proposed shift.
+type tightestDTO struct {
+	WindowStart string   `json:"windowStart"`
+	WindowEnd   string   `json:"windowEnd"`
+	Meter       meterDTO `json:"meter"`
+}
+
 // alertDTO is a run of consecutive 7-day windows at caution or over: "Dec 20–
 // Jan 2 is over by 2h (28h limit)". From/To span every day of those windows.
 type alertDTO struct {
@@ -420,6 +427,9 @@ func (a *api) getCalendar(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"days": days, "over": toStretchDTOs(overWithin(res.Windows, from, to))})
 }
 
+// fixLookDays is how far around the asked days Fix looks for the ends of a stretch.
+const fixLookDays = 4 * rules.WindowDays
+
 // fixOptionDTO is one shift that could be left out of a stretch, and what
 // would still be over a limit there without it.
 type fixOptionDTO struct {
@@ -431,13 +441,17 @@ type fixOptionDTO struct {
 // GET /api/calendar/fix?from=&to=: for each shift touching these days that has
 // not started yet, what removing it alone would do. Nothing is changed, and no
 // shift is recommended: the student chooses.
+//
+// A stretch that still touches these days is described as a whole, as the
+// calendar will show it afterwards: its worst 7 days can lie outside from..to.
 func (a *api) getFixOptions(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	from, to, ok := calendarRange(w, r)
 	if !ok {
 		return
 	}
-	data, err := a.loadRulesData(ctx, from.AddDays(-rules.WindowDays), to.AddDays(rules.WindowDays))
+	lookFrom, lookTo := from.AddDays(-fixLookDays), to.AddDays(fixLookDays)
+	data, err := a.loadRulesData(ctx, lookFrom.AddDays(-rules.WindowDays), lookTo.AddDays(rules.WindowDays))
 	if err != nil {
 		a.internal(w, r, "load fix data", err)
 		return
@@ -451,7 +465,7 @@ func (a *api) getFixOptions(w http.ResponseWriter, r *http.Request) {
 		}
 		without := make([]rules.Shift, 0, len(data.shifts)-1)
 		without = append(append(without, data.shifts[:i]...), data.shifts[i+1:]...)
-		res, err := rules.Evaluate(rules.Input{Shifts: without, Vacations: data.vacations, Settings: data.settings, From: from, To: to, Today: a.today(ctx)})
+		res, err := rules.Evaluate(rules.Input{Shifts: without, Vacations: data.vacations, Settings: data.settings, From: lookFrom, To: lookTo, Today: a.today(ctx)})
 		if err != nil {
 			a.internal(w, r, "evaluate without a shift", err)
 			return
@@ -587,8 +601,13 @@ func (a *api) checkShift(w http.ResponseWriter, r *http.Request) {
 		"issues":              issues,
 		"busiestBefore":       toWindowDTO(check.BusiestBefore),
 		"busiestAfter":        toWindowDTO(check.BusiestAfter),
-		"overlaps":            conflicts,
-		"nextSafeDate":        nextSafe,
+		"tightest": tightestDTO{
+			WindowStart: check.Tightest.WindowStart.String(),
+			WindowEnd:   check.Tightest.WindowEnd.String(),
+			Meter:       toMeterDTO(check.Tightest.Meter),
+		},
+		"overlaps":     conflicts,
+		"nextSafeDate": nextSafe,
 	}})
 }
 

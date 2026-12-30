@@ -2,6 +2,7 @@ package http
 
 import (
 	"net/http"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -144,6 +145,42 @@ func TestFixOptions(t *testing.T) {
 	}
 	anon := e.client(t)
 	anon.want(anon.do(http.MethodGet, "/api/calendar/fix?from=2026-12-01&to=2026-12-02", nil), http.StatusUnauthorized)
+}
+
+// What Fix says would stay over is what the calendar shows once the shift is gone,
+// also when the worst 7 days of what is left do not hold the asked day.
+func TestFixOptionsMatchTheCalendarAfterwards(t *testing.T) {
+	e := newEnv(t)
+	e.clock.t = jst(t, "2026-12-20 12:00")
+	c := e.signIn(t, "fixer")
+	job := c.mkJob("Konbini")
+	mk := func(date, start, end string) string {
+		return c.mkShift(map[string]any{"jobId": job, "date": date, "start": start, "end": end})["id"].(string)
+	}
+	extra := mk("2026-12-25", "18:00", "19:00")
+	for _, d := range []string{"2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28"} {
+		mk(d, "09:00", "17:00") // 32h in 25-31 Dec
+	}
+	mk("2027-01-01", "09:00", "19:00") // 34h in 26 Dec-1 Jan
+
+	var said []any
+	for _, o := range list(t, c.do(http.MethodGet, "/api/calendar/fix?from=2026-12-25&to=2026-12-25", nil), "options") {
+		if m := o.(map[string]any); m["shiftId"] == extra {
+			said = m["stillOver"].([]any)
+		}
+	}
+	if len(said) != 1 {
+		t.Fatalf("stillOver = %v, want one stretch", said)
+	}
+	s := said[0].(map[string]any)
+	if s["worstFrom"] != "2026-12-26" || s["worstTo"] != "2027-01-01" || num(s["worst"].(map[string]any)["remainingMinutes"]) != -360 {
+		t.Errorf("stillOver = %v, want 6h over in 26 Dec-1 Jan", s)
+	}
+	c.want(c.do(http.MethodDelete, "/api/shifts/"+extra, nil), http.StatusNoContent)
+	shown := list(t, c.do(http.MethodGet, "/api/calendar?from=2026-12-14&to=2027-01-17", nil), "over")
+	if !reflect.DeepEqual(shown, said) {
+		t.Errorf("the calendar shows %v, Fix said %v", shown, said)
+	}
 }
 
 func TestCheckShiftNextSafeDate(t *testing.T) {
