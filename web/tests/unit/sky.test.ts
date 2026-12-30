@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import type { Theme } from "@/lib/theme";
@@ -19,22 +21,27 @@ const over = (top: Rgb, under: Rgb, alpha: number): Rgb => [
   top[2] * alpha + under[2] * (1 - alpha),
 ];
 
-// The inks and panels of app/globals.css (--deck-*), in each theme.
-const WHITE: Rgb = [255, 255, 255];
-type Inks = { muted: Rgb; status: Record<string, Rgb>; deck: Rgb; fill: Rgb };
-const THEMES: Record<Theme, Inks> = {
-  dark: {
-    muted: [213, 222, 242],
-    status: { ok: [111, 240, 214], caution: [255, 209, 102], over: [255, 151, 166] },
-    deck: [10, 17, 48],
-    fill: [6, 10, 28],
-  },
-  light: {
-    muted: [230, 236, 255],
-    status: { ok: [125, 245, 221], caution: [255, 220, 133], over: [255, 194, 203] },
-    deck: [27, 42, 134],
-    fill: [12, 22, 100],
-  },
+// The inks and panels as app/globals.css really sets them, in each theme.
+const css = readFileSync("app/globals.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const deckOf = (selector: string) =>
+  Object.fromEntries(
+    [...css.matchAll(/([^{};]+)\{([^{}]*)\}/g)]
+      .filter(([, name]) => name!.trim() === selector)
+      .flatMap(([, , body]) => [...body!.matchAll(/--deck([\w-]*):\s*([^;]+);/g)])
+      .map(([, name, value]) => [name!.slice(1) || "deck", value!.trim()]),
+  );
+/** "#rrggbb" or "rgb(r g b / a)", as a colour and an opacity. */
+const paint = (value: string | undefined): { color: Rgb; alpha: number } => {
+  const n = value?.startsWith("#")
+    ? value.match(/[\da-f]{2}/gi)!.map((h) => parseInt(h, 16))
+    : value?.match(/[\d.]+/g)?.map(Number);
+  if (!n || n.length < 3) throw new Error(`not a colour: ${value}`);
+  return { color: [n[0]!, n[1]!, n[2]!], alpha: n[3] ?? 1 };
+};
+const light = deckOf(":root");
+const DECKS: Record<Theme, Record<string, string>> = {
+  light,
+  dark: { ...light, ...deckOf(':root[data-theme="dark"]') },
 };
 const minutes = Array.from({ length: 1440 }, (_, m) => m);
 const worst = (theme: Theme, ink: Rgb, on: (sky: Rgb) => Rgb = (c) => c) =>
@@ -46,10 +53,15 @@ const worst = (theme: Theme, ink: Rgb, on: (sky: Rgb) => Rgb = (c) => c) =>
   );
 
 describe.each(["dark", "light"] as const)("the sky in %s mode", (theme) => {
-  const { muted: MUTED, status: STATUS, deck: DECK, fill: FILL } = THEMES[theme];
+  const deck = DECKS[theme];
+  const INK = paint(deck.ink).color;
+  const MUTED = paint(deck.muted).color;
+  const DECK = paint(deck.deck).color;
+  const FILL = paint(deck.fill);
+  const STATUS = ["ok", "caution", "over"].map((s) => [s, paint(deck[s]).color] as const);
 
-  it("keeps white and muted text at AA at every minute of the day", () => {
-    expect(worst(theme, WHITE)).toBeGreaterThanOrEqual(4.5);
+  it("keeps plain and muted text at AA at every minute of the day", () => {
+    expect(worst(theme, INK)).toBeGreaterThanOrEqual(4.5);
     expect(worst(theme, MUTED)).toBeGreaterThanOrEqual(4.5);
   });
 
@@ -72,17 +84,14 @@ describe.each(["dark", "light"] as const)("the sky in %s mode", (theme) => {
     expect(lowest).toBeGreaterThanOrEqual(4.5);
   });
 
-  it.each(Object.entries(STATUS))("keeps %s text at AA on the panels used for it", (_, ink) => {
-    expect(worst(theme, ink, (c) => over(FILL, c, 0.42))).toBeGreaterThanOrEqual(4.5);
+  it.each(STATUS)("keeps %s text at AA on the panels used for it", (_, ink) => {
+    expect(worst(theme, ink, (c) => over(FILL.color, c, FILL.alpha))).toBeGreaterThanOrEqual(4.5);
     expect(worst(theme, ink, (c) => over(DECK, c, 0.6))).toBeGreaterThanOrEqual(4.5);
   });
 
-  it.each(Object.entries(STATUS))(
-    "keeps %s lines and LED digits at 3:1 on the open sky",
-    (_, ink) => {
-      expect(worst(theme, ink)).toBeGreaterThanOrEqual(3);
-    },
-  );
+  it.each(STATUS)("keeps %s lines and LED digits at 3:1 on the open sky", (_, ink) => {
+    expect(worst(theme, ink)).toBeGreaterThanOrEqual(3);
+  });
 
   it("changes gently: no visible jump from one minute to the next, midnight included", () => {
     for (const m of minutes) {

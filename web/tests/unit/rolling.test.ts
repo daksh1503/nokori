@@ -75,8 +75,8 @@ describe("startIndex", () => {
     const days = outlook((i) => (i === 13 ? 1500 : 600));
     expect(days[startIndex(days)]!.window.usedMinutes).toBe(1500);
   });
-  it("always gives a day that exists", () => {
-    expect(startIndex(outlook(() => 0))).toBeGreaterThanOrEqual(0);
+  it("opens on today when nothing is booked", () => {
+    expect(startIndex(outlook(() => 0))).toBe(0);
   });
 });
 

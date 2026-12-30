@@ -50,12 +50,15 @@ describe("vercel.json security headers", () => {
     }
   });
 
-  it("only allows Google Sign-In as a third-party origin", () => {
-    const external = Object.values(csp)
-      .flat()
-      .filter((v) => v.startsWith("https://"));
-    for (const origin of external) {
-      expect(origin).toMatch(/^https:\/\/accounts\.google\.com\/gsi\//);
-    }
+  it("allows Google Sign-In, and no other third party", () => {
+    const external = Object.entries(csp).flatMap(([name, values]) =>
+      values.filter((v) => v.includes("://")).map((v) => `${name} ${v}`),
+    );
+    expect(external.sort()).toEqual([
+      "connect-src https://accounts.google.com/gsi/",
+      "frame-src https://accounts.google.com/gsi/",
+      "script-src https://accounts.google.com/gsi/client",
+      "style-src https://accounts.google.com/gsi/style",
+    ]);
   });
 });

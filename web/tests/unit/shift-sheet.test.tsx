@@ -153,7 +153,11 @@ describe("saved shifts on the strip", () => {
   });
 
   it("leaves out the shift being edited", () => {
-    expect(placeShifts(all, "2026-12-19", "same").map((p) => p.shift.id)).not.toContain("same");
+    expect(placeShifts(all, "2026-12-19", "same").map((p) => p.shift.id)).toEqual([
+      "before",
+      "midnight",
+      "after",
+    ]);
   });
 
   it.each([

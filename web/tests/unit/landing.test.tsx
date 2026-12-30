@@ -6,8 +6,6 @@ import { Landing } from "@/components/landing";
 import { ApiError, type User } from "@/lib/api";
 import messages from "@/messages/en.json";
 
-import { SAMPLE_WINDOWS } from "@/lib/landing-sample";
-
 import { renderApp } from "../render";
 
 const router = { push: vi.fn(), replace: vi.fn() };
@@ -51,7 +49,6 @@ describe("Landing", () => {
     try {
       const { container } = renderApp(<Landing />, signedOut());
       const led = () => container.querySelector("[data-text]")?.getAttribute("data-text");
-      expect(SAMPLE_WINDOWS[0]!.left).toBe(30);
       expect(led()).toBe("_0h 30m");
       act(() => vi.advanceTimersByTime(2200));
       expect(led()).toBe("_3h 30m");
