@@ -7,6 +7,7 @@ import { TownProvider } from "@/components/town/town";
 import { ANNOUNCER_ID } from "@/lib/announce";
 import { DataProvider } from "@/lib/query";
 import { applyTheme, readThemeChoice, subscribeTheme } from "@/lib/theme";
+import { useFocusOnTap } from "@/lib/use-focus-on-tap";
 
 /** Client-side providers for every page: API client + cache, and toasts. */
 export function Providers({ children }: { children: ReactNode }) {
@@ -16,6 +17,7 @@ export function Providers({ children }: { children: ReactNode }) {
     applyTheme(readThemeChoice());
     return subscribeTheme(() => undefined);
   }, []);
+  useFocusOnTap();
   return (
     <DataProvider>
       <ToastProvider>
